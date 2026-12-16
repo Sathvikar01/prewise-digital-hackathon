@@ -1,0 +1,129 @@
+# Scoring rubric (deliverable D4 source). The agent applies it holistically; the tier rules below are
+# also the labelling procedure for ground truth (docs/labelling_guide.md). The weighted reference score
+# is computed ONLY inside the evaluation harness as a "rubric agreement" metric; it is never used at runtime.
+version: rubric-1.0.0
+critical_fields: [need, budget, timeline, decision_maker]
+timeline_buckets:   # days from the message that states the timeline
+  immediate: [0, 14]
+  within_month: [15, 45]
+  one_to_three_months: [46, 100]
+  later: [101, null]
+budget_bands:       # INR, applied to the upper bound of the stated range (a single figure is both bounds)
+  fit: ">= 75000"
+  near: "37500 .. 74999"
+  below: "< 37500"
+signals:
+  - id: need_specific
+    description: In-scope service need stated concretely (what to build, for whom or what for)
+    weight: 25
+    positive: "We need a Shopify store for our saree brand with COD and Razorpay."
+    negative: "Can you fix my laptop?"   # out of scope -> also disqualifier out_of_scope_service
+    absent: "Hi, interested."
+  - id: need_vague
+    description: In-scope category recognisable but no detail ("need a website")
+    weight: 10
+    positive: "Looking for a website."
+    negative: null
+    absent: "price?"
+  - id: budget_fit
+    description: Budget stated with upper bound >= minimum engagement, or explicitly approved/allocated/"not a constraint"
+    weight: 20
+    positive: "Budget is around 4 lakh."
+    negative: "We only have 15k."          # -> budget_below
+    absent: "What would it cost?"
+  - id: budget_near
+    description: Upper bound between 50% and 100% of minimum engagement
+    weight: 5
+    positive: "We can do about 60k."
+    negative: null
+    absent: null
+  - id: budget_below
+    description: Upper bound below 50% of minimum engagement, or "no budget"
+    weight: -15
+    positive: "Max 10,000 rupees."
+    negative: null
+    absent: null
+  - id: timeline_urgent
+    description: Wants to start or launch within 45 days (immediate or within_month)
+    weight: 20
+    positive: "Need it live before our launch on the 20th of next month."
+    negative: "Maybe sometime next year."   # -> timeline_distant / exploring
+    absent: "No date mentioned."
+  - id: timeline_medium
+    description: 46-100 days
+    weight: 10
+    positive: "Planning for a Q2 launch, about 3 months out."
+    negative: null
+    absent: null
+  - id: timeline_distant
+    description: More than 100 days away, or "someday"
+    weight: -10
+    positive: "Not before next year."
+    negative: null
+    absent: null
+  - id: authority
+    description: Sender is the final or a joint decision maker (founder, owner, director, "I decide", "my partner and I")
+    weight: 15
+    positive: "I'm the founder and I sign off on this."
+    negative: "I'm an intern collecting quotes for my manager."   # -> authority_none
+    absent: "No role given."
+  - id: authority_none
+    description: Sender explicitly has no say (collecting info for someone else, student)
+    weight: -10
+    positive: "Just gathering prices for my boss."
+    negative: null
+    absent: null
+  - id: meeting_intent
+    description: Explicitly asks for a call, meeting, demo or proposal
+    weight: 10
+    positive: "Can we get on a call this week?"
+    negative: "Just browsing, no call please."   # -> exploring
+    absent: "Sent details."
+  - id: exploring
+    description: Explicitly just browsing, researching, no current plan
+    weight: -10
+    positive: "Just checking prices, no plans yet."
+    negative: null
+    absent: null
+  - id: company_identified
+    description: Business or organisation named
+    weight: 5
+    positive: "We're Greenleaf Organics, a D2C tea brand."
+    negative: null
+    absent: "Individual with no company."
+  - id: contactable
+    description: Email or phone available (form field or message)
+    weight: 5
+    positive: "Form email present."
+    negative: null
+    absent: "Instagram handle only."
+disqualifiers:   # any present -> Cold, regardless of other signals
+  - {id: spam_or_scam, description: "Spam, scams, crypto/SEO-backlink offers, gibberish, bots"}
+  - {id: job_seeker, description: "Job, internship or freelance-work requests"}
+  - {id: vendor_pitch, description: "Selling services or partnerships to us"}
+  - {id: academic, description: "Student or academic project, assignment, thesis"}
+  - {id: competitor_fishing, description: "Another agency or researcher fishing for our prices or process with no project"}
+  - {id: out_of_scope_service, description: "Only out-of-scope services requested (see business profile)"}
+tiers:
+  # Applied in order. Inputs are the final field readings after all replies (and after clarification timeout).
+  - tier: cold
+    when: "any disqualifier"
+  - tier: hot
+    when: >-
+      need_specific AND budget_fit AND timeline_urgent AND (authority OR meeting_intent)
+      AND NOT (budget_below OR timeline_distant OR authority_none OR exploring)
+  - tier: cold
+    when: >-
+      no in-scope need stated (neither need_specific nor need_vague)
+      OR budget_below
+      OR exploring
+      OR (timeline_distant AND NOT budget_fit)
+  - tier: warm
+    when: "otherwise (in-scope need, genuine interest, not Hot)"
+reference_score:   # evaluation-only rubric-agreement metric
+  formula: "sum of weights of positive signals present; disqualifier -> cold"
+  bands: {hot: ">= 70", warm: "30 .. 69", cold: "< 30"}
+conservative_rule: >-
+  A field the lead never answered stays unknown. Unknown is not evidence: the tier rests on what was stated.
+  A missing critical field can therefore only keep a lead out of Hot, never push it up.
+contradiction_rule: "The latest explicit statement from the lead wins; a structured form field and free text in the same submission: free text wins."

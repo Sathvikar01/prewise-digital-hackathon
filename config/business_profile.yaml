@@ -1,0 +1,66 @@
+# FICTIONAL business profile. Every name, figure and fact below is invented for this assignment.
+version: bp-1.0.0
+company:
+  name: Larkspur Digital Studio (fictional)
+  description: A 14-person technology-services studio that designs and builds websites, apps and automation for small and mid-sized businesses.
+  headquarters: Bengaluru, India
+  timezone: Asia/Kolkata
+  working_hours: {days: [Mon, Tue, Wed, Thu, Fri], start: "10:00", end: "18:00"}
+currency: INR
+# Fixed conversion table used for budget normalisation (labels and evaluation). Not live rates.
+fx_to_inr: {INR: 1, USD: 83, EUR: 90, GBP: 105, AED: 22.6, SGD: 62, AUD: 55}
+minimum_engagement_inr: 75000
+service_region:
+  # Leads elsewhere are served remotely; region is a recorded field, not a disqualifier.
+  countries: [India, United Arab Emirates, Saudi Arabia, Qatar, Oman, Bahrain, Kuwait, United Kingdom, United States, Singapore]
+services:
+  - id: website
+    label: business website
+    covers: [company websites, landing pages, portfolio sites, website redesigns, CMS sites (WordPress, Webflow)]
+    typical_inr: [75000, 300000]
+  - id: ecommerce
+    label: online store
+    covers: [Shopify or WooCommerce stores, D2C storefronts, catalogue + payments, marketplace integrations]
+    typical_inr: [150000, 800000]
+  - id: mobile_app
+    label: mobile app
+    covers: [iOS and Android apps, Flutter or React Native apps, app MVPs]
+    typical_inr: [300000, 2000000]
+  - id: custom_software
+    label: custom web application
+    covers: [web portals, dashboards, booking systems, internal tools, CRMs, SaaS MVPs, API integrations]
+    typical_inr: [300000, 2500000]
+  - id: ai_automation
+    label: AI and automation solution
+    covers: [chatbots, WhatsApp or Instagram bots, workflow automation, AI features in existing products, document processing]
+    typical_inr: [100000, 1000000]
+  - id: ui_ux_design
+    label: UI/UX design
+    covers: [product and app design, UX audits, design systems, prototypes]
+    typical_inr: [75000, 400000]
+out_of_scope:
+  - digital marketing, ads, SEO-only or social-media management retainers
+  - logo-only or print graphic design
+  - IT support, hardware, networking, laptop or phone repair
+  - data entry, virtual assistants, staffing or recruitment
+  - academic assignments or thesis work
+  - gambling, betting, adult, hacking or account-recovery requests
+reps:
+  - {id: rep_ananya, name: Ananya Rao, role: Sales lead}
+  - {id: rep_rohit, name: Rohit Menon, role: Solutions consultant}
+meeting:
+  provider: google_meet
+  duration_minutes: 30
+  link_env_var: MEETING_LINK   # real link supplied via environment; placeholder when unset
+  placeholder_link: https://meet.google.com/xxx-xxxx-xxx
+fact_sheet:
+  - {id: F01, text: "The first consultation is a free 30-minute video call."}
+  - {id: F02, text: "Consultations are held on Google Meet."}
+  - {id: F03, text: "We are based in Bengaluru and work with clients across India and abroad."}
+  - {id: F04, text: "Projects start from ₹75,000."}
+  - {id: F05, text: "Most business websites go live in 3 to 6 weeks."}
+  - {id: F06, text: "We share a written proposal within 2 working days of the consultation."}
+  - {id: F07, text: "We are happy to sign an NDA before you share details."}
+  - {id: F08, text: "We build iOS and Android apps with Flutter or React Native."}
+  - {id: F09, text: "We build Shopify and WooCommerce stores."}
+  - {id: F10, text: "We build WhatsApp and website chatbots and automate repetitive workflows."}

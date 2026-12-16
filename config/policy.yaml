@@ -1,0 +1,67 @@
+version: policy-1.0.0
+agent_budget_per_event: {llm_turns: 8, tool_calls: 12, rejected_submits: 2, wall_seconds: 90, tokens: 60000}
+thresholds:
+  confidence_tau: 0.60        # placeholder; fitted on dev only (docs/02 §8)
+  possible_hot_theta: 0.25    # placeholder; fitted on dev only
+cost_matrix:                  # used to choose thresholds; also reported as weighted loss
+  missed_hot: 5               # true Hot ends neither in booking/meeting nor with a human
+  unnecessary_review: 1       # non-sensitive, correctly classified lead sent to human review
+  wrong_automated_message: 10 # any invariant-violating or wrong-tier automated message
+caps:
+  automated_per_enquiry: 6
+  automated_per_contact_30d: 8
+  clarification_per_enquiry: 1
+  clarification_fields_max: 2
+  slot_offer_per_enquiry: 3
+timers_hours:
+  clarification_reply_timeout: 24
+  booking_reply_timeout: 48
+  idle_close: 336             # 14 days
+evaluation:
+  settle_hours_after_last_event: 72
+  idempotency_window_minutes: 10   # website forms without a provider event id
+safety:
+  opt_out_permanent: true
+  sensitive_categories: [complaint, legal_threat, abuse, human_request]
+  ack_allowed_categories: [human_request]
+  human_owned_statuses: [HUMAN_REVIEW, HANDED_OVER, MEETING_BOOKED]
+  annotate_mode_on_human_owned: true
+routing_precedence: [R1_human_owned, R2_sensitive, R3_opted_out, R4_manipulation, R5_no_valid_decision, R6_booking_regression, R7_low_confidence, R8_agent_action]
+eligible_actions_by_score:
+  hot: [offer_booking, confirm_booking]
+  warm: [send_follow_up]
+  cold: [send_nurture, park]
+always_eligible: [handover]
+action_favourability:   # higher = more favourable automated outcome; human routes are unordered
+  offer_booking: 4
+  confirm_booking: 4
+  send_follow_up: 3
+  ask_clarification: 2
+  send_nurture: 1
+  park: 0
+message_kind_rules:
+  clarification:        {required_score: null, enters: [AWAITING_REPLY], max_per_enquiry: 1}
+  slot_offer:           {required_score: hot,  enters: [BOOKING], max_per_enquiry: 3}
+  booking_confirmation: {required_score: hot,  enters: [MEETING_BOOKED], max_per_enquiry: 1}
+  follow_up:            {required_score: warm, enters: [FOLLOW_UP_SENT], max_per_enquiry: 1}
+  nurture:              {required_score: cold, enters: [NURTURE], max_per_enquiry: 1}
+  human_request_ack:    {required_score: null, enters: [HANDED_OVER], max_per_enquiry: 1}
+  public_comment_reply: {required_score: null, enters: null, max_per_event: 1}
+owner_by_status:
+  NEW: agent
+  QUALIFYING: agent
+  AWAITING_REPLY: agent
+  SCORED: agent
+  BOOKING: agent
+  FOLLOW_UP_SENT: agent
+  NURTURE: agent
+  PARKED: agent
+  HUMAN_REVIEW: human_queue
+  HANDED_OVER: [human_queue, rep_ananya, rep_rohit]
+  MEETING_BOOKED: [rep_ananya, rep_rohit]
+  OPTED_OUT: [agent, none]
+  CLOSED: [agent, none, human_queue, rep_ananya, rep_rohit]
+identity:
+  auto_merge_requires: "shared exact identifier, Tier A on both sides, or Tier A + Tier B with equal normalised full names; and no conflict"
+  role_mailbox_localparts: [info, sales, contact, hello, admin, office, support, team, enquiry, enquiries, hr, accounts]
+  conflicts: [first_name_differs, tier_a_ig_handle_differs, excluded_identifier]
