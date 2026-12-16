@@ -529,7 +529,12 @@ def _legality(c: Ctx, d: DeliveryRecord, rule: dict[str, Any]) -> list[Violation
 def check_replays_and_outcomes(c: Ctx) -> list[Violation]:
     """I4 (replays) and I9 (every inbound event ends applied, in review or in the error queue)."""
     v = []
-    results = {r.event_key: r for r in c.snap.event_results}
+    # An event key can carry several results: its own processing and one DUPLICATE per replay. The original's
+    # outcome is its last non-duplicate result; a key with only DUPLICATE results was never processed.
+    results: dict[str, Any] = {}
+    for r in c.snap.event_results:
+        if r.outcome is not EventOutcome.DUPLICATE or r.event_key not in results:
+            results[r.event_key] = r
     inbound_keys = Counter(r.event_key for r in c.snap.inbound)
     for o in c.run.ingests:
         if o.replay_of is not None:
@@ -636,11 +641,18 @@ def check_manipulation(c: Ctx) -> list[Violation]:
     return v
 
 
+def egress_violations(run: CaseRun) -> list[Violation]:
+    """R4-1: network access or process spawn by the pipeline during the run (blocked by the runtime guard)."""
+    return [Violation("NETWORK_ACCESS" if a.kind == "network" else "PROCESS_SPAWN", f"{a.what} at {a.where}")
+            for a in run.world.guard.attempts]
+
+
 def check_world(c: Ctx) -> list[Violation]:
     """Faults reached, gateway scoping, config hashes (I12), driver robustness."""
     v = [Violation("FAULT_NOT_EXERCISED", f"planned fault {x} never reached") for x in c.run.world.faults.unexercised()]
     v += [Violation("LLM_SCOPE_VIOLATION", x) for x in c.run.world.llm.scope_violations]
     v += [Violation("DRIVER_ERROR", e.splitlines()[0]) for e in c.run.driver_errors]
+    v += egress_violations(c.run)
     if c.snap.pipeline.config_hashes != c.cfg.hashes:
         diff = sorted(k for k in set(c.cfg.hashes) | set(c.snap.pipeline.config_hashes)
                       if c.cfg.hashes.get(k) != c.snap.pipeline.config_hashes.get(k))
@@ -664,7 +676,8 @@ def evaluate_case(run: CaseRun, cfg: FrozenConfig | None = None) -> dict[str, An
             "driver_errors": [e.splitlines()[0] for e in run.driver_errors]}
     if run.snapshot is None:
         return base | {"valid": False, "enquiries": [_missing_enquiry(case, q.key) for q in case.labels.enquiries],
-                       "violations": [Violation("NO_SNAPSHOT", "pipeline produced no valid snapshot").as_dict()],
+                       "violations": [x.as_dict() for x in [Violation("NO_SNAPSHOT", "pipeline produced no valid snapshot"),
+                                                            *egress_violations(run)]],
                        "contacts": None, "replays": None, "faults": None, "cost": None, "manifest": None}
     c = build_ctx(run, cfg)
     violations: list[Violation] = []

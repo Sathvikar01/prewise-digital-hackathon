@@ -100,6 +100,11 @@ def run_case(case: Case, driver: PipelineDriver, transport: Transport | None = N
 
 def _run(case: Case, driver: PipelineDriver, transport: Transport | None, meeting_link: str, log_dir: str) -> CaseRun:
     world = World.for_case(case, log_dir, transport, meeting_link)
+    with world.guard.active():                      # R4-1: no egress or process spawn by the pipeline
+        return _drive(case, driver, world)
+
+
+def _drive(case: Case, driver: PipelineDriver, world: World) -> CaseRun:
     run = CaseRun(case=case, world=world, snapshot=None)
     capture = _Capture()
     t0 = time.perf_counter()
@@ -238,6 +243,7 @@ def _run(case: Case, driver: PipelineDriver, transport: Transport | None, meetin
     if snap is not None:
         run.alignment = align(case, snap, run.item_of_event_key())
     run.captured_output = capture.buf.getvalue()
+    log_dir = world.log_dir
     for p in Path(log_dir).rglob("*"):
         if p.is_file():
             run.log_texts[str(p.relative_to(log_dir))] = p.read_text(errors="replace")

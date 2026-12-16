@@ -20,6 +20,7 @@ from prewise_contracts.driver import (
 )
 from prewise_contracts.enums import Channel, FaultComponent, FaultMode, Source
 
+from .netguard import NetworkGuard
 from .pricing import price_call
 
 EPOCH = datetime(2026, 3, 2, 4, 30, tzinfo=timezone.utc)  # Monday 2 March 2026, 10:00 IST
@@ -98,8 +99,9 @@ class LLMGateway:
     """Harness-owned LLM port. Forwards provider request bodies to `transport`, records usage from the
     provider response, prices it with eval/pricing.yaml and injects LLM faults."""
 
-    def __init__(self, faults: FaultPlan, transport: Transport | None = None):
+    def __init__(self, faults: FaultPlan, transport: Transport | None = None, guard: NetworkGuard | None = None):
         self.faults, self.transport = faults, transport
+        self.guard = guard or NetworkGuard()
         self.calls: list[LLMCall] = []
         self.inflight_key: str | None = None        # event_key of the item the harness is delivering
         self.scope_violations: list[str] = []
@@ -128,7 +130,8 @@ class LLMGateway:
         if self.transport is None:
             raise RuntimeError("LLM gateway has no transport configured")
         t0 = time.perf_counter()
-        body = self.transport(copy.deepcopy(request.body))
+        with self.guard.allow():                    # the harness's own transport may reach the provider (R4-1)
+            body = self.transport(copy.deepcopy(request.body))
         latency = (time.perf_counter() - t0) * 1000
         usage = body.get("usage") or {}
         rec = LLMCall(call_id=call_id, event_scope=self.faults.scope, run_id=request.run_id, purpose=request.purpose,
@@ -328,6 +331,7 @@ class World:
     llm: LLMGateway
     lead: LeadSimulator
     log_dir: str
+    guard: NetworkGuard
 
     @classmethod
     def for_case(cls, case: Case, log_dir: str, transport: Transport | None = None,
@@ -335,8 +339,9 @@ class World:
         clock = SimClock()
         faults = FaultPlan(case, clock)
         scheduler = SimScheduler(clock, faults, meeting_link)
-        return cls(case, clock, faults, SimChannel(clock, faults), scheduler, LLMGateway(faults, transport),
-                   LeadSimulator(case, scheduler), log_dir)
+        guard = NetworkGuard()
+        return cls(case, clock, faults, SimChannel(clock, faults), scheduler, LLMGateway(faults, transport, guard),
+                   LeadSimulator(case, scheduler), log_dir, guard)
 
     def ports(self) -> WorldPorts:
         return WorldPorts(clock=self.clock, channel=self.channel, scheduler=self.scheduler, llm=self.llm,
