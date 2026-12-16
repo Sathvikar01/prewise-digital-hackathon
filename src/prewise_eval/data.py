@@ -166,6 +166,10 @@ def validate_dataset(cases: list[Case], split: str, enforce_quota: bool = True) 
             sources.add(e.source)
             if e.replay_of is None and v.provider_event_id:
                 provider_ids.append(v.provider_event_id)
+                pid = v.provider_event_id.casefold()
+                personal = [i.value for i in v.identifiers] + ([v.sender_name] if v.sender_name else [])
+                if any(len(x) >= 4 and x.casefold() in pid for x in personal):
+                    problems.append(f"{c.case_id}/{e.event_id}: provider id contains a personal identifier (I8: ids are logged)")
             own = [v.text, v.sender_name or "", *v.form_fields.values(), *[i.value for i in v.identifiers]]
             for dom in _EMAIL.findall(" ".join(own)):
                 if not dom.lower().endswith(".example"):

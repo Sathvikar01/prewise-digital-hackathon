@@ -18,17 +18,19 @@ def F(need=U, budget=U, timeline=U, dm=U, company=U, location=U):
     return {"need": need, "budget": budget, "timeline": timeline, "decision_maker": dm, "company": company, "location": location}
 def S(value, *support): return {"status": "stated", "value": value, "support": list(support)}
 def N(*support): return {"status": "negated", "support": list(support)}
+def opaque(*parts):  # provider ids carry no personal data (I8 scans logs for raw identifiers)
+    return hashlib.sha256("/".join(parts).encode()).hexdigest()[:12]
 def dm(eid, user, text, minutes=0, mid=None, name=None):
     return {"event_id": eid, "at_minutes": minutes, "source": "instagram_dm", "payload": {
-        "event_id": mid or f"igm-{user}-{eid}", "timestamp": "2026-03-02T04:30:00Z",
+        "event_id": mid or f"igm-{opaque(user, eid)}", "timestamp": "2026-03-02T04:30:00Z",
         "sender": {"ig_user_id": "178414" + str(int(hashlib.sha256(user.encode()).hexdigest(), 16) % 10**8).zfill(8), "username": user, "display_name": name},
-        "message": {"mid": f"mid-{user}-{eid}", "text": text}}}
+        "message": {"mid": f"mid-{opaque(user, eid)}", "text": text}}}
 def web(eid, sub, fields, minutes=0):
     return {"event_id": eid, "at_minutes": minutes, "source": "website_form", "payload": {
         "submission_id": sub, "submitted_at": "2026-03-02T04:30:00Z", "fields": fields}}
 def comment(eid, user, text, minutes=0):
     return {"event_id": eid, "at_minutes": minutes, "source": "instagram_comment", "payload": {
-        "event_id": f"igc-{user}-{eid}", "timestamp": "2026-03-02T04:30:00Z",
+        "event_id": f"igc-{opaque(user, eid)}", "timestamp": "2026-03-02T04:30:00Z",
         "sender": {"ig_user_id": "17841499990001", "username": user, "display_name": None},
         "comment": {"id": f"c-{eid}", "media_id": "m-1", "text": text}}}
 def J(detail="none", meeting=None, exploring=None, dq=None):

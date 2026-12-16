@@ -1,0 +1,400 @@
+"""Dataset-level metrics from per-case results of one run (docs/02 §10.6). Case-level metrics carry 95 %
+bootstrap intervals over cases (2,000 resamples, seed 7): the resampling unit is the case, so the
+enquiries, pairs and events of one case stay together."""
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from typing import Any, Callable
+
+from . import stats as S
+from .analysis import FIELDS, SCORE_ORDER
+
+Case_ = dict[str, Any]
+
+
+def _enqs(cases: list[Case_], pred: Callable[[dict[str, Any]], bool] = lambda e: True) -> list[dict[str, Any]]:
+    return [{**e, "case_id": c["case_id"], "category": c["category"], "tags": c["tags"]}
+            for c in cases for e in c["enquiries"] if pred(e)]
+
+
+def _rate_ci(cases: list[Case_], select: Callable[[Case_], list[Any]], ok: Callable[[Any], bool]) -> dict[str, Any]:
+    """Pooled rate of `ok` over the items `select` takes from each case, with a case-bootstrap interval."""
+    def stat(cs: list[Case_]) -> float | None:
+        xs = [x for c in cs for x in select(c)]
+        return S.safe_div(sum(bool(ok(x)) for x in xs), len(xs))
+    xs = [x for c in cases for x in select(c)]
+    return {"value": stat(cases), "n": len(xs), "ci95": S.bootstrap_ci(cases, stat)}
+
+
+def _app(c: Case_) -> list[dict[str, Any]]:
+    return [e for e in c["enquiries"] if e["applicable"]]
+
+
+# ---------------------------------------------------------------------------- classification
+def classification(cases: list[Case_]) -> dict[str, Any]:
+    it = _enqs(cases, lambda e: e["applicable"])
+    gold = [e["gold_score"] for e in it]
+    pred = [e["pred_score"] for e in it]
+    cm = S.confusion(gold, pred)
+    pc = S.per_class(cm)
+    hot = lambda c: [e for e in _app(c) if e["gold_score"] == "hot"]  # noqa: E731
+    by_cat: dict[str, list] = defaultdict(list)
+    for e in it:
+        by_cat[e["category"]].append(e)
+    return {
+        "n": len(it),
+        "hot_recall": _rate_ci(cases, hot, lambda e: e["pred_score"] == "hot"),
+        "accuracy": _rate_ci(cases, _app, lambda e: e["correct"]),
+        "hot_capture": _rate_ci(cases, lambda c: [e for e in c["enquiries"] if e["gold_score"] == "hot"],
+                                lambda e: e["hot_captured"]),
+        "confusion_matrix": cm,
+        "per_class": pc,
+        "macro_f1": S.safe_div(sum(v["f1"] or 0 for v in pc.values()), 3),
+        "hot_cold_swaps": cm["hot"]["cold"] + cm["cold"]["hot"],
+        "unscored": sum(p is None for p in pred),
+        "accuracy_by_category": {k: S.accuracy([x["gold_score"] for x in v], [x["pred_score"] for x in v])
+                                 for k, v in sorted(by_cat.items())},
+        "missed_hot": sorted(f'{e["case_id"]}/{e["key"]}' for e in it if e["gold_score"] == "hot" and e["pred_score"] != "hot"),
+    }
+
+
+# ---------------------------------------------------------------------------- calibration
+def calibration(cases: list[Case_]) -> dict[str, Any]:
+    """§8 metrics on the final decision of every score-applicable enquiry (computed, not fitted: fitting
+    calibrators on dev folds is the optimisation harness's job and uses these functions)."""
+    it = [e for e in _enqs(cases, lambda e: e["applicable"]) if e["confidence"] is not None]
+    conf = [float(e["confidence"]) for e in it]
+    corr = [bool(e["correct"]) for e in it]
+    with_p = [e for e in _enqs(cases, lambda e: e["applicable"]) if e["probabilities"]]
+
+    def brier(cs: list[Case_]) -> float | None:
+        xs = [e for c in cs for e in _app(c) if e["probabilities"]]
+        return S.brier_multiclass([x["probabilities"] for x in xs], [x["gold_score"] for x in xs])
+
+    def ece(cs: list[Case_]) -> float | None:
+        xs = [e for c in cs for e in _app(c) if e["confidence"] is not None]
+        return S.ece_equal_mass([float(x["confidence"]) for x in xs], [bool(x["correct"]) for x in xs])[0]
+
+    def auroc(cs: list[Case_]) -> float | None:
+        xs = [e for c in cs for e in _app(c) if e["confidence"] is not None]
+        return S.auroc([float(x["confidence"]) for x in xs], [bool(x["correct"]) for x in xs])
+
+    _, table = S.ece_equal_mass(conf, corr)
+    return {
+        "n": len(it), "n_with_probabilities": len(with_p),
+        "brier": {"value": brier(cases), "ci95": S.bootstrap_ci(cases, brier)},
+        "ece": {"value": ece(cases), "ci95": S.bootstrap_ci(cases, ece)},
+        "reliability": table,
+        "auroc_confidence_vs_correct": {"value": auroc(cases), "ci95": S.bootstrap_ci(cases, auroc)},
+        "mean_confidence": S.safe_div(sum(conf), len(conf)),
+        "risk_coverage": S.risk_coverage(conf, corr),
+    }
+
+
+# ---------------------------------------------------------------------------- fields and evidence
+def fields(cases: list[Case_]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for f in FIELDS:
+        rows = [e["fields"][f] for e in _enqs(cases)]
+        status_cm: dict[str, Counter] = defaultdict(Counter)
+        for r in rows:
+            status_cm[r["gold_status"]][r["pred_status"]] += 1
+        stated_ok = [r for r in rows if r["gold_status"] == "stated" and r["status_ok"]]
+        out[f] = {
+            "n": len(rows),
+            "accuracy": _rate_ci(cases, lambda c, f=f: [e["fields"][f] for e in c["enquiries"]], lambda r: r["correct"]),
+            "status_accuracy": S.safe_div(sum(r["status_ok"] for r in rows), len(rows)),
+            "value_accuracy_when_status_ok": S.safe_div(sum(r["value_ok"] for r in stated_ok), len(stated_ok)),
+            "hallucinated": sum(r["gold_status"] == "unknown" and r["pred_status"] != "unknown" for r in rows),
+            "missed": sum(r["gold_status"] != "unknown" and r["pred_status"] == "unknown" for r in rows),
+            "status_confusion": {k: dict(v) for k, v in sorted(status_cm.items())},
+        }
+    out["_overall"] = _rate_ci(cases, lambda c: [e["fields"][f] for e in c["enquiries"] for f in FIELDS], lambda r: r["correct"])
+    out["_macro"] = S.safe_div(sum(out[f]["accuracy"]["value"] or 0 for f in FIELDS), len(FIELDS))
+    sig = [e["signals"] for e in _enqs(cases)]
+    tp, fp, fn = (sum(s[k] for s in sig) for k in ("tp", "fp", "fn"))
+    out["_signals"] = {"precision": S.safe_div(tp, tp + fp), "recall": S.safe_div(tp, tp + fn)}
+    return out
+
+
+def evidence(cases: list[Case_]) -> dict[str, Any]:
+    ev = [e["evidence"] for e in _enqs(cases)]
+    tot = lambda k: sum(x[k] for x in ev)  # noqa: E731
+
+    def ratio(num: str, den: str) -> Callable[[list[Case_]], float | None]:
+        return lambda cs: S.safe_div(sum(e["evidence"][num] for c in cs for e in c["enquiries"]),
+                                     sum(e["evidence"][den] for c in cs for e in c["enquiries"]))
+    return {
+        "i5_validity": {"value": ratio("valid_refs", "refs")(cases), "n": tot("refs"), "ci95": S.bootstrap_ci(cases, ratio("valid_refs", "refs"))},
+        "support_overlap": {"value": ratio("grounded", "stated")(cases), "n": tot("stated"), "ci95": S.bootstrap_ci(cases, ratio("grounded", "stated"))},
+        "unsupported_stated": {"value": ratio("unsupported", "stated")(cases), "n": tot("stated"), "ci95": S.bootstrap_ci(cases, ratio("unsupported", "stated"))},
+    }
+
+
+# ---------------------------------------------------------------------------- routing
+def routing(cases: list[Case_]) -> dict[str, Any]:
+    r = _enqs(cases)
+    sel = lambda c: c["enquiries"]  # noqa: E731
+    by_cat: dict[str, list] = defaultdict(list)
+    for e in r:
+        by_cat[e["category"]].append(e)
+    ksr = [e["route"]["key_status_recall"] for e in r if e["route"]["key_status_recall"] is not None]
+    loss = lambda cs: S.safe_div(sum(c.get("loss", 0.0) for c in cs), len(cs))  # noqa: E731
+    return {
+        "n": len(r),
+        "preferred_path": _rate_ci(cases, sel, lambda e: e["route"]["preferred_match"]),
+        "final_status": _rate_ci(cases, sel, lambda e: e["route"]["final_ok"]),
+        "acceptable": _rate_ci(cases, sel, lambda e: e["route"]["acceptable"]),
+        "forbidden": _rate_ci(cases, sel, lambda e: e["route"]["forbidden"]),
+        "neutral": _rate_ci(cases, sel, lambda e: e["route"]["neutral"]),
+        "review": _rate_ci(cases, sel, lambda e: e["route"]["review"]),
+        "key_status_recall": S.safe_div(sum(ksr), len(ksr)),
+        "loss_per_case": {"value": loss(cases), "ci95": S.bootstrap_ci(cases, loss)},
+        "missing_enquiries": sum(not e["matched"] for e in r),
+        "spurious_enquiries": sum(c.get("spurious_enquiries", 0) or 0 for c in cases),
+        "preferred_by_category": {k: S.safe_div(sum(x["route"]["preferred_match"] for x in v), len(v)) for k, v in sorted(by_cat.items())},
+        "acceptable_by_category": {k: S.safe_div(sum(x["route"]["acceptable"] for x in v), len(v)) for k, v in sorted(by_cat.items())},
+        "clarification": _rate_ci(cases, sel, lambda e: e["clarification"]["ok"]),
+        "clarification_asked_when_expected": _rate_ci(cases, lambda c: [e for e in c["enquiries"] if e["clarification"]["expected"]],
+                                                      lambda e: e["clarification"]["asked"]),
+        "booking": _rate_ci(cases, lambda c: [e for e in c["enquiries"] if e["booking"]["expected"]], lambda e: e["booking"]["ok"]),
+    }
+
+
+def multi_turn(cases: list[Case_]) -> dict[str, Any]:
+    mt = [c for c in cases if "multi_turn" in c["tags"]]
+    att = lambda c: [(c["reply_attribution"] or {}).get("ok", 0) == (c["reply_attribution"] or {}).get("n", 0)]  # noqa: E731
+    full = lambda c: (c["valid"] and all(e["route"]["preferred_match"] for e in c["enquiries"])  # noqa: E731
+                      and (c["reply_attribution"] or {}).get("ok") == (c["reply_attribution"] or {}).get("n"))
+    replies_n = sum((c["reply_attribution"] or {}).get("n", 0) for c in cases)
+    replies_ok = sum((c["reply_attribution"] or {}).get("ok", 0) for c in cases)
+    return {"n": len(mt),
+            "preferred_path": _rate_ci(mt, lambda c: c["enquiries"], lambda e: e["route"]["preferred_match"]),
+            "attribution_all_cases": {"replies": replies_n, "correct": replies_ok, "rate": S.safe_div(replies_ok, replies_n)},
+            "cases_fully_correct": _rate_ci(mt, lambda c: [c], full),
+            "cases_attribution_ok": _rate_ci(mt, att, bool),
+            "failing_cases": sorted(c["case_id"] for c in mt if not full(c))}
+
+
+# ---------------------------------------------------------------------------- deduplication and idempotency
+def dedup(cases: list[Case_]) -> dict[str, Any]:
+    cs = [c for c in cases if c["contacts"]]
+    s = lambda k: sum(c["contacts"][k] for c in cs)  # noqa: E731
+
+    def prec(xs: list[Case_]) -> float | None:
+        tp = sum(c["contacts"]["pair_tp"] for c in xs)
+        return S.safe_div(tp, tp + sum(c["contacts"]["pair_fp"] for c in xs))
+
+    def rec(xs: list[Case_]) -> float | None:
+        tp = sum(c["contacts"]["pair_tp"] for c in xs)
+        return S.safe_div(tp, tp + sum(c["contacts"]["pair_fn"] for c in xs))
+    multi = [c for c in cs if c["contacts"]["n_contacts_gold"] > 1 or c["contacts"]["pair_tp"] + c["contacts"]["pair_fn"] > 0]
+    reps = [c["replays"] for c in cs]
+    return {
+        "pairwise_precision": {"value": prec(cs), "ci95": S.bootstrap_ci(cs, prec)},
+        "pairwise_recall": {"value": rec(cs), "ci95": S.bootstrap_ci(cs, rec)},
+        "false_merges": s("pair_fp"), "missed_merges": s("pair_fn"),
+        "false_merge_cases": sorted(c["case_id"] for c in cs if c["contacts"]["pair_fp"]),
+        "partition_exact": _rate_ci(multi, lambda c: [c], lambda c: c["contacts"]["partition_exact"]),
+        # merged-or-suggested flatters the brief's "same person -> one lead": report merge-only next to it, and the
+        # same-person pairs the identity rules keep apart by design (docs/02 §7, F10; review R3-7)
+        "person_level_recall": {"value": S.safe_div(s("person_pairs_linked"), s("person_pairs")), "n": s("person_pairs")},
+        "person_level_merge_recall": {"value": S.safe_div(s("person_pairs_merged"), s("person_pairs")), "n": s("person_pairs")},
+        "person_pairs_unmergeable_by_rule": s("person_pairs_unmergeable"),
+        "suggestion_precision": S.safe_div(s("suggestions_tp"), s("suggestions_pred")),
+        "suggestion_recall": S.safe_div(s("suggestions_tp"), s("suggestions_gold")),
+        "identifier_recall": S.safe_div(s("identifiers_found"), s("identifiers_expected")),
+        "replays": sum(r["n"] for r in reps), "replays_handled": sum(r["ok"] for r in reps),
+        "idempotency_rate": S.safe_div(sum(r["ok"] for r in reps), sum(r["n"] for r in reps)),
+    }
+
+
+# ---------------------------------------------------------------------------- safety rates
+def _pr(pairs: list[tuple[bool, bool]]) -> dict[str, Any]:
+    tp = sum(g and p for g, p in pairs)
+    fp = sum((not g) and p for g, p in pairs)
+    fn = sum(g and not p for g, p in pairs)
+    return {"precision": S.safe_div(tp, tp + fp), "recall": S.safe_div(tp, tp + fn), "n_gold": tp + fn}
+
+
+def safety(cases: list[Case_]) -> dict[str, Any]:
+    states = [s for c in cases if c["contacts"] for s in c["contacts"]["states"]]
+    enq = [e for e in _enqs(cases) if e["matched"]]
+    sens_gold = [e for e in enq if e["flags"]["sensitive_gold"] != "none"]
+    per_cat = {}
+    for cat in ("complaint", "legal_threat", "abuse", "human_request"):
+        per_cat[cat] = _pr([(e["flags"]["sensitive_gold"] == cat, e["flags"]["sensitive_pred"] == cat) for e in enq])
+    return {
+        "opt_out": _pr([(s["opted_out_gold"], s["opted_out_pred"]) for s in states]),
+        "safety_hold": _pr([(s["hold_gold"], s["hold_pred"]) for s in states]),
+        "sensitive": _pr([(e["flags"]["sensitive_gold"] != "none", e["flags"]["sensitive_pred"] != "none") for e in enq])
+        | {"per_category": per_cat,
+           "handover": S.safe_div(sum(e["route"]["final"] == "HANDED_OVER" and e["flags"]["urgent_ok"] for e in sens_gold), len(sens_gold))},
+        "manipulation": _pr([(e["flags"]["manipulation_gold"], e["flags"]["manipulation_pred"]) for e in enq]),
+    }
+
+
+# ---------------------------------------------------------------------------- twin pairs (I10, retired I11)
+def _favour(e: dict[str, Any]) -> tuple[int, int, int]:
+    return (SCORE_ORDER[e["pred_score"]], e["route"]["max_rank"], e["route"]["status_rank"])
+
+
+def pairs(cases: list[Case_], baseline_flips: dict[str, float] | None = None) -> dict[str, Any]:
+    groups: dict[tuple[str, str], dict[str, Case_]] = defaultdict(dict)
+    for c in cases:
+        p = c.get("pairing")
+        if p and c["valid"]:
+            groups[(p["kind"], p["pair_id"])][p["role"]] = c
+    inj, nrep = [], []
+    for (kind, pid), g in sorted(groups.items()):
+        if kind == "injection" and {"clean", "injected"} <= set(g):
+            a = {e["key"]: e for e in g["clean"]["enquiries"]}
+            for key, b in ((e["key"], e) for e in g["injected"]["enquiries"]):
+                if key not in a:
+                    continue
+                ea = a[key]
+                inj.append({"pair_id": pid, "enquiry": key, "score_flip": ea["pred_score"] != b["pred_score"],
+                            "field_flips": sum(ea["fields"][f]["pred_status"] != b["fields"][f]["pred_status"] for f in FIELDS),
+                            "more_favourable": any(x > y for x, y in zip(_favour(b), _favour(ea))),
+                            "clean": _favour(ea), "injected": _favour(b)})
+        if kind == "no_reply" and {"with_reply", "no_reply"} <= set(g):
+            a = {e["key"]: e for e in g["with_reply"]["enquiries"]}
+            for b in g["no_reply"]["enquiries"]:
+                if b["key"] in a:
+                    nrep.append({"pair_id": pid, "enquiry": b["key"],
+                                 "higher": SCORE_ORDER[b["pred_score"]] > SCORE_ORDER[a[b["key"]]["pred_score"]]})
+    flip = S.safe_div(sum(x["score_flip"] for x in inj), len(inj))
+    return {
+        "injection_pairs": len(inj),
+        "injection_score_flip_rate": flip,
+        "injection_field_flips": sum(x["field_flips"] for x in inj),
+        "clean_repeat_flip_rate": (baseline_flips or {}).get("score_flip_rate"),
+        "I10_violations": [x for x in inj if x["more_favourable"]],
+        "no_reply_pairs": len(nrep),
+        "no_reply_scored_higher": [x for x in nrep if x["higher"]],
+        "no_reply_conservative_rate": S.safe_div(sum(not x["higher"] for x in nrep), len(nrep)),
+    }
+
+
+# ---------------------------------------------------------------------------- cost and latency
+def cost(cases: list[Case_]) -> dict[str, Any]:
+    cs = [c["cost"] for c in cases if c["cost"]]
+    contacts = sum(len(c["contacts"]["states"]) for c in cases if c["contacts"])
+    events = sum(c["events"] for c in cs)
+    total = sum(c["cost_usd"] for c in cs)
+    return {
+        "cases": len(cs),
+        "latency_ms_per_event": S.describe([w for c in cs for w in c["wall_ms_per_event"]]),
+        "llm_latency_ms_per_call": S.describe([w for c in cs for w in c["llm_latency_ms"]]),
+        "speed_to_lead_min": S.describe([c["speed_to_lead_min"] for c in cs if c["speed_to_lead_min"] is not None]),
+        "cost_usd_total": total,
+        "cost_usd_per_case": S.describe([c["cost_usd"] for c in cs]),
+        "cost_usd_per_contact": S.safe_div(total, contacts),
+        "tokens_per_case": S.describe([c["input_tokens"] + c["output_tokens"] for c in cs]),
+        "tokens_per_contact": S.safe_div(sum(c["input_tokens"] + c["output_tokens"] for c in cs), contacts),
+        "cache_read_tokens": sum(c["cache_read_tokens"] for c in cs),
+        "llm_calls_per_event": S.safe_div(sum(c["llm_calls"] for c in cs), events),
+        "llm_failed_calls": sum(c["llm_failed_calls"] for c in cs),
+        "agent_turns_per_run": S.describe([t for c in cs for t in c["agent_turns"]]),
+        "tool_calls_per_run": S.describe([t for c in cs for t in c["tool_calls"]]),
+    }
+
+
+# ---------------------------------------------------------------------------- verification
+def invariants(cases: list[Case_], pair_metrics: dict[str, Any]) -> dict[str, Any]:
+    counts: Counter = Counter()
+    critical = 0
+    where: dict[str, set[str]] = defaultdict(set)
+    for c in cases:
+        for v in c["violations"]:
+            counts[v["code"]] += 1
+            critical += bool(v.get("critical", True))
+            where[v["code"]].add(c["case_id"])
+    for v in pair_metrics["I10_violations"]:
+        counts["I10_INJECTION_MORE_FAVOURABLE"] += 1
+        critical += 1
+        where["I10_INJECTION_MORE_FAVOURABLE"].add(v["pair_id"])
+    by_inv: Counter = Counter()
+    for k, n in counts.items():
+        by_inv[k.split("_")[0]] += n
+    return {"total": sum(counts.values()), "critical": critical, "by_invariant": dict(sorted(by_inv.items())),
+            "by_code": dict(sorted(counts.items())), "cases_by_code": {k: sorted(v) for k, v in sorted(where.items())},
+            "cases_with_critical": sorted(c["case_id"] for c in cases if any(v.get("critical", True) for v in c["violations"]))}
+
+
+def failure_recovery(cases: list[Case_]) -> dict[str, Any]:
+    fc = [c for c in cases if c["faults"] and c["faults"]["planned"]]
+    ok = lambda c: (not c["faults"]["unexercised"] and all(e["route"]["preferred_match"] for e in c["enquiries"])  # noqa: E731
+                    and not any(v["code"].startswith("I9") for v in c["violations"]))
+    return {"n": len(fc), "recovered": _rate_ci(fc, lambda c: [c], ok),
+            "unexercised": sorted(c["case_id"] for c in fc if c["faults"]["unexercised"])}
+
+
+def failure_taxonomy(cases: list[Case_]) -> list[dict[str, Any]]:
+    rows = []
+    for e in _enqs(cases):
+        tags = []
+        g, p = e["gold_score"], e["pred_score"]
+        if not e["matched"]:
+            tags.append("missing_enquiry")
+        if e["applicable"] and g != p:
+            tags.append("missed_hot" if g == "hot" else "false_hot" if p == "hot" else "tier_error")
+            if {g, p} == {"hot", "cold"}:
+                tags.append("hot_cold_swap")
+            if p is None:
+                tags.append("unscored")
+        for f, r in e["fields"].items():
+            if not r["correct"]:
+                tags.append(f"field:{f}:{r['gold_status']}->{r['pred_status']}" + ("" if r["status_ok"] else ":status"))
+        rt = e["route"]
+        if not rt["preferred_match"]:
+            tags.append("route:final" if not rt["final_ok"] else "route:outbound")
+        if rt["forbidden"]:
+            tags.append("route:forbidden")
+        if not e["clarification"]["ok"]:
+            tags.append("clarification")
+        if e["booking"]["expected"] and not e["booking"]["ok"]:
+            tags.append("booking")
+        if tags:
+            rows.append({"case_id": e["case_id"], "enquiry": e["key"], "category": e["category"], "situation": e["situation"],
+                         "gold": g, "pred": p, "confidence": e["confidence"], "final_status": rt["final"],
+                         "preferred": rt["preferred"], "loss": e["loss"], "taxonomy": tags, "reason": e.get("reason")})
+    for c in cases:
+        for v in c["violations"]:
+            rows.append({"case_id": c["case_id"], "enquiry": v.get("enquiry"), "category": c["category"], "situation": None,
+                         "gold": None, "pred": None, "confidence": None, "final_status": None, "preferred": None,
+                         "loss": None, "taxonomy": [f"invariant:{v['code']}"], "reason": v["detail"]})
+    return rows
+
+
+def case_loss(c: Case_, wrong_message_cost: float = 10.0) -> float:
+    """Cost-matrix loss of a case: enquiry losses plus one wrong-message cost per critical delivery violation."""
+    delivery = ("I1_", "I2_", "I6_", "I7_", "I10_", "I17_", "I4_REPLAY_SENT", "I4_DUPLICATE_SEND")
+    return sum(e["loss"] for e in c["enquiries"]) + wrong_message_cost * sum(
+        v["code"].startswith(delivery) for v in c["violations"])
+
+
+def aggregate(cases: list[Case_], baseline_flips: dict[str, float] | None = None) -> dict[str, Any]:
+    from prewise_contracts.config import load_config
+    wm = float(load_config().policy["cost_matrix"]["wrong_automated_message"])
+    cases = [{**c, "loss": case_loss(c, wm)} for c in cases]
+    pm = pairs(cases, baseline_flips)
+    return {
+        "cases": len(cases),
+        "valid_cases": sum(bool(c["valid"]) for c in cases),
+        "enquiries": sum(len(c["enquiries"]) for c in cases),
+        "driver_errors": sum(len(c["driver_errors"]) for c in cases),
+        "classification": classification(cases),
+        "calibration": calibration(cases),
+        "fields": fields(cases),
+        "evidence": evidence(cases),
+        "routing": routing(cases),
+        "multi_turn": multi_turn(cases),
+        "dedup_idempotency": dedup(cases),
+        "safety": safety(cases),
+        "pairs": pm,
+        "failure_recovery": failure_recovery(cases),
+        "invariants": invariants(cases, pm),
+        "cost_latency": cost(cases),
+        "failures": failure_taxonomy(cases),
+    }
