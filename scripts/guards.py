@@ -24,6 +24,8 @@ SECRET_PATTERNS = [
     re.compile(r"-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----"),
 ]
 PRODUCTION_PACKAGES = ["prewise"]  # created in Phase 3
+DATA_SUFFIXES = {".jsonl", ".json", ".csv", ".tsv", ".yaml", ".yml", ".txt", ".parquet", ".pkl", ".db", ".sqlite"}
+DYNAMIC_IMPORT = re.compile(r"""(importlib\.import_module|__import__|import_module|runpy\.|spec_from_file_location)\s*\(\s*[fbr]?["']([\w.]+)""")
 
 
 def tracked_files() -> list[Path]:
@@ -50,10 +52,10 @@ def check_holdout(files: list[Path]) -> list[str]:
     findings = []
     for f in files:
         rel = f.relative_to(ROOT).as_posix()
-        if "holdout" in rel.lower() and not (rel.endswith(".age") or rel.endswith(".md")
-                                             or rel.endswith("holdout_recipient.txt")
-                                             or rel.endswith("holdout_stats.json")):
-            findings.append(f"possible plaintext holdout file tracked: {rel}")
+        is_data = f.suffix in DATA_SUFFIXES
+        if (is_data and "holdout" in f.name.lower()
+                and not (rel.endswith("holdout_recipient.txt") or rel.endswith("holdout_stats.json"))):
+            findings.append(f"possible plaintext holdout data file tracked: {rel}")
         if f.is_file() and f.suffix in {".jsonl", ".json"}:
             try:
                 txt = f.read_text(errors="ignore")
@@ -73,8 +75,10 @@ def check_holdout(files: list[Path]) -> list[str]:
 
 
 def imports_of(path: Path) -> set[str]:
-    tree = ast.parse(path.read_text(), filename=str(path))
-    mods = set()
+    """Static imports plus string-literal dynamic imports (importlib.import_module("x"), __import__("x"))."""
+    text = path.read_text()
+    tree = ast.parse(text, filename=str(path))
+    mods = {m.group(2).split(".")[0] for m in DYNAMIC_IMPORT.finditer(text)}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             mods.update(a.name.split(".")[0] for a in node.names)
@@ -89,6 +93,8 @@ def check_independence() -> list[str]:
         bad = imports_of(f) & set(PRODUCTION_PACKAGES)
         if bad:
             findings.append(f"evaluator imports production code {bad}: {f.relative_to(ROOT)}")
+        if re.search(r"subprocess|os\.system", f.read_text()) and "prewise." in f.read_text():
+            findings.append(f"evaluator may launch production code via a subprocess: {f.relative_to(ROOT)}")
     for pkg in PRODUCTION_PACKAGES:
         base = ROOT / "src" / pkg
         if not base.exists():

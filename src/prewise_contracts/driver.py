@@ -30,6 +30,8 @@ class Booking(_P):
 
 class OutboundEnvelope(_P):
     message_id: str
+    contact_id: str
+    enquiry_id: str | None = Field(description="Pipeline enquiry id (None only for public comment replies)")
     channel: Channel
     to_address: str
     kind: MessageKind
@@ -37,6 +39,10 @@ class OutboundEnvelope(_P):
     text: str
     idempotency_key: str
     offered_slot_ids: list[str] = Field(default_factory=list)
+    chosen_slot_id: str | None = None
+    fields_asked: list[str] = Field(default_factory=list)
+    fact_ids: list[str] = Field(default_factory=list)
+    slots: dict[str, str] = Field(default_factory=dict)
     in_reply_to_event_key: str | None = None
 
 
@@ -72,8 +78,47 @@ class Scheduler(Protocol):
 
 @runtime_checkable
 class FaultPort(Protocol):
-    def check(self, component: FaultComponent, operation: str) -> str | None:
-        """Raise InjectedFault for timeout/error; return 'malformed' when the LLM output must be corrupted."""
+    def check(self, component: FaultComponent, operation: str) -> None:
+        """crm_write only (the CRM is internal to the pipeline). Raises InjectedFault when the plan says so.
+        LLM, delivery and scheduler faults are injected by the world ports themselves."""
+        ...
+
+
+class LLMRequest(_P):
+    """A provider request routed through the harness gateway. `body` is the provider's request body
+    (e.g. Messages API: model, system, messages, tools, max_tokens, output_config)."""
+    purpose: str = Field(description="e.g. 'agent_turn'")
+    prompt_version: str
+    run_id: str | None = None
+    body: dict[str, Any]
+
+
+class LLMResponse(_P):
+    call_id: str
+    body: dict[str, Any] = Field(description="Provider response body; on an injected 'malformed' fault its text content is corrupted")
+
+
+class LLMCall(_P):
+    """Gateway record (harness side): tokens come from the provider response, cost from eval/pricing.yaml."""
+    call_id: str
+    event_scope: str
+    run_id: str | None = None
+    purpose: str
+    model: str
+    prompt_version: str
+    input_tokens: int = Field(0, ge=0)
+    output_tokens: int = Field(0, ge=0)
+    cache_read_tokens: int = Field(0, ge=0)
+    cache_write_tokens: int = Field(0, ge=0)
+    latency_ms: float = Field(ge=0)
+    cost_usd: float | None = Field(None, ge=0)
+    outcome: Literal["ok", "timeout", "error", "malformed"]
+
+
+@runtime_checkable
+class LLMGateway(Protocol):
+    def complete(self, request: LLMRequest) -> LLMResponse:
+        """Forward to the configured transport. Raises InjectedFault on an injected timeout/error."""
         ...
 
 
@@ -82,7 +127,9 @@ class WorldPorts(_P):
     clock: Any
     channel: Any
     scheduler: Any
+    llm: Any
     faults: Any
+    log_dir: str = Field(description="The only directory the pipeline may write logs to (scanned for PII, I8)")
 
 
 # ----------------------------------------------------------------------------- pipeline -> world

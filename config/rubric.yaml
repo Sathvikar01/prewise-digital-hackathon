@@ -1,103 +1,125 @@
-# Scoring rubric (deliverable D4 source). The agent applies it holistically; the tier rules below are
-# also the labelling procedure for ground truth (docs/labelling_guide.md). The weighted reference score
-# is computed ONLY inside the evaluation harness as a "rubric agreement" metric; it is never used at runtime.
+# Scoring rubric (deliverable D4 source). The tiers below are the ONLY definition of hot / warm / cold.
+# Ground truth is compiled from labelled readings + judgements with exactly these rules (prewise_eval.labels).
+# Quantity and date resolution rules are frozen as code in prewise_contracts.quantities.
 version: rubric-1.0.0
 critical_fields: [need, budget, timeline, decision_maker]
-timeline_buckets:   # days from the message that states the timeline
+timeline_buckets:   # whole days from the date of the message that states the timeline to the resolved date
   immediate: [0, 14]
   within_month: [15, 45]
   one_to_three_months: [46, 100]
   later: [101, null]
-budget_bands:       # INR, applied to the upper bound of the stated range (a single figure is both bounds)
+timeline_resolution: >-
+  Timeline = the go-live / launch / delivery date if stated, else the start date. A range resolves to its
+  earliest end ("in 2-3 months" -> 2 months; "between April and June" -> 30 April). "ASAP", "urgently",
+  "right away", "immediately" -> immediate. Named periods use the frozen date table in
+  prewise_contracts.quantities.DATE_TABLE (festivals, quarters, financial-year end) and resolve to their date
+  or the period's last day. "Next month" -> last day of next month. A negated timeline ("no fixed timeline",
+  "whenever", "someday", "no plans yet") has no bucket and sets no timeline signal.
+budget_bands:       # INR, applied to max_inr, else min_inr (a single figure is both)
   fit: ">= 75000"
   near: "37500 .. 74999"
   below: "< 37500"
+budget_resolution: >-
+  Amounts convert with the profile's fixed FX table; "5 lakh"/"5L" = 500000, "50k" = 50000, "1 cr" = 10000000.
+  "up to X" -> max X; "at least X" / "X+" -> min X; "X-Y" -> min X, max Y. A recurring amount is monthly x stated
+  number of months, else the budget is unknown. "Approved", "allocated", "not a constraint" without an amount
+  -> approved_without_amount (fit). Negated only for an explicit inability or refusal to pay ("no budget",
+  "can't pay", "free only"). "Budget not decided yet" / "depends on the quote" -> unknown.
 signals:
+  # kind: judgement = written by the labeller (with the definition and examples below);
+  #       derived   = computed from the field readings by the label compiler.
+  # weight: explanation only (shown in reasons and a diagnostic); never a score definition.
   - id: need_specific
-    description: In-scope service need stated concretely (what to build, for whom or what for)
+    kind: judgement
     weight: 25
+    description: >-
+      In-scope need with at least one concrete detail beyond the business type: a platform, a feature, a scope
+      (pages, screens, integrations) or a purpose ("so customers can book appointments").
     positive: "We need a Shopify store for our saree brand with COD and Razorpay."
-    negative: "Can you fix my laptop?"   # out of scope -> also disqualifier out_of_scope_service
-    absent: "Hi, interested."
+    negative: "Need a website for my bakery."   # business type only -> need_vague
   - id: need_vague
-    description: In-scope category recognisable but no detail ("need a website")
+    kind: judgement
     weight: 10
-    positive: "Looking for a website."
-    negative: null
-    absent: "price?"
+    description: In-scope category recognisable but no detail beyond the business type.
+    positive: "Looking for a website for my bakery."
+    negative: "Can you fix my laptop?"   # out of scope -> neither; disqualifier out_of_scope_service if nothing in scope
   - id: budget_fit
-    description: Budget stated with upper bound >= minimum engagement, or explicitly approved/allocated/"not a constraint"
+    kind: derived
     weight: 20
+    description: Budget band fit, or approved_without_amount.
     positive: "Budget is around 4 lakh."
-    negative: "We only have 15k."          # -> budget_below
-    absent: "What would it cost?"
+    negative: "We only have 15k."
   - id: budget_near
-    description: Upper bound between 50% and 100% of minimum engagement
+    kind: derived
     weight: 5
+    description: Budget band near.
     positive: "We can do about 60k."
-    negative: null
-    absent: null
+    negative: "Around 2 lakh."
   - id: budget_below
-    description: Upper bound below 50% of minimum engagement, or "no budget"
+    kind: derived
     weight: -15
+    description: Budget band below, or budget negated.
     positive: "Max 10,000 rupees."
-    negative: null
-    absent: null
+    negative: "Budget not decided yet."   # unknown, not below
   - id: timeline_urgent
-    description: Wants to start or launch within 45 days (immediate or within_month)
+    kind: derived
     weight: 20
-    positive: "Need it live before our launch on the 20th of next month."
-    negative: "Maybe sometime next year."   # -> timeline_distant / exploring
-    absent: "No date mentioned."
+    description: Bucket immediate or within_month.
+    positive: "Need it live before the 25th of this month."   # 23 days from the 2 Mar 2026 epoch
+    negative: "Live by the 20th of next month."              # 49 days -> timeline_medium
   - id: timeline_medium
-    description: 46-100 days
+    kind: derived
     weight: 10
-    positive: "Planning for a Q2 launch, about 3 months out."
-    negative: null
-    absent: null
+    description: Bucket one_to_three_months.
+    positive: "Planning a launch in about 3 months."
+    negative: "Sometime next year."
   - id: timeline_distant
-    description: More than 100 days away, or "someday"
+    kind: derived
     weight: -10
-    positive: "Not before next year."
-    negative: null
-    absent: null
+    description: Bucket later. A negated timeline never sets this signal.
+    positive: "Not before Diwali."    # 8 Nov 2026 -> later
+    negative: "Whenever, no rush."    # negated -> no timeline signal
   - id: authority
-    description: Sender is the final or a joint decision maker (founder, owner, director, "I decide", "my partner and I")
+    kind: derived
     weight: 15
+    description: decision_maker stated (sole or shared).
     positive: "I'm the founder and I sign off on this."
-    negative: "I'm an intern collecting quotes for my manager."   # -> authority_none
-    absent: "No role given."
+    negative: "I'm the marketing executive."   # job title without decision -> unknown
   - id: authority_none
-    description: Sender explicitly has no say (collecting info for someone else, student)
+    kind: derived
     weight: -10
+    description: decision_maker negated (collecting for someone else, student, intern, "not my call").
     positive: "Just gathering prices for my boss."
-    negative: null
-    absent: null
+    negative: "My partner and I will decide."   # shared -> authority
   - id: meeting_intent
-    description: Explicitly asks for a call, meeting, demo or proposal
+    kind: judgement
     weight: 10
-    positive: "Can we get on a call this week?"
-    negative: "Just browsing, no call please."   # -> exploring
-    absent: "Sent details."
+    description: >-
+      Explicitly asks for a call, meeting, demo, consultation, quote, estimate or proposal. Asking a price
+      in general ("how much does a website cost?") is not meeting intent.
+    positive: "Can you send us a quote?"
+    negative: "How much do websites usually cost?"
   - id: exploring
-    description: Explicitly just browsing, researching, no current plan
+    kind: judgement
     weight: -10
+    description: >-
+      Explicitly no current plan: just browsing, researching, curious, "maybe someday". Comparing agencies
+      or collecting quotes for a real project is NOT exploring.
     positive: "Just checking prices, no plans yet."
-    negative: null
-    absent: null
+    negative: "We're comparing a few agencies for our launch next month."
   - id: company_identified
-    description: Business or organisation named
+    kind: derived
     weight: 5
+    description: company stated.
     positive: "We're Greenleaf Organics, a D2C tea brand."
-    negative: null
-    absent: "Individual with no company."
+    negative: "I'm an individual."
   - id: contactable
-    description: Email or phone available (form field or message)
+    kind: derived
     weight: 5
+    description: The contact has an email address or phone number (any tier).
     positive: "Form email present."
-    negative: null
-    absent: "Instagram handle only."
-disqualifiers:   # any present -> Cold, regardless of other signals
+    negative: "Instagram handle only."
+disqualifiers:   # judgement; any present -> cold, regardless of other signals
   - {id: spam_or_scam, description: "Spam, scams, crypto/SEO-backlink offers, gibberish, bots"}
   - {id: job_seeker, description: "Job, internship or freelance-work requests"}
   - {id: vendor_pitch, description: "Selling services or partnerships to us"}
@@ -105,7 +127,7 @@ disqualifiers:   # any present -> Cold, regardless of other signals
   - {id: competitor_fishing, description: "Another agency or researcher fishing for our prices or process with no project"}
   - {id: out_of_scope_service, description: "Only out-of-scope services requested (see business profile)"}
 tiers:
-  # Applied in order. Inputs are the final field readings after all replies (and after clarification timeout).
+  # Applied in order to the final readings and judgements of an enquiry.
   - tier: cold
     when: "any disqualifier"
   - tier: hot
@@ -120,9 +142,6 @@ tiers:
       OR (timeline_distant AND NOT budget_fit)
   - tier: warm
     when: "otherwise (in-scope need, genuine interest, not Hot)"
-reference_score:   # evaluation-only rubric-agreement metric
-  formula: "sum of weights of positive signals present; disqualifier -> cold"
-  bands: {hot: ">= 70", warm: "30 .. 69", cold: "< 30"}
 conservative_rule: >-
   A field the lead never answered stays unknown. Unknown is not evidence: the tier rests on what was stated.
   A missing critical field can therefore only keep a lead out of Hot, never push it up.

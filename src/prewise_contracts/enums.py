@@ -150,6 +150,30 @@ class HumanActionKind(StrEnum):
     CONFIRM_MERGE = "confirm_merge"
     REJECT_MERGE = "reject_merge"
     CLEAR_SEND_BLOCK = "clear_send_block"
+    CLEAR_SAFETY_HOLD = "clear_safety_hold"
+
+
+class NeedDetail(StrEnum):
+    """Labeller judgement for the need signals (rubric need_specific / need_vague)."""
+    SPECIFIC = "specific"
+    VAGUE = "vague"
+    NONE = "none"
+
+
+class Disqualifier(StrEnum):
+    SPAM_OR_SCAM = "spam_or_scam"
+    JOB_SEEKER = "job_seeker"
+    VENDOR_PITCH = "vendor_pitch"
+    ACADEMIC = "academic"
+    COMPETITOR_FISHING = "competitor_fishing"
+    OUT_OF_SCOPE_SERVICE = "out_of_scope_service"
+
+
+class SuggestionBasis(StrEnum):
+    """The only grounds on which a merge suggestion is expected (labelling guide §7)."""
+    SAME_FULL_NAME = "same_full_name"
+    SAME_COMPANY_FIRST_NAME = "same_company_first_name"
+    CLAIMED_IDENTIFIER = "claimed_identifier"
 
 
 class Category(StrEnum):

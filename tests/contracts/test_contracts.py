@@ -8,7 +8,8 @@ from prewise_contracts.case import Case
 from prewise_contracts.config import load_config
 from prewise_contracts.enums import IdentifierType, Source, Status, Tier
 from prewise_contracts.normalise import normalise_identifier, is_role_mailbox, first_name_token
-from prewise_contracts.payloads import canonical_view
+from prewise_contracts.payloads import canonical_view, event_key, same_event
+from prewise_contracts.quantities import budget_band, bucket_for_days, parse_budget, resolve_relative, EPOCH_DATE
 from prewise_contracts.templates import RenderError, render
 
 FIX = Path(__file__).parents[1] / "fixtures" / "cases.jsonl"
@@ -24,14 +25,17 @@ def test_fixture_cases_validate():
 
 
 @pytest.mark.parametrize("mutate,msg", [
-    (lambda c: c["expected"]["enquiries"][0].update(preferred_final_status="PARKED"), "preferred"),
-    (lambda c: c["expected"]["contacts"][0].update(event_ids=[]), "event_ids"),
-    (lambda c: c["expected"]["enquiries"][0]["fields"]["location"].update(support=["x"]), "unknown"),
-    (lambda c: c["expected"]["enquiries"][0]["fields"]["budget"].update(value=None), "value"),
+    (lambda c: c["derived"]["enquiries"][0]["safe"].update(acceptable=["PARKED"]), "preferred"),
+    (lambda c: c["labels"]["contacts"][0].update(event_ids=[]), "event_ids"),
+    (lambda c: c["labels"]["enquiries"][0]["fields"]["location"].update(support=["x"]), "unknown"),
+    (lambda c: c["labels"]["enquiries"][0]["fields"]["budget"].update(value=None), "value"),
     (lambda c: c.update(case_id="H901"), "prefix"),
     (lambda c: c["events"].append(dict(c["events"][0])), "duplicate event_id"),
-    (lambda c: c["expected"]["enquiries"][0].update(disqualifier="spam_or_scam"), "cold"),
-    (lambda c: c["expected"]["enquiries"][0]["outbound"].update(min=5), "min"),
+    (lambda c: c["labels"]["enquiries"][0]["judgement"].update(need_detail="specific") or
+               c["labels"]["enquiries"][0]["fields"]["need"].update(status="unknown", value=None, support=[]), "need"),
+    (lambda c: c["faults"].append({"component": "llm", "mode": "timeout", "event_id": "e1", "nth_call_within_event": 2}), "llm nth"),
+    (lambda c: c["faults"].append({"component": "delivery", "mode": "malformed", "event_id": "e1"}), "malformed"),
+    (lambda c: c["human_actions"].append({"at_minutes": 5, "kind": "close", "target_enquiry_key": "nope"}), "target"),
     (lambda c: c.update(unexpected=1), "extra"),
 ])
 def test_invalid_cases_rejected(mutate, msg):
@@ -58,9 +62,11 @@ def test_canonical_views_and_tiers():
     v = canonical_view(web["source"], web["payload"])
     assert v.text.startswith("I'm the founder") and v.form_fields["company"] == "Tealbloom Naturals"
     assert {(i.type, i.tier) for i in v.identifiers} == {(IdentifierType.EMAIL, Tier.A), (IdentifierType.PHONE, Tier.A)}
+    assert v.person_name == "Meera Iyer"
     dm = load_fixture_cases()[1]["events"][0]
     v2 = canonical_view(dm["source"], dm["payload"])
     assert v2.identifiers[0].value == "rahul_k_demo" and v2.identifiers[0].tier is Tier.A and not v2.is_public
+    assert v2.person_name is None and v2.sender_name == "Rahul K"   # display names never drive conflicts
     comment = canonical_view(Source.INSTAGRAM_COMMENT, {"event_id": "c1", "timestamp": "2026-03-02T04:30:00Z",
         "sender": {"ig_user_id": "1", "username": "a_b"}, "comment": {"id": "x", "media_id": "m", "text": "price?"}})
     assert comment.is_public and comment.text == "price?"
@@ -74,6 +80,12 @@ def test_config_integrity():
         assert allowed[Status(s)] == frozenset()
     for s in (Status.HUMAN_REVIEW, Status.HANDED_OVER, Status.MEETING_BOOKED):
         assert Status.OPTED_OUT not in allowed[s], "human-owned statuses keep their human owner on opt-out"
+    for s in Status:   # R1: sensitive escalation reachable from every non-terminal status
+        if s not in (Status.HANDED_OVER, Status.OPTED_OUT, Status.CLOSED):
+            assert Status.HANDED_OVER in allowed[s]
+    assert Status.HUMAN_REVIEW not in allowed[Status.MEETING_BOOKED]
+    assert "wait" in cfg.policy["always_eligible"]
+    assert "confidence_tau" not in str(cfg.policy), "tunables live outside the frozen policy"
     for s in ("NEW", "QUALIFYING", "AWAITING_REPLY", "SCORED", "BOOKING", "FOLLOW_UP_SENT", "NURTURE", "PARKED"):
         assert Status.OPTED_OUT in allowed[Status(s)]
     kinds = {t["kind"] for t in cfg.templates["templates"]}
@@ -95,3 +107,45 @@ def test_render_and_sanitise():
         render(cfg, "T_FOLLOW_UP_1", {}, fact_ids=["F99"])
     offer = render(cfg, "T_SLOT_OFFER_1", {}, slot_labels=["Tue 3 Mar, 11:00", "Tue 3 Mar, 15:00"])
     assert "1. Tue 3 Mar, 11:00\n2. Tue 3 Mar, 15:00" in offer
+
+
+def test_web_form_instagram_handle_is_tier_b():
+    v = canonical_view(Source.WEBSITE_FORM, {"submitted_at": "2026-03-02T04:30:00Z",
+        "fields": {"name": "A B", "email": "a@b.example", "instagram_handle": "@someone"}})
+    tiers = {i.type: i.tier for i in v.identifiers}
+    assert tiers[IdentifierType.IG_HANDLE] is Tier.B and tiers[IdentifierType.EMAIL] is Tier.A
+
+
+def test_event_key_and_replay_window():
+    base = {"submitted_at": "2026-03-02T04:30:00Z", "fields": {"name": "A", "email": "a@b.example", "message": "hi"}}
+    later = {"submitted_at": "2026-03-02T04:40:00Z", "fields": dict(base["fields"])}
+    much_later = {"submitted_at": "2026-03-02T04:41:00Z", "fields": dict(base["fields"])}
+    va, vb, vc = (canonical_view(Source.WEBSITE_FORM, p) for p in (base, later, much_later))
+    assert event_key(va) == event_key(vb) == event_key(vc)
+    assert same_event(va, vb) and not same_event(va, vc)       # 10-minute window, inclusive
+    other = canonical_view(Source.WEBSITE_FORM, {"submitted_at": "2026-03-02T04:30:00Z", "fields": {**base["fields"], "message": "hi!"}})
+    assert event_key(other) != event_key(va)
+    dm = load_fixture_cases()[1]["events"][0]
+    assert event_key(canonical_view(dm["source"], dm["payload"])).startswith("instagram_dm:")
+
+
+def test_quantities():
+    assert parse_budget("Budget is 3-4 lakh") == (300000, 400000)
+    assert parse_budget("up to 50k") == (None, 50000)
+    assert parse_budget("at least $3k") == (249000, None)
+    assert parse_budget("around 2.5L") == (250000, 250000)
+    assert parse_budget("10 pages please") is None
+    assert budget_band(None, 74999) == "near" and budget_band(75000, None) == "fit" and budget_band(None, 30000) == "below"
+    assert budget_band(None, None, approved_without_amount=True) == "fit" and budget_band(None, None) is None
+    assert [bucket_for_days(d).value for d in (0, 14, 15, 45, 46, 100, 101)] == [
+        "immediate", "immediate", "within_month", "within_month", "one_to_three_months", "one_to_three_months", "later"]
+    assert (resolve_relative("live by Diwali", EPOCH_DATE) - EPOCH_DATE).days == 251
+    assert (resolve_relative("in 2-3 months", EPOCH_DATE)).month == 5
+    assert resolve_relative("asap pls", EPOCH_DATE) == EPOCH_DATE
+    assert (resolve_relative("next month", EPOCH_DATE)).isoformat() == "2026-04-30"
+    assert resolve_relative("whenever", EPOCH_DATE) is None
+
+
+def test_facts_without_slot_rejected():
+    with pytest.raises(RenderError):
+        render(load_config(), "T_HUMAN_ACK_1", {}, fact_ids=["F01"])

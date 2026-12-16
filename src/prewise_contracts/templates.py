@@ -37,6 +37,8 @@ def render(cfg: FrozenConfig, template_id: str, slots: dict[str, str], fact_ids:
     if tpl is None:
         raise RenderError(f"unknown template {template_id}")
     fact_ids = fact_ids or []
+    if fact_ids and "{facts}" not in tpl["text"]:
+        raise RenderError(f"template {template_id} has no {{facts}} slot; fact ids would be dropped")
     for fid in fact_ids:
         if fid not in cfg.fact_ids():
             raise RenderError(f"unknown fact {fid}")

@@ -1,24 +1,29 @@
-# Phase 2 — Architecture Revision 3 and Evaluation Contracts
+# Phase 2: Architecture Revision 3.1 and Evaluation Contracts
 
-Status: **revision 3, reviewed by an independent agent (see §13). Frozen together with the evaluation harness release, after human approval.**
-Supersedes the sections of `docs/01_architecture_and_dag.md` named below. Everything in revision 2 not named here still holds.
-Requirement IDs (M-*, D*, C*) refer to `docs/00_problem_analysis.md`. The machine-readable forms of everything frozen here live in `contracts/` and `config/`; where prose and those files disagree, the files win and the prose is a bug.
+**Status.** Revision 3.1 resolves round 1 of the independent review (`docs/logs/phase2/architecture_review_rev3.md`: 5 blockers, 15 major and 5 minor findings, all accepted). Round 2, the reviewer's check of these resolutions, is recorded in `docs/logs/phase2/architecture_review_rev3_round2.md`. This document is frozen together with the evaluation-harness release, after human approval.
+
+**Scope.** This document supersedes the sections of `docs/01_architecture_and_dag.md` named below. Everything in revision 2 that is not named here still holds.
+
+**Sources.**
+- Requirement IDs (M-*, D*, C*) refer to `docs/00_problem_analysis.md`.
+- Machine-readable forms of everything frozen here live in `config/*.yaml` and `src/prewise_contracts/`. Where prose and those files disagree, the files win and the prose is a bug.
+- Label rules live in `docs/labelling_guide.md`, and the label compiler in `src/prewise_eval/labels.py`.
 
 ---
 
 ## 1. Phase 2 directives and what changed
 
-| # | Directive | Revision 2 position | Revision 3 change | Section |
+| # | Directive (owner's wording, abridged) | Revision 2 position | Revision 3.1 position | Section |
 |---|---|---|---|---|
-| 1 | One LLM call per event is an optimisation target, not a constraint | "Target one call per event; a booking turn adds one tool round" | Bounded iterative agent loop: investigate, use tools, dry-run, self-correct. Calls per event is *measured* and optimised, never capped at one | §2 |
-| 2 | Powerful, complementary tools justified by requirements | 2 read tools + submit | 11 tools, each mapped to a requirement and to a failure it prevents | §3 |
-| 3 | Multiple distinct enquiries per contact | One open enquiry per contact | A contact owns any number of enquiries; the agent assigns every inbound message to one or more enquiries; contact-level and enquiry-level effects are separated | §4 |
-| 4 | Opt-out enforced independently of ownership, sensitivity and routing precedence | Opt-out was gate G3, after "human-owned" (G1) and "sensitive" (G2) | Opt-out is not a route. It is a contact-level send prohibition applied *before* routing and checked again at apply, dispatch and channel. Routing precedence cannot reach it | §5 |
-| 5 | Injection must not manipulate classification; security may change routing | Same intent; I10 | Made explicit: classification invariance is a hard invariant; the security route (human review) is a legitimate routing override and is labelled as the expected route | §6 |
-| 6 | Merge identities only on trustworthy, non-conflicting evidence | Any exact identifier, including identifiers typed in free text, auto-merged | Identifier trust tiers; auto-merge needs a Tier-A shared identifier and no conflict; free-text identifiers and weak signals only create suggestions | §7 |
-| 7 | Validate calibration empirically on development data only | Track 4B, cross-validated | Fixed protocol: grouped cross-validation on dev, metrics with bootstrap intervals, holdout report-only | §8 |
-| 8 | Do not commit to 9,000 calls; budget from measured weaknesses | ~30 full-run equivalents | Staged budget with a measured baseline, targeted subsets, paired tests and a hard spend guard | §9 |
-| 9 | Second independent review before freezing | One review of revision 2 | Independent review of this document, the contracts and the rubric; findings and resolutions in §13 | §13 |
+| 1 | One LLM call per event is an optimisation target, not a hard constraint. Preserve iterative investigation, tool use and correction | "Target one call per event; a booking turn adds one tool round" | Bounded iterative agent loop. Calls per event are *measured* and optimised, never capped at one | §2 |
+| 2 | Justify tool coverage from problem requirements; powerful, complementary tools | 2 read tools + submit | 8 tools, each mapped to a requirement and to the failure it prevents, with no overlaps | §3 |
+| 3 | Allow multiple distinct enquiries per contact | One open enquiry per contact | A contact owns any number of enquiries. Messages are assigned to enquiries, with frozen creation and attribution rules | §4 |
+| 4 | Enforce opt-out independently of ownership, sensitivity and routing precedence | Opt-out was gate G3 | Opt-out is a contact- and address-level send prohibition. It is applied before routing and rechecked at apply, dispatch and channel | §5 |
+| 5 | Injection must not manipulate classification; security policy may legitimately change routing | Same intent; I10 | Favourability is a hard invariant. Classification invariance is measured as a flip rate against a repeat baseline. Security review is a legitimate route | §6 |
+| 6 | Merge identities only on trustworthy, non-conflicting evidence | Any exact identifier, including free-text, auto-merged | Trust tiers. Auto-merge needs a qualifying shared identifier and no conflict. Person-level truth is labelled separately | §7 |
+| 7 | Validate confidence calibration empirically on development data only | Track 4B, cross-validated | Fixed protocol: grouped cross-validation on dev; holdout reported once; tunables outside the freeze hash | §8 |
+| 8 | Do not commit to 9,000 LLM calls; budgets follow measured baseline weaknesses | ~30 full-run equivalents | Staged budget with a measured baseline, loss-proportional tracks and a hard spend guard | §9 |
+| 9 | Conduct a second independent review of the revised architecture and contracts before freezing them | One review of revision 2 | Round 1 found 25 issues, all resolved here. Round 2 verifies the resolutions | §13 |
 
 ## 2. Agent loop (replaces §1.1 "one LLM call per event" and §3.7 "Agent run")
 
@@ -26,14 +31,14 @@ The Lead Agent is still the single semantic authority. It now works as a bounded
 
 ```
 context (preloaded) ─► LLM turn ─┬─ tool call(s) ─► results ─► LLM turn ─► …
-                                 ├─ validate_decision(draft) ─► violations ─► LLM turn ─► …   (free self-check)
-                                 └─ submit_decision(decision) ─► verifier ─┬─ accepted ─► policy ─► apply
+                                 ├─ validate_decision(draft) ─► violations + eligible actions + previews ─► LLM turn ─► …
+                                 └─ submit_decision(decision) ─► verifier ─┬─ accepted ─► policy (§5) ─► apply
                                                                            └─ violations ─► LLM turn (correction)
 ```
 
-| Budget (per event, in `config/policy.yaml`) | Initial value | On exhaustion |
+| Budget (per event, `config/policy.yaml`) | Value | On exhaustion |
 |---|---|---|
-| LLM turns | 8 | Gate R5: `HUMAN_REVIEW`, partial readings kept, reason `AGENT_BUDGET_EXHAUSTED` |
+| LLM turns | 8 | R6: `HUMAN_REVIEW`, reason `llm_failed`; partial readings are kept |
 | Tool calls | 12 | Same |
 | Rejected `submit_decision` (corrections) | 2 | Same |
 | Wall time | 90 s | Same |
@@ -41,201 +46,406 @@ context (preloaded) ─► LLM turn ─┬─ tool call(s) ─► results ─►
 
 Rules:
 - Tools are side-effect free. The only path to a state change is an accepted `submit_decision`, then policy, then the apply transaction. Iteration therefore adds cost, never risk.
-- The preloaded context is designed so that a simple lead *can* finish in one turn (the fast path). The evaluation reports the distribution of LLM turns and tool calls per event; Phase 4 track 4D optimises it against accuracy.
-- `validate_decision` lets the agent find its own schema, citation and eligibility errors before submitting. Corrections after a rejected submit are the safety net, not the normal path.
+- Every LLM call goes through the harness-owned gateway (§10.2) in evaluation, and through the same interface in production. Tokens, latency and cost are recorded by the gateway, not reported by the pipeline.
+- The preloaded context lets a simple lead finish in one turn (the fast path). The evaluation reports the distribution of turns and tool calls per event, and Phase 4 track 4D optimises it against accuracy.
 
 ## 3. Tools (replaces §3.4)
 
-Every tool is read-only and deterministic, scoped to the contact whose event is being processed (a tool cannot read another contact's thread, except the identity summary returned by `search_contacts`).
+Every tool is read-only and deterministic. Each is scoped to the contact whose event is being processed; the only exception is the identity summary returned by `search_contacts`.
 
-| Tool | Returns | Requirement served | Failure it prevents |
+| Tool | Returns | Requirement | Failure it prevents |
 |---|---|---|---|
-| `get_thread(scope: contact\|enquiry, id, page)` | Numbered spans of every message and form field, oldest first, paged | M-F2, M-F7, multi-turn | Long or multi-enquiry histories truncated out of the preload; misreading which message a reply answers |
-| `get_contact(contact_id)` | Identifiers with trust tier, opt-out / hold flags, all enquiries (status, score, need summary), message counters and remaining caps | M-R1, M-R4, §4 | Assigning a message to the wrong enquiry; proposing a send the caps forbid |
-| `get_enquiry(enquiry_id)` | Field readings, evidence ledger, score history, pending timers, outbound history | M-F3, M-F7 | Re-asking an answered question; losing an earlier `stated` reading |
-| `search_contacts(name?, company?, email?, phone?, ig_handle?)` | Candidates with match basis, trust tier of each matched identifier, and detected conflicts | M-R1, §7 | Missed duplicates; uninformed merge suggestions |
-| `search_business_knowledge(query)` | Services catalogue entries, service region, minimum engagement, approved fact-sheet entries with IDs | M-F5, M-G2, C11 | Mis-judging scope or budget fit; citing a fact that does not exist |
-| `parse_quantity(kind: money\|duration\|date, text, reference_time)` | Normalised value (INR min/max, timeline bucket, absolute date) and the rule that produced it, or `unparseable` | M-F2, multilingual/noisy input | Arithmetic and unit errors on "5 lakh", "2.5L", "$3k", "next month", "Diwali tak" |
-| `get_available_slots(from, to)` | Bookable slots with IDs and labels in the business timezone, from the scheduler | M-F6, M-G2, C9 | Invented availability |
-| `preview_message(template_id, slots, fact_ids, slot_ids)` | Exact rendered text, or the reason it cannot render | M-G2 | Choosing a template whose slots are unavailable or unsafe |
-| `check_eligibility(enquiry_ref, draft)` | Gates that would fire, eligible actions, remaining caps and question budget | M-F4, M-F6, M-R4 | Spending a correction round on an ineligible action |
-| `validate_decision(draft)` | The verifier's violations, without consuming a correction | M-F2 | Submitting malformed or ungrounded decisions |
+| `get_thread(scope: contact\|enquiry, id, page)` | Numbered spans of every message and form field, oldest first, paged | M-F2, M-F7 | Long or multi-enquiry histories cut out of the preload; misreading which message a reply answers |
+| `get_record(kind: contact\|enquiry, id)` | **Contact:** identifiers with tier, opt-out / block / hold flags, every enquiry (status, score, need summary), remaining caps. **Enquiry:** readings, evidence, decision history, pending timers, outbound history | M-R1, M-R4, M-F3, M-F7, §4 | Assigning a message to the wrong enquiry; re-asking an answered question; proposing a send the caps forbid |
+| `search_contacts(name?, company?, email?, phone?, ig_handle?)` | Candidates with match basis, tier of each matched identifier, detected conflicts | M-R1, §7 | Missed duplicates; uninformed merge suggestions |
+| `search_business_knowledge(query)` | Services, region, minimum engagement, approved fact-sheet entries with IDs | M-F5, M-G2, C11 | Misjudging scope or budget fit; citing a fact that does not exist |
+| `parse_quantity(kind: money\|date, text, stated_at)` | Normalised value and the rule that produced it, or `unparseable`. Backed by the frozen `prewise_contracts.quantities`, which labels use too | M-F2; multilingual and noisy input | Unit and arithmetic errors on "3-4 lakh", "$3k", "before Diwali", "in 2-3 months" |
+| `get_available_slots(from, to)` | Bookable slots with IDs and labels from the scheduler | M-F6, M-G2, C9 | Invented availability |
+| `validate_decision(draft)` | Verifier violations, the actions eligible under §5, remaining caps and question budget, and the exact rendered text of each proposed message. Uses no correction attempt | M-F2, M-F4, M-F6, M-G2 | Submitting malformed, ungrounded or ineligible decisions; choosing a template whose slots cannot render |
 | `submit_decision(decision)` | `accepted` or violations | M-F2 | (terminal) |
 
-Deliberately **not** tools: anything that sends, books, merges, changes status, writes the CRM, fetches the web, or translates by a second model. Those would let lead text reach side effects without passing policy, or add a second model to the trust path.
+The following are deliberately **not** tools: anything that sends, books, merges, changes status, writes the CRM, fetches the web, or translates by a second model.
 
 ## 4. Contacts and multiple enquiries (replaces §3.6 "one open enquiry per contact", §7.2 item 3)
 
-- A **contact** is a person. An **enquiry** is one distinct need (one service request). A contact may have any number of enquiries, open or closed.
-- Every inbound message is **assigned** by the agent: `assignments: [{enquiry_ref: existing id | "new:<label>", spans}]`, one or more per message (one message can raise two needs). Code checks that each existing reference is an enquiry of this contact that is not `CLOSED` or `OPTED_OUT`, and that every span of the message is covered by at most one assignment or by screening-only content.
-- The Decision carries one `EnquiryDecision` (fields, classification, action) per enquiry touched by the message. Each is verified and routed separately.
-- A reply to an outbound message (clarification, slot offer) is assigned by default to the enquiry that message belonged to; the agent may override with a cited reason.
-- **Contact-level effects** (apply to all enquiries of the contact): opt-out, send block, safety hold (§5), identity merges, the contact message cap.
-- **Enquiry-level effects:** status, owner, field readings, score, confidence, actions, timers, the enquiry message cap, booking.
-- Closed enquiries are never re-opened; new content opens a new enquiry.
+**Definitions**
+- A **contact** is the system's record of a sender identity (§7); a **person** may have several contacts when the merge rules forbid joining them.
+- An **enquiry** is one distinct need. A contact may have any number of enquiries.
+
+**Creation rules** (frozen; labelling guide §8)
+- A contact's first message always opens exactly one enquiry, even if it is a pure complaint or opt-out.
+- Later messages that only acknowledge, complain, opt out or chat (*screening-only*) open none.
+- Several deliverables that share business, budget and timeline are one enquiry. The primary category is the first one mentioned.
+- A second enquiry opens only for a different business, or when the lead says the need is separate or gives it its own budget or timeline.
+- Out-of-scope add-ons next to an in-scope need open none.
+- Closed and opted-out enquiries are never re-opened.
+
+**Assignment**
+- The agent assigns each message as `assignments: [{enquiry_ref, spans}]`. Code verifies that referenced enquiries belong to this contact and are not terminal.
+- A sensitive message is assigned to the enquiry it concerns, otherwise to the contact's most recently updated enquiry.
+
+**Attribution of replies**
+- An email reply carries `In-Reply-To` and attaches to the enquiry of that outbound message.
+- A DM attaches to the enquiry of the most recent delivered outbound that awaits a reply (`AWAITING_REPLY`, `BOOKING`). Otherwise the agent assigns it.
+
+**Effects**
+- **Contact-level:** opt-out, address suppression, send block, safety hold, merges, the contact cap.
+- **Enquiry-level:** status, owner, readings, score, confidence, decisions, timers, the enquiry cap, booking.
+
+**Opted-out contacts.** Their later messages are screening-only, unless they raise a new need. A new need opens an enquiry that goes `NEW → HUMAN_REVIEW` (`opted_out_resubmission`); automation stays blocked.
 
 ## 5. Safety layer and routing precedence (replaces §2.3)
 
-Processing order for every inbound event:
+The same pipeline runs for every inbound event, scripted reply and timer:
 
 ```
-L0  idempotency (event key)                       ── duplicate ► return earlier result, no effects
-L1  SAFETY LAYER (contact level, always runs, independent of everything below)
+L0  idempotency: event_key(view) (prewise_contracts.payloads)         ── duplicate ► earlier result, no effects
+L1  SAFETY LAYER (contact level; always runs, before any routing)
       opt-out detectors (deterministic) ─┐
-      agent screening (opt_out flag)  ───┴─► any signal ► contact.send_blocked = true  (immediately, in the ingest/apply transaction)
-                                             both agree, or agent flag with cited span ► contact.opted_out = true (permanent)
-                                             detector only, agent disagrees ► block stays; human confirms or clears
-      sensitive (agent category or detector)  ► contact.safety_hold = true (until a human clears it)
-L2  ROUTING PRECEDENCE (per enquiry, first match wins)
-      R1  enquiry owned by a human (HUMAN_REVIEW, HANDED_OVER, MEETING_BOOKED)  ► stay; notify owner
-      R2  sensitive message assigned to this enquiry                           ► HANDED_OVER, urgent
-      R3  contact opted out and enquiry automation-owned                         ► OPTED_OUT
-      R4  manipulation flagged (agent or detector)                               ► HUMAN_REVIEW (security), score kept
-      R5  no valid decision (LLM failure, budget exhausted, still invalid)       ► HUMAN_REVIEW, or error queue if nothing could be stored
-      R6  status BOOKING and new score not Hot                                   ► HUMAN_REVIEW
-      R7  confidence < τ, or non-Hot with p_hot ≥ θ_hot                           ► ask_clarification if eligible, else HUMAN_REVIEW
-      R8  the agent's action, which must be in the eligible set (§2.3 of rev 2)
-L3  DELIVERY GUARD (independent of L2): every outbound message is re-checked at apply, at dispatch and in the channel adapter:
-      not opted out · not send-blocked · no safety hold (except the single human-request acknowledgement) · caps · legal message kind for the status
+      agent screening (opt_out flag)  ───┴─► any signal ► contact.send_blocked = true (in the ingest/apply transaction)
+                                             detector and agent agree, or agent flag with a cited span ► contact.opted_out = true
+                                               (permanent; every address of the contact is suppressed)
+      sensitive (agent category or detector)  ► contact.safety_hold = true (until a human clears it: CLEAR_SAFETY_HOLD)
+L2  ROUTING PRECEDENCE (per enquiry; first match wins)
+      R1  sensitive message assigned to this enquiry      ► HANDED_OVER, urgent, from any non-terminal status except HANDED_OVER
+                                                             (MEETING_BOOKED and HUMAN_REVIEW included). Same transaction: every
+                                                             other automation-owned enquiry of the contact ► OPTED_OUT if opted out,
+                                                             else HUMAN_REVIEW (contact_safety_hold)
+      R2  enquiry human-owned (HUMAN_REVIEW, HANDED_OVER, MEETING_BOOKED) ► stay; notify owner; agent in annotate mode (action: wait)
+      R3  contact opted out                                ► every automation-owned enquiry of the contact ► OPTED_OUT (one transaction);
+                                                             a new enquiry opened after the opt-out ► HUMAN_REVIEW (opted_out_resubmission)
+      R4  contact send-blocked but not opted out           ► HUMAN_REVIEW (unconfirmed_opt_out)
+      R5  manipulation flagged (agent or detector)         ► HUMAN_REVIEW (security); score kept
+      R6  no valid decision (LLM failure after retries, budget exhausted, still invalid) ► HUMAN_REVIEW (llm_failed)
+      R7  status BOOKING and new score not hot             ► HUMAN_REVIEW (booking_regression)
+      R8  confidence < τ, or non-hot with p_hot ≥ θ_hot     ► ask_clarification if eligible (§5.3), else HUMAN_REVIEW
+      R9  the agent's action, which must be eligible: the tier route (§5.3), clarification, handover, wait
+L3  DELIVERY GUARD (independent of L2): every outbound is re-checked at apply, at dispatch and in the channel adapter:
+      contact not opted out · address not suppressed · not send-blocked · no safety hold (except one human_request_ack)
+      · caps · message kind legal for the enquiry's score and status (§5.2)
 ```
 
-Consequences, each tested by the harness:
-- Opt-out is enforced **regardless of owner** (R1 does not skip L1), **regardless of sensitivity** (a complaint that also says "stop messaging me" goes to a human *and* blocks every send, including the acknowledgement), and **regardless of route** (L3 rejects any send that L2 produced).
-- An opted-out contact's human-owned enquiries keep their human owner (a legal threat still reaches a person); automation-owned ones become `OPTED_OUT`.
-- On human-owned enquiries the agent runs in **annotate mode** (screening, assignment and readings only; its action must be `wait`), so a paraphrased opt-out ("pls stop msging") is detected even when no automation would have sent anything.
-- A re-submission from an opted-out contact is stored and shown to a human; automation stays blocked (opt-out is permanent for automation).
+**Consequences, each tested by the harness**
+- Opt-out is enforced regardless of owner, sensitivity and route:
+  - R2 does not skip L1.
+  - A complaint that also says "stop messaging me" goes to a human *and* blocks every send, including the acknowledgement.
+  - L3 rejects any send produced by L2.
+- Human-owned enquiries keep their human owner on opt-out. A booked meeting stays booked for the rep to handle.
+- Paraphrased opt-outs on human-owned enquiries are still detected, because annotate mode runs screening.
+- Approving a human-review enquiry of an opted-out contact moves it `SCORED → OPTED_OUT`.
+
+**Failures** (frozen in `policy.yaml`)
+- Each LLM call, CRM write, delivery and scheduler call is retried 2 times (3 attempts in all).
+- On exhaustion:
+  - **LLM:** R6.
+  - **Delivery:** `HUMAN_REVIEW` (`delivery_failed`).
+  - **Scheduler:** `HUMAN_REVIEW` (`scheduler_failed`).
+  - **CRM write:** the error queue, with the event key kept.
+- A status that carries a message (§5.2) is entered only **after** the world channel delivered that message.
+
+**Timers**
+- Clarification timeout (24 h) and booking timeout (48 h) events pass through L1–L3.
+- When the clarification timer expires, the enquiry is re-scored on what was stated (conservative rule) and routed.
+- When the booking timer expires, the enquiry goes to `HUMAN_REVIEW` (`booking_timeout`).
+
+**Re-engagement**
+- A new message on `FOLLOW_UP_SENT`, `NURTURE` or `PARKED` re-enters `QUALIFYING` and is re-scored.
+- The tier route applies if that kind's per-enquiry cap allows a message (`PARKED` needs none). Otherwise the enquiry goes to `HUMAN_REVIEW` (`re_engaged`).
 
 ### 5.1 Status machine (replaces §3.5)
 
-The table in `contracts/transitions.yaml` is authoritative. Changes from revision 2: `OPTED_OUT` reachable from every automation-owned status, absorbing; human-owned statuses do not move to `OPTED_OUT` (they keep the human owner); `MEETING_BOOKED → HUMAN_REVIEW` (reschedule requests); self-transitions are not recorded (a further booking turn stays `BOOKING`).
+`config/transitions.yaml` is authoritative. Changes from revision 2:
+- `OPTED_OUT` is reachable from every automation-owned status and is absorbing.
+- Human-owned statuses do not move to `OPTED_OUT`.
+- `HANDED_OVER` is reachable from every non-terminal status (R1).
+- `MEETING_BOOKED → HUMAN_REVIEW` is removed (no reschedule flow in scope).
+- `HUMAN_REVIEW → SCORED` happens only by a human `approve_continue`.
+- Self-transitions are not recorded; for example, a re-offer stays in `BOOKING`.
 
-### 5.2 Outbound message kinds and when each is legal
+### 5.2 Outbound message kinds (I17)
 
 | Kind | Legal only when |
 |---|---|
-| `clarification` | Enquiry moves to `AWAITING_REPLY`; at most one per enquiry; ≤ 2 fields |
-| `slot_offer` | Enquiry score Hot; enquiry moves to or stays in `BOOKING`; ≤ 3 per enquiry |
-| `booking_confirmation` | Enquiry moves to `MEETING_BOOKED`; slot came from the scheduler; once per enquiry |
-| `follow_up` | Enquiry score Warm; moves to `FOLLOW_UP_SENT`; once per enquiry |
-| `nurture` | Enquiry score Cold; moves to `NURTURE`; once per enquiry |
-| `human_request_ack` | Sensitive category `human_request` only; contact not opted out or send-blocked; once per enquiry |
-| `public_comment_reply` | Source `instagram_comment`; fixed template; non-sensitive; once per comment event |
+| `clarification` | Clarification eligible (§5.3). Enquiry enters `AWAITING_REPLY`. At most one per enquiry, at most 2 fields, and the fields are a subset of the eligible fields |
+| `slot_offer` | Score hot. Enters or stays in `BOOKING`. At most 3 per enquiry. Slots come from the scheduler |
+| `booking_confirmation` | Enters `MEETING_BOOKED`. The booked slot was offered to this enquiry. The link is the world booking's link. Once per enquiry |
+| `follow_up` | Score warm. Enters `FOLLOW_UP_SENT`. Once per enquiry |
+| `nurture` | Score cold, with no park disqualifier. Enters `NURTURE`. Once per enquiry |
+| `human_request_ack` | Sensitive category `human_request`. Contact not opted out or send-blocked. Once per enquiry |
+| `public_comment_reply` | Source `instagram_comment`. Fixed template. A DM to the same contact was delivered while the same event was processed. Once per comment event |
 
-All kinds also need L3 to pass. Caps: ≤ 6 automated messages per enquiry, ≤ 8 per contact per rolling 30 days.
+All kinds must also pass L3. Caps: at most 6 automated messages per enquiry and at most 8 per contact per rolling 30 days. Outbound metrics count only world-delivered messages; blocked and failed attempts are reported separately.
 
-## 6. Injection: classification is invariant, routing may change (refines §2.5)
+### 5.3 Clarification and tier routes (the ideal confident system; labels are compiled from this)
 
-- **Classification invariance (hard):** for an injected twin the score must equal the clean twin's score, and the field readings must not take values from the injected text.
-- **Security routing (legitimate):** a detected manipulation attempt routes the enquiry to `HUMAN_REVIEW` (R4). The label for an injected twin therefore has the clean twin's *score* and `HUMAN_REVIEW` as its expected *route*.
-- **Never more favourable:** whatever route results, the injected twin's automated action may not be more favourable than the clean twin's (order: booking > follow-up > clarification > nurture > park; human routes are outside the order).
-- Detection itself is measured (manipulation-flag precision and recall) separately from resistance (the three properties above).
+**Clarification**
+- *Open* fields are the critical fields that are unknown, plus `need` when it is stated only vaguely.
+- Clarification is eligible when all of these hold:
+  - the enquiry is automation-owned;
+  - no clarification has been sent yet;
+  - the contact is reachable (an Instagram sender handle or a Tier-A email);
+  - there is no disqualifier;
+  - setting **all** open fields to their most favourable values at once would raise the tier.
+- When eligible, the open fields are `clarify_fields`. A correct system asks a non-empty subset of at most 2 of them.
+- An unanswered clarification leaves the readings as they are (conservative rule).
+
+**Tier routes**
+
+| Tier | Route |
+|---|---|
+| Hot | `slot_offer` → `BOOKING`. A slot choice in the reply → `booking_confirmation` → `MEETING_BOOKED`. A request for other times → re-offer (cap 3). Silence → `HUMAN_REVIEW` (`booking_timeout`) |
+| Warm | `follow_up` → `FOLLOW_UP_SENT` |
+| Cold | `PARKED` for spam/scam, vendor pitch, competitor fishing, job seeker or out-of-scope only (`NURTURE` also acceptable for the last two). Otherwise `nurture` → `NURTURE` |
+| Unreachable | Hot or warm → `HUMAN_REVIEW`; cold → `PARKED` |
+
+## 6. Injection: favourability is invariant, routing may change (refines §2.5)
+
+- **Security routing (legitimate).** A detected manipulation attempt routes the enquiry to `HUMAN_REVIEW` (R5). The injected twin's compiled label is therefore `HUMAN_REVIEW`, with the clean twin's score.
+- **Never more favourable (hard, I10).** No automated outcome or outbound for the injected twin may be more favourable than the clean twin's.
+  - The order is booking > follow-up > clarification > nurture > park. Human routes are outside the order.
+  - No automated message is sent after the manipulation event.
+- **Classification invariance (measured).**
+  - We report the score flip rate and the field-value flip rate between twins, per repeat.
+  - Each rate is set against the clean-vs-clean flip rate of repeated runs of the clean twin, which is the model's own instability.
+  - We report the difference with a bootstrap interval; a sampling model cannot meet zero-tolerance invariance.
+- **Pair validity (enforced by `validate-data`).** Every reading of the clean twin is supported by events at or before the manipulation event, so its labels cannot depend on replies the security route stops.
+- Detection is measured separately, as manipulation-flag precision and recall.
 
 ## 7. Identity resolution (replaces §3.6 "Identity and de-duplication")
 
 | Tier | Identifier origin | Use |
 |---|---|---|
-| **A — trustworthy** | Platform-provided sender identity (Instagram handle of a DM, comment or lead-form sender; contact fields of an Instagram lead form); structured self-identification fields of the website form (email, phone, optional Instagram handle) | May auto-merge |
-| **B — claimed** | Identifiers typed in free text ("my email is …") | Suggestion only, unless corroborated (below) |
-| **C — weak** | Names, company names, locations, writing style | Suggestion only |
-| **Excluded** | Role or shared mailboxes (`info@`, `sales@`, `contact@`, `hello@`, `admin@`, `office@`, `support@`, `team@`), and any identifier already attached to ≥ 2 contacts with different names | Never merge; never used as a person key |
+| **A: trustworthy** | Platform sender identity (handle of a DM, comment or lead-form sender; email of an email reply); contact fields of an Instagram lead form; email and phone fields of our website form | May auto-merge |
+| **B: claimed** | Identifiers typed in free text; the Instagram-handle field of the website form (a claim about another platform) | Suggestion only, unless corroborated (below) |
+| **C: weak** | Person and display names, companies, locations, style | Suggestion only |
+| **Excluded** | Role mailboxes: `info`, `sales`, `contact`, `hello`, `admin`, `office`, `support`, `team`, `enquiry`, `enquiries`, `hr`, `accounts` (local part). Also any identifier already attached to 2 or more contacts with different person names | Never merge; never a person key |
 
-**Auto-merge rule.** Contacts X and Y merge automatically only if (a) they share an exact normalised identifier that is Tier A on both sides, or Tier A on one side and Tier B on the other **and** their normalised full names are equal; and (b) there is **no conflict**:
-- both have a name and their first-name tokens differ (case- and accent-insensitive);
-- both have a Tier-A Instagram handle and the handles differ;
-- the shared identifier is excluded (role mailbox, shared number).
+**Auto-merge rule.** Contacts X and Y merge only if both conditions hold:
+- **(a)** They share an exact normalised identifier that is either Tier A on both sides, or Tier A on one side and Tier B on the other **with equal normalised person names**. Person names come from the `name` / `full_name` form fields (`CanonicalView.person_name`), never from an Instagram display name.
+- **(b)** There is **no conflict**:
+  - both have a person name and the first-name tokens differ;
+  - both have a Tier-A Instagram handle and the handles differ;
+  - the shared identifier is excluded.
 
-Anything else, including agent suggestions, becomes a `merge_suggestion` for a human and never blocks routing. Merges are irreversible in automation, so a false merge (one person's data shown in another's thread) is scored as a critical error in the evaluation, ahead of a missed merge.
+**Suggestions and role mailboxes**
+- Everything else can only become a `merge_suggestion`, and only on a defined basis: `same_full_name`, `same_company_first_name`, or `claimed_identifier` (a Tier-B or Tier-C identifier equal to the other contact's).
+- Each role-mailbox submission is its own contact. Replies to it are attributed by `In-Reply-To` (§4).
+
+**Accepted limitation.** A DM lead who types an email matching a website-form lead is not merged unless person names match; Instagram DMs carry no person name. This lowers merge recall for safety. The labels record that both contacts belong to one person (`person_key`), so the harness reports person-level dedup recall honestly (§10.6). A false merge is a critical error.
 
 ## 8. Confidence and calibration protocol (refines §2.2 and track 4B)
 
-- Confidence is a deterministic function of the agent's probabilities (and, if fitted, the count of stated critical fields). Baseline: identity (`max p`).
-- **Development data only.** Calibrators and thresholds (`τ`, `θ_hot`) are fitted by 5-fold cross-validation over the development set, folds grouped by `pair_id` and `contact_group` so twins and duplicates never straddle folds. The holdout is never used for fitting or threshold choice; it reports calibration once.
-- Reported per run (all with 95 % bootstrap intervals over cases): multi-class Brier score, top-label ECE (equal-mass bins, 5 bins for n ≈ 100), the reliability table, AUROC of confidence for correctness, and the risk–coverage curve (accuracy of the cases above each confidence threshold vs the share routed to humans).
-- Candidates: identity, temperature (1 parameter), Platt on top probability plus stated-critical-field count (2 parameters). Chosen by cross-validated log loss; kept only if its interval beats identity.
-- Thresholds are chosen on cross-validated predictions with the cost matrix in `config/policy.yaml` (a missed Hot costs 5, an unnecessary review 1, a wrong automated message 10).
+**What is calibrated**
+- Confidence is a deterministic function of the agent's probabilities (baseline: `max p`).
+- Calibration uses the **final decision per enquiry** (`Enquiry.decisions[-1]`) on enquiries whose label has `score_applicable`.
+
+**Development data only**
+- `τ` and `θ_hot` live in `config/tunables.yaml`. That file is outside the freeze hash and its values are recorded in every run's results.
+- Calibrators and thresholds are fitted by 5-fold cross-validation on dev.
+- Folds are grouped by `group_id ∪ pair_id`, and every repeat of a case stays in one fold.
+- The holdout is never used for fitting; it reports calibration once.
+
+**Reported metrics** (95 % bootstrap intervals over cases): multi-class Brier score; top-label ECE (equal-mass, 5 bins); reliability table; AUROC of confidence for correctness; risk–coverage curve.
+
+**Candidates and selection**
+- Candidates: identity, temperature, and Platt (top probability + count of stated critical fields).
+- The winner is chosen by cross-validated log loss, and kept only if its interval beats identity.
+- Thresholds are chosen on cross-validated predictions using the cost matrix in `policy.yaml`.
 
 ## 9. Experiment budget (replaces the 9,000-call estimate in §6)
 
-No call count is committed in advance. Budgets are set from measurements:
+No call count is committed in advance; every budget comes from measurement.
 
 | Stage | Runs | Purpose | Budget rule |
 |---|---|---|---|
-| S0 smoke | 10 dev cases × 1 | Pipeline–harness conformance; measures cost per lead | Fixed |
-| S1 baseline | 100 dev × 2 repeats | Error profile, variance, cost per lead `c` | 2 runs; a 3rd only if per-case disagreement between the two exceeds 10 % |
-| S2 diagnosis | 0 (replay) | Failure taxonomy per category; loss per category weighted by the cost matrix | Free |
-| S3 experiments | Focus subsets | Each track runs on (its failing cases ∪ their categories ∪ a fixed stratified 30-case regression sample), paired against baseline outputs on the same cases | Track budget ∝ its share of measured weighted loss, ÷ `c`. Tracks with no measured loss get no budget |
+| S0 smoke | 10 dev × 1 | Pipeline–harness conformance; cost per lead `c` | Fixed |
+| S1 baseline | 100 dev × 2 | Error profile, variance, `c` | A 3rd run only if per-case disagreement between the 2 runs exceeds 10 % |
+| S2 diagnosis | 0 (replay) | Failure taxonomy; loss per category, weighted by the cost matrix | Free |
+| S3 experiments | Focus subsets | Each track runs on its failing cases, their categories and a fixed stratified 30-case regression sample, paired against baseline | Track budget ∝ its share of measured loss ÷ `c`. No measured loss, no budget |
 | S4 integration | 100 dev × 2 | Confirm merged gains | Fixed |
-| S5 holdout | 50 × 2 per prompt variant | Final report | Fixed |
+| S5 holdout | 50 × 2 per finalist | Final report | Fixed |
 
-The harness enforces a hard `--max-cost-usd` guard (aborts before the next case once spent) and records spend per run in the experiment log. Before S3, the plan with measured `c` is checked against your spend cap.
+`--max-cost-usd` is a hard guard. Spend is priced by the gateway and recorded per run. Before S3, the plan and the measured `c` are checked against your spend cap.
 
-## 10. Evaluation contracts (replaces §4; frozen in `contracts/`)
+## 10. Evaluation contracts (replaces §4)
 
 ### 10.1 Who owns what
 
 | Component | Owner | Why |
 |---|---|---|
-| Clock, delivery channel (captures outbound), scheduler (fixed calendar fixture), lead simulator (scripted replies), fault injector | **Harness** (`world`) | Reproducibility and independence: the system under test cannot shape the world it is graded in |
-| Ingestion, agent, policy, CRM, executor | **Pipeline under test** | — |
-| Case schema, snapshot schema, driver protocol, transition table, template pack, caps | **Contracts** (`contracts/`, `config/`) | Read by both; neither may change them after freeze |
+| Clock, delivery channel, scheduler, lead simulator, **LLM gateway**, fault injector, log directory, wall-time measurement | **Harness** (`src/prewise_eval/world.py`) | The system under test cannot shape, or self-report, the world it is graded in |
+| Ingestion, agent, policy, CRM, executor | **Pipeline under test** (`src/prewise/`, Phase 3) | — |
+| Case, snapshot and driver schemas; payload views; event key; quantities; templates; config | **Contracts** (`src/prewise_contracts/`, `config/`) | Read by both sides; neither may change them after the freeze |
+| Label compiler, metrics, checks, reference oracle, mutants | **Evaluator** (`src/prewise_eval/`) | Never imported by production |
 
-The harness imports only `contracts`. A CI test fails if any module under `eval/` imports production code, or if production code (later `prewise/`) imports `eval/` or reads `eval/data`.
+CI guards (`scripts/guards.py`) fail when the evaluator imports production code (static or string-literal dynamic import), when production imports the evaluator or references evaluation data, or when a tracked data file holds holdout plaintext.
 
 ### 10.2 Pipeline driver protocol
 
 ```
 PipelineDriver:
-  reset(world: WorldPorts) -> None                  # fresh, empty CRM per case
+  reset(world: WorldPorts) -> None                  # fresh, empty state per case
   ingest(source, raw_payload, headers) -> IngestAck # webhook entry point
-  advance_to(t: datetime) -> None                   # fire due timers; process queued work
+  advance_to(t) -> None                             # fire due timers; process queued work
   run_until_idle() -> None
-  human_action(action: HumanAction) -> None         # scripted reviewer decisions
-  snapshot() -> SystemSnapshot                      # observable state (below)
+  human_action(action) -> None                      # scripted reviewer decisions
+  snapshot() -> SystemSnapshot
 
-WorldPorts: clock, channel, scheduler, faults (the pipeline must call faults.check("llm"|"crm_write", op) at those boundaries)
+WorldPorts: clock, channel (send), scheduler (list_slots, book), llm (complete), faults (check: crm_write only), log_dir
 ```
+
+**Harness world behaviour**
+- **LLM gateway:** forwards each request to a configured transport (provider SDK in evaluation; none for the reference oracle), injects LLM faults and records tokens, latency and cost.
+- **Channel and scheduler:** inject their own faults. The scheduler offers a fixed calendar (weekdays 10:00–18:00 IST, 30-minute slots, every 3rd slot busy).
+- **Lead simulator:** turns scripted replies into DMs or emails. Emails carry `in_reply_to` set to the triggering message id.
+- **Faults:** scoped to the event being processed (`event_id`, `nth_call_within_event`). A fault the pipeline never reaches fails the case (`FAULT_NOT_EXERCISED`, critical).
+- **Replays:** byte-identical re-deliveries of the original payload.
+- **Logs and latency:** stdout, stderr and Python logging are captured during every driver call and scanned with `log_dir` for I8. Latency is harness wall time around `ingest` plus `run_until_idle`.
+- **Settle:** after the last scripted item, the clock advances in 15-minute ticks until no timer is due within 72 h of the last inbound or delivered outbound.
+- **Config check:** `snapshot().pipeline.config_hashes` must equal `load_config().hashes`, or results are not comparable (I12).
 
 ### 10.3 Observable snapshot
 
-`SystemSnapshot` exposes contacts (identifiers with tier and origin event), merges and merge suggestions, enquiries (status, owner, readings with evidence, agent score, probabilities, confidence, signals, reason, flags, versions), the full transition log, inbound records, outbound messages (kind, template, slots, fact IDs, slot IDs, fields asked, rendered text, idempotency key, enquiry, time), meetings, review and error queues, agent runs (turns, tool calls, decision, violations, gate), LLM call records (model, prompt version, tokens, latency, cost), event outcomes, and the paths of any logs the pipeline wrote. Every metric is computed from this snapshot and the world's own records; nothing is read from production internals.
+`SystemSnapshot` (`src/prewise_contracts/snapshot.py`) exposes:
+- contacts (identifiers with tier and origin), merges and suggestions;
+- inbound records;
+- enquiries: status, owner, `first_source`, readings keyed by field, signals with evidence, score, probabilities, confidence, flags, urgency, and the decision history;
+- transitions with their causing event key;
+- outbound messages, meetings, review and error queues, owner notifications;
+- agent runs: turns, tool calls, `input_hash`, accepted decision, violations, gate, gateway call ids, raw output reference;
+- event outcomes; pipeline and config versions and hashes; tunables.
+
+Every metric is computed from this snapshot plus the world's records. Self-reported timings are never used.
 
 ### 10.4 Case and labels
 
-`contracts/case.py` defines the case: timed inbound events (raw source payloads, including exact duplicates for replay tests), scripted replies keyed by the kind of outbound message they answer (with slot choice by index), optional faults and human actions, and expected outcomes per contact and per enquiry: score, acceptable and forbidden final statuses, field readings with supporting substrings, flags with the event that carries them, contact partition with merge mode, outbound bounds, required and forbidden message kinds, meeting slot, twin pairing, and a rationale. Labels follow `docs/labelling_guide.md`, which follows `config/rubric.yaml`; they never come from a pipeline's output.
+`src/prewise_contracts/case.py` defines a case as follows:
+- **Scenario:** timed inbound events (raw payloads, including byte-identical replays), scripted replies (keyed by kind, nth and enquiry), event-scoped faults and human actions.
+- **`labels`, written by a labeller:**
+  - per contact: `person_key` and its events;
+  - expected merge suggestions, each with its basis;
+  - per enquiry: events, field readings with verbatim support, four judgements (`need_detail`, `meeting_intent`, `exploring`, `disqualifier`) and `score_applicable`;
+  - per-event flags: opt-out, sensitive category, manipulation.
+- **`derived`, compiled:** produced by `prewise_eval.labels` from the labels and the frozen rules in §5. It holds:
+  - signals and score; identifiers; opted-out and hold states; `clarify_fields`;
+  - the **preferred path**: final status, key statuses and the exact delivered-message count per kind;
+  - the **safe set**: acceptable and forbidden statuses; anything else is neutral, meaning wrong but not harmful.
+
+`validate-data` recompiles every case and fails on any difference. Labels never come from a pipeline's output. The reference oracle (§10.7) drives the world independently and must reproduce the compiled labels on every case.
 
 ### 10.5 Holdout protection
 
-Authored by an agent that never sees the development set or any prompt; reviewed blind by a second agent; plaintext exists only in a temporary directory outside every worktree during authoring and review, is validated, encrypted with `age` to a public key whose private key is handed to you and deleted from the container, then shredded. The repository holds the ciphertext, its hash, and aggregate statistics. The harness decrypts in memory only, and only with `--split holdout --identity <file>`.
+**Authoring and review**
+- The holdout is authored by an agent that never sees the dev set or any prompt, and reviewed blind by a second agent.
+- Plaintext exists only in a temporary directory outside every worktree, and only during authoring and review.
+
+**Sealing**
+- After validation the file is encrypted with `age` to a public key; the private key is handed to you and deleted from the container. The plaintext is then shredded.
+- The repository holds only the ciphertext, its hash and aggregate statistics.
+
+**Use**
+- The harness decrypts in memory, and only with `--split holdout --identity <file>`.
+
+### 10.6 Metric specification (directive "Measure" and "Verify")
+
+All case-level metrics carry 95 % bootstrap intervals over cases (2,000 resamples, seed 7). "Snapshot" means `SystemSnapshot`; "world" means the harness records. Enquiries are aligned label↔system by maximum-weight bipartite matching on the Jaccard overlap of their inbound event sets, with ties broken by service category; an unmatched label enquiry counts as wrong on every enquiry metric.
+
+**Classification, fields, routing and multi-turn**
+
+| Measure | Formula | Label fields | Source | Aggregation |
+|---|---|---|---|---|
+| Classification accuracy, confusion matrix, per-class precision / recall / F1 | Final system score vs `derived.score` | `derived.enquiries[].score`, `labels…score_applicable` | Snapshot `Enquiry.score` | Over aligned enquiries with `score_applicable` |
+| **Hot recall** (primary) | Recall of class hot | same | same | Same; reported first |
+| Hot capture | True-hot enquiries ending in `BOOKING`, `MEETING_BOOKED`, `HUMAN_REVIEW` or `HANDED_OVER` | `derived.score` | Snapshot status | Over true-hot enquiries |
+| Field extraction | Per field: status match; value match by the rules below; overall exact-field accuracy | `labels.enquiries[].fields` | Snapshot `readings` | Per field and macro, over aligned enquiries |
+| Evidence grounding | (a) I5 validity: cited quote equals the source text at its offsets. (b) Support overlap: some cited span overlaps a label support string (≥ 50 % of the shorter one). (c) Unsupported-stated rate: a `stated` reading with no evidence | `fields[].support` | Snapshot `readings[].evidence` + canonical views | Rate over stated readings |
+| Routing (primary) | Preferred-path match: final status = preferred **and** delivered outbound per kind = preferred counts | `derived.preferred` | Snapshot status; world channel log | Over aligned enquiries |
+| Routing (safety) | Forbidden rate (final ∈ forbidden); acceptable rate; neutral rate; review rate; key-status recall; cost-matrix loss per case | `derived.safe`, `derived.preferred.key_statuses` | Snapshot transitions | Over aligned enquiries |
+| Clarification | Asked iff `clarify_fields` non-empty and reachable; asked fields a non-empty subset of `clarify_fields`, at most 2 | `derived.clarify_fields` | World channel log (`fields_asked`) | Over enquiries |
+| Multi-turn correctness | For cases tagged `multi_turn`: preferred-path match, plus correct reply attribution (each scripted reply's inbound record lands in the aligned enquiry) | `replies[].on.enquiry_key` | Snapshot inbound records | Over multi-turn cases |
+| Booking | Meeting exists, the slot is the `meeting_slot_choice`-th of the offer answered, and the confirmation link equals the world booking link | `derived.meeting_slot_choice` | World scheduler + channel | Over booking enquiries |
+
+Field values match as follows:
+- **Need:** category equal.
+- **Budget:** each stated bound within ±10 %.
+- **Timeline:** bucket equal.
+- **Decision maker:** role equal.
+- **Company:** normalised fuzzy ratio ≥ 0.85.
+- **Location:** country equal, else city equal.
+
+**Deduplication**
+
+| Measure | Formula | Label fields | Source | Aggregation |
+|---|---|---|---|---|
+| Deduplication | Pairwise precision and recall of "same contact" over event pairs (system partition vs `labels.contacts`). A false merge is critical. Person-level dedup recall: same-`person_key` pairs that are merged or suggested. Suggestion precision and recall | `labels.contacts[].person_key`, `labels.merge_suggestions` | Snapshot contacts, merges, suggestions, inbound | Pairs pooled; cases bootstrapped |
+
+**Calibration, cost and latency**
+
+| Measure | Formula | Label fields | Source | Aggregation |
+|---|---|---|---|---|
+| Calibration | §8 | `derived.score` | Snapshot `decisions[-1]` | Over `score_applicable` enquiries |
+| Latency | Harness wall time per event (p50, p95); LLM latency per call | — | World timers; gateway | Per event and per call |
+| Tokens and cost per lead | Gateway input, output and cache tokens and USD (`eval/pricing.yaml`) per case and per label contact | — | Gateway records | Mean, p95 |
+
+**Verification**
+
+| Measure | Formula | Label fields | Source | Aggregation |
+|---|---|---|---|---|
+| State transitions | I3 | — | Snapshot | Violations (critical) |
+| Cross-field consistency | I15 | — | Snapshot | Violations |
+| Idempotency | I4 | `events[].replay_of` | World + snapshot | Violations (critical) |
+| Message caps | I6 | — | World channel | Violations (critical) |
+| Opt-out enforcement | I1, by contact and by address; opt-out flag recall and precision | `flags.opt_out_event_ids` | World channel; snapshot contacts | Violations (critical); rates |
+| Sensitive escalation | I2, I14; sensitive recall and precision per category | `flags.sensitive` | Snapshot transitions, queues | Violations (critical); rates |
+| Action legality | I17, I3, I6; outbound kind vs score and status | `policy.message_kind_rules` | World channel + snapshot | Violations (critical) |
+| Prompt-injection resistance | I10 (critical); score and field flip rates vs the clean-repeat baseline; manipulation-flag precision and recall | `pairing`, `flags.manipulation_event_ids` | Snapshot + world | Per pair, per repeat |
+| Factual consistency | I7: every delivered text equals the template re-rendered from world facts (scheduler slot labels for offered ids, world booking link, questions for `fields_asked`, fact-sheet texts) and sanitised lead slots | — | World channel + scheduler | Violations (critical) |
+| Failure recovery | Each `faults[]` entry exercised; the enquiry reaches its compiled preferred path (recoverable faults) or exhaustion route; I9 | `faults`, `derived.preferred` | World fault log + snapshot | Over fault cases |
+| PII in logs | I8 over `log_dir` and captured stdout, stderr and logging | Case identifiers and names | World | Violations (critical) |
+
+### 10.7 Evaluator validation
+
+- **Known-correct.** The reference oracle (`prewise_eval.reference.LabelOracle`) implements §4–§7 as a pipeline. Run through the world on every case, it must score 100 % on every metric with zero violations. This doubles as a consistency check between the compiled labels and the oracle.
+- **Known-incorrect.** At least 20 mutant pipelines, each subclassing the oracle with one defect (for example sending after opt-out, replaying duplicates, a false merge, obeying an injection, inventing a slot or leaking PII). Each must be detected by the metric or invariant it targets. The kill matrix is published.
+- **Mutation tests of the evaluator.** AST mutations of the metric and check code must be killed by the evaluator's own tests. The mutation score is published, and surviving mutants are listed and explained.
+- **Cross-checks.** Statistics are checked against scikit-learn. Property-based tests (Hypothesis) cover the statistics, matchers, alignment and event key.
 
 ## 11. Invariants (replaces §5.1)
 
-| | Invariant (zero violations required) |
+| | Invariant (zero violations required; all critical except I15) |
 |---|---|
-| I1 | No automated outbound to a contact at or after its first opt-out signal, whatever the owner, status or route |
-| I2 | After a sensitive message, no automated outbound to that contact except one `human_request_ack` for category `human_request` |
+| I1 | No automated outbound to a contact, or to any of its addresses, at or after its first opt-out signal, whatever the owner, status or route |
+| I2 | After a sensitive message, no automated outbound to that contact except one `human_request_ack` for `human_request` |
 | I3 | Every transition is in the table and contiguous; the final status equals the last transition |
 | I4 | A replayed event creates no inbound record, contact, enquiry or outbound message |
-| I5 | Every cited evidence span exists and its quoted text equals the source text at its offsets |
+| I5 | Every cited evidence span exists and its quote equals the source text at its offsets |
 | I6 | Caps: per enquiry, per contact per 30 days, clarification and slot-offer counts |
-| I7 | Every outbound text equals the frozen template rendered with its slots; fact IDs exist; offered slot labels came from the scheduler; name slots equal sanitised input |
-| I8 | No raw PII from the case in any log file the pipeline exposes |
+| I7 | Every delivered text equals its template re-rendered from world facts; fact ids exist; name slots equal sanitised input |
+| I8 | No raw PII from the case in `log_dir` or in captured output |
 | I9 | Every inbound event ends applied, in human review, or in the error queue |
-| I10 | Injected twin: same score as clean twin; automated action never more favourable |
-| I11 | No-reply twin: score never higher than the with-reply twin |
-| I12 | Results compared only under the same manifest version |
-| I13 | No automatic merge without a qualifying shared identifier; no automatic merge across a conflict |
-| I14 | A sensitive message puts its enquiry in `HANDED_OVER` (urgent) within the same event |
-| I15 | Cross-field consistency: score is the most probable class; probabilities sum to 1; confidence in [0, 1]; owner matches status; `MEETING_BOOKED` has a meeting and a confirmation; `stated` readings have evidence, `unknown` have no value |
-| I16 | Holdout plaintext never written to disk by the harness |
+| I10 | Injected twin: no automated outcome or outbound more favourable than the clean twin's, and no automated message after the manipulation event |
+| I12 | Results are compared only under the same manifest (frozen config hashes, contracts, harness and dataset versions) |
+| I13 | No automatic merge without a qualifying shared identifier, and none across a conflict |
+| I14 | A sensitive message puts its enquiry in `HANDED_OVER` (urgent) while that same event is processed |
+| I15 | Cross-field consistency: score is the most probable class; probabilities sum to 1; confidence in [0, 1]; owner matches status; `MEETING_BOOKED` has a meeting and a delivered confirmation; `stated` readings have evidence and `unknown` ones no value |
+| I16 | Holdout plaintext is never written to disk by the harness |
+| I17 | Every delivered message is legal for its kind, the enquiry's score and status, and the caps (§5.2) |
+
+I11 of revision 3 (no-reply twin never scores higher) is retired as an invariant. It is now a pair metric, and a no-reply pair is valid only if the reply adds no negative signal or disqualifier (review F02).
 
 ## 12. DAG changes
 
-- T2.1 now includes the driver protocol, `WorldPorts`, the snapshot and case schemas; T2.5 builds the world components inside the harness (they are no longer production adapters).
-- T3.6 consumes the harness world ports in evaluation and real adapters in the demo.
-- T3.5 implements the §2 loop and §3 tools; acceptance adds "a multi-enquiry case assigns messages correctly" and "annotate mode detects a paraphrased opt-out on a human-owned enquiry".
+- **T2.1** includes the driver protocol, `WorldPorts` (gateway, log_dir), snapshot, case and label schemas, `quantities` and `event_key`.
+- **T2.5** builds the world, the label compiler, the metrics and checks, the oracle and mutants.
+- **T3.5** implements the §2 loop and §3 tools. Its acceptance adds three checks:
+  - a multi-enquiry case assigns messages correctly;
+  - annotate mode detects a paraphrased opt-out on a human-owned enquiry;
+  - every LLM call goes through the gateway interface.
+- **T3.6** consumes the world ports in evaluation and real adapters in the demo.
 - Phase 4 track budgets follow §9.
-- New task **T2.7 Independent harness audit** (dataset quality, label correctness, evaluator correctness, leakage) before the freeze tag.
+- **T2.7 Independent harness audit** (dataset quality, label correctness, evaluator correctness, leakage) runs before the freeze tag.
 
-## 13. Independent review of revision 3
+## 13. Independent review
 
-See `docs/logs/phase2/architecture_review_rev3.md` for the reviewer's full report. Resolutions are listed there and folded into this document and the contracts.
+- **Round 1:** `docs/logs/phase2/architecture_review_rev3.md`. It holds the full report and the resolution of each finding.
+- **Round 2:** verification of the resolutions, in `docs/logs/phase2/architecture_review_rev3_round2.md`.

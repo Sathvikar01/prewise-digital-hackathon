@@ -53,6 +53,16 @@ class FrozenConfig:
 
 
 @lru_cache(maxsize=4)
+def load_tunables(path: str | None = None) -> dict[str, Any]:
+    """Tunable thresholds (config/tunables.yaml). Outside the freeze hash; recorded per run."""
+    d = Path(path) if path else config_dir()
+    raw = (d / "tunables.yaml").read_bytes()
+    data = yaml.safe_load(raw)
+    data["sha256"] = hashlib.sha256(raw).hexdigest()
+    return data
+
+
+@lru_cache(maxsize=4)
 def load_config(path: str | None = None) -> FrozenConfig:
     d = Path(path) if path else config_dir()
     data, hashes = {}, {}
