@@ -1,4 +1,4 @@
-version: policy-1.1.0
+version: policy-1.2.0
 # Frozen policy. Tunable thresholds live in config/tunables.yaml (outside the freeze hash, recorded per run).
 agent_budget_per_event: {llm_turns: 8, tool_calls: 12, rejected_submits: 2, wall_seconds: 90, tokens: 60000}
 cost_matrix:                  # used to choose thresholds; also reported as weighted loss
@@ -68,7 +68,9 @@ destination_rule: >-
   else to its Instagram sender handle; when that address does not exist, to the other one. Neither -> unreachable.
 sensitive_assignment: >-
   A sensitive message that carries no new need goes to the contact's most recently updated live (non-terminal)
-  enquiry (last status change; ties -> most recently created). With no live enquiry it opens a new one.
+  enquiry, compared by the message that last changed its status (ties -> most recently opened); enquiries still
+  tied (opened and last changed by the same message) all receive it. With no live enquiry it opens a new one.
+  A DM reply attaches to the enquiry with the most recent delivered message awaiting a reply.
 tier_routes:                  # R9 target for a confident decision, by final tier
   hot: {action: offer_booking, status: BOOKING}
   warm: {action: send_follow_up, status: FOLLOW_UP_SENT}

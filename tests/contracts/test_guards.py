@@ -1,0 +1,46 @@
+"""CI guards (scripts/guards.py): independence and gateway-only model access, on throwaway source trees."""
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+_spec = importlib.util.spec_from_file_location("guards", Path(__file__).parents[2] / "scripts" / "guards.py")
+guards = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(guards)
+
+
+def findings(tmp_path, monkeypatch, files: dict[str, str]) -> list[str]:
+    for rel, text in files.items():
+        p = tmp_path / "src" / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+    monkeypatch.setattr(guards, "ROOT", tmp_path)
+    return guards.check_independence()
+
+
+@pytest.mark.parametrize("src", [
+    "import anthropic", "from openai import OpenAI", "import litellm", "import urllib.request",
+    "from http.client import HTTPSConnection", "import socket", "import importlib\nimportlib.import_module('groq')",
+])
+def test_network_access_outside_the_adapter_is_flagged(tmp_path, monkeypatch, src):
+    assert any("outside the gateway adapter" in f for f in findings(tmp_path, monkeypatch, {"prewise/agent.py": src}))
+
+
+def test_adapter_may_use_the_sdk_and_only_the_root_may_import_it(tmp_path, monkeypatch):
+    out = findings(tmp_path, monkeypatch, {
+        "prewise/llm_adapter.py": "import anthropic\n",
+        "prewise/driver.py": "from .llm_adapter import transport\n",
+        "prewise/agent.py": "from . import llm_adapter\n",
+        "prewise/tools.py": "from prewise.llm_adapter import transport\n",
+    })
+    assert sorted(f.split(": ")[-1] for f in out) == ["src/prewise/agent.py", "src/prewise/tools.py"]
+
+
+def test_evaluator_must_not_import_production(tmp_path, monkeypatch):
+    assert any("evaluator imports production" in f
+               for f in findings(tmp_path, monkeypatch, {"prewise_eval/x.py": "import prewise.agent\n"}))
+
+
+def test_production_must_not_reference_eval_data(tmp_path, monkeypatch):
+    assert any("evaluation data" in f
+               for f in findings(tmp_path, monkeypatch, {"prewise/x.py": "P = 'eval/data/dev.jsonl'\n"}))

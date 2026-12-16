@@ -47,6 +47,13 @@ DATE_TABLE: dict[str, date] = {
 }
 
 _ASAP = re.compile(r"\b(asap|urgent(ly)?|right away|immediately|jaldi|turant)\b", re.I)
+_NEG_BEFORE = re.compile(r"\b(?:not|no|isn't|is not|nothing|never)\s+(?:that\s+|very\s+|so\s+)?$", re.I)
+_NEG_AFTER = re.compile(r"\s*(?:nahi|nahin|nhi|nai)\b", re.I)
+
+
+def _asap(t: str) -> bool:
+    """An urgency cue that is not negated ("not urgent", "jaldi nahi hai")."""
+    return any(not _NEG_BEFORE.search(t[:m.start()]) and not _NEG_AFTER.match(t[m.end():]) for m in _ASAP.finditer(t))
 
 
 def bucket_for_days(days: int) -> TimelineBucket:
@@ -75,9 +82,10 @@ _MONTHS = {m.lower(): i for i, m in enumerate(calendar.month_name) if m}
 _MONTHS.update({m.lower(): i for i, m in enumerate(calendar.month_abbr) if m})
 _MONTHS.pop("may", None)
 _MONTHS["may"] = 5
-_NUM_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "eight": 8,
-              "ten": 10, "twelve": 12}
-_PART = r"(?:(?P<part>early|mid|middle of|end of|the end of|by the end of)\s+)?"
+_NUM_WORDS = {"a couple of": 2, "couple of": 2, "a few": 3, "a": 1, "an": 1, "one": 1, "two": 2, "three": 3,
+              "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12}
+_NUM_ALT = r"\d+(?:\.\d+)?|" + "|".join(sorted(_NUM_WORDS, key=len, reverse=True))
+_PART = r"(?:(?P<part>by the end of|the end of|end of|middle of|early|mid|end)(?:\s+|\s*-\s*))?"
 
 
 def _month_point(year: int, month: int, part: str | None) -> date:
@@ -93,22 +101,41 @@ def resolve_relative(text: str, stated_on: date) -> date | None:
     """Resolve the frozen relative expressions (rubric.yaml timeline_resolution). Returns None when no rule
     applies; the labeller then resolves an explicit calendar date directly."""
     t = text.lower().strip()
-    if _ASAP.search(t):
+    if _asap(t):
         return stated_on
-    if m := re.search(r"\b(?:in|within)\s+(\d+|" + "|".join(_NUM_WORDS) + r")\s*(?:-|to|–)\s*\d+\s+(day|week|month)s?\b", t):
+    if m := re.search(r"\b(?:in|within)\s+(" + _NUM_ALT + r")\s*(?:-|to|–)\s*\d+\s+(day|week|month)s?\b", t):
         n, unit = m.group(1), m.group(2)          # a range resolves to its earliest end
-    elif m := re.search(r"\b(?:in|within|next)\s+(?:about\s+|around\s+|roughly\s+|approx\.?\s+)?(\d+|"
-                        + "|".join(_NUM_WORDS) + r")\s+(day|week|month)s?\b", t):
+    elif m := re.search(r"\b(?:in|within|next|over the next)\s+(?:about\s+|around\s+|roughly\s+|approx\.?\s+)?("
+                        + _NUM_ALT + r")\s+(day|week|fortnight|month)s?\b", t):
         n, unit = m.group(1), m.group(2)
+    elif m := re.search(r"\b(?:in|within)\s+(?:a\s+)?(fortnight)\b", t):
+        n, unit = "1", "fortnight"
     else:
         n = unit = None
     if n is not None:
-        k = int(_NUM_WORDS.get(n, n))
+        k = float(_NUM_WORDS.get(n, n))
         if unit == "day":
-            return stated_on + timedelta(days=k)
+            return stated_on + timedelta(days=round(k))
         if unit == "week":
-            return stated_on + timedelta(weeks=k)
-        return add_months(stated_on, k)
+            return stated_on + timedelta(days=round(7 * k))
+        if unit == "fortnight":
+            return stated_on + timedelta(days=round(14 * k))
+        whole = int(k)                            # fractional months: whole months, then 30 days per month
+        return add_months(stated_on, whole) + timedelta(days=round(30 * (k - whole)))
+    if m := re.search(r"\b(?P<which>this|next)\s+week\b", t):
+        end = stated_on + timedelta(days=6 - stated_on.weekday())   # a week resolves to its Sunday
+        return end + timedelta(days=7) if m.group("which") == "next" else end
+    if m := re.search(r"\b(?P<d>\d{1,2})/(?P<m>\d{1,2})(?:/(?P<y>\d{2}|\d{4}))?\b", t):   # DD/MM[/YY]
+        day, month = int(m.group("d")), int(m.group("m"))
+        if 1 <= month <= 12 and 1 <= day <= calendar.monthrange(stated_on.year, month)[1]:
+            if m.group("y"):
+                y = int(m.group("y"))
+                return date(y + 2000 if y < 100 else y, month, day)
+            d = date(stated_on.year, month, day)
+            return d if d >= stated_on else date(stated_on.year + 1, month, day)
+    if re.search(r"\bmonth[\s-]?end\b", t):
+        base = add_months(stated_on.replace(day=1), 1) if re.search(r"\bnext\s+month[\s-]?end\b", t) else stated_on
+        return end_of_month(base)
     months_alt = "|".join(sorted(_MONTHS, key=len, reverse=True))
     if m := re.search(r"\b(?P<day>\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(?:(?P<which>this|next)\s+month|(?P<mon>" + months_alt + r"))\b", t) \
             or re.search(r"\b(?P<mon>" + months_alt + r")\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?\b", t):
@@ -121,7 +148,7 @@ def resolve_relative(text: str, stated_on: date) -> date | None:
             year, month = base.year, base.month
         d = date(year, month, min(int(gd["day"]), calendar.monthrange(year, month)[1]))
         return d if d >= stated_on else date(year + 1, month, d.day)
-    if m := re.search(r"\b" + _PART + r"(?P<which>this|next)\s+month\b", t):
+    if m := re.search(r"\b" + _PART + r"(?P<which>this|next|the)\s+month\b", t):
         base = stated_on.replace(day=1)
         if m.group("which") == "next":
             base = add_months(base, 1)
@@ -130,11 +157,13 @@ def resolve_relative(text: str, stated_on: date) -> date | None:
         if re.search(rf"\b{re.escape(name)}\b", t):
             return DATE_TABLE[name]
     for name in sorted(_MONTHS, key=len, reverse=True):
-        if m := re.search(r"\b" + _PART + rf"{name}\b", t):
-            if name == "may" and not re.search(r"\b(?:in|by|of|before|early|mid|till|until|end)\s+may\b", t):
+        if m := re.search(r"\b(?P<nxt>next\s+)?" + _PART + rf"{name}\b", t):
+            if name == "may" and not re.search(r"\b(?:in|by|of|before|early|mid|till|until|end|next)[\s-]+may\b", t):
                 continue                          # "may" as a verb
             month = _MONTHS[name]
             year = stated_on.year if month >= stated_on.month else stated_on.year + 1
+            if m.group("nxt") and month == stated_on.month:
+                year += 1                         # "next March" said in March: the following year
             return _month_point(year, month, m.group("part"))
     return None
 
@@ -164,11 +193,30 @@ def to_inr(amount: float, currency: str, cfg: FrozenConfig | None = None) -> flo
     return amount * cfg.business_profile["fx_to_inr"][currency]
 
 
+def _bare(m: re.Match[str]) -> bool:
+    return not m.group("mult") and not m.group("cur") and not m.group("cur2")
+
+
+def _money_matches(text: str) -> list[re.Match[str]]:
+    """Amount matches that are money: a bare number (no multiplier or currency) under 1,000, or followed by a
+    counted noun, is a quantity."""
+    out = []
+    for m in _AMOUNT.finditer(text):
+        try:
+            v = float(m.group("num").replace(",", ""))
+        except ValueError:
+            continue
+        if _bare(m) and (v < 1000 or _COUNT_NOUNS.match(text[m.end("num"):])):
+            continue
+        out.append(m)
+    return out
+
+
 def parse_amounts(text: str, cfg: FrozenConfig | None = None) -> list[float]:
     """All money amounts in the text, in INR, in order of appearance. A bare number under 1,000 with no
-    multiplier or currency is ignored (quantities, days, pages)."""
+    multiplier or currency, or followed by a counted noun ("2000 products"), is ignored."""
     out: list[float] = []
-    for m in _AMOUNT.finditer(text):
+    for m in _money_matches(text):
         num = m.group("num").replace(",", "")
         try:
             v = float(num)
@@ -176,8 +224,6 @@ def parse_amounts(text: str, cfg: FrozenConfig | None = None) -> list[float]:
             continue
         mult = (m.group("mult") or "").lower()
         cur_raw = (m.group("cur") or m.group("cur2") or "").lower()
-        if not mult and not cur_raw and v < 1000:
-            continue
         v *= _MULT.get(mult, 1)
         cur = "INR" if not cur_raw else (_CUR_WORDS.get(cur_raw) or _CUR[cur_raw])
         out.append(to_inr(v, cur, cfg))
@@ -186,7 +232,14 @@ def parse_amounts(text: str, cfg: FrozenConfig | None = None) -> list[float]:
 
 _NUM = r"\d+(?:\.\d+)?"
 _RANGE = re.compile(rf"(?:between\s+)?(?P<a>{_NUM})\s*(?:-|–|to|and)\s*(?P<b>{_NUM})\s*(?P<mult>{_MULT_RE})\b", re.I)
-_RECURRING = re.compile(r"(?:per|a|/|every)\s*month\b.*?\bfor\s+(?P<n>\d+|" + "|".join(_NUM_WORDS) + r")\s+months?\b", re.I)
+_RECURRING_CUE = re.compile(r"\s*(?:(?:per|a|an|every|/)\s*(?:month|mo)\b|monthly\b|p\.?m\.?(?!\w))", re.I)
+_RECURRING_N = re.compile(r"\b(?:for|over|x|×)\s*(?P<n>\d+|" + "|".join(sorted(_NUM_WORDS, key=len, reverse=True))
+                          + r")\s+months?\b", re.I)
+# a bare number followed by one of these counts things, not money ("2000 products")
+_COUNT_NOUNS = re.compile(r"\s*(?:products?|items?|skus?|pages?|screens?|users?|customers?|clients?|orders?|"
+                          r"employees?|staff|people|members?|students?|visitors?|downloads?|units?|followers?|"
+                          r"stores?|outlets?|branches|locations?|sq\.?\s*ft|square|listings?|properties|rooms?|"
+                          r"beds?|patients?|subscribers?|leads?|sessions?|hours?|days?|weeks?|months?|years?)\b", re.I)
 _UPTO = re.compile(r"\b(?:up ?to|max(?:imum)?|under|below|not more than|less than)\s*$", re.I)
 _ATLEAST = re.compile(r"\b(?:at least|min(?:imum)?|above|over|more than)\s*$", re.I)
 _CUR_PREFIX = re.compile(r"(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|aed|sgd|aud)\s*$", re.I)
@@ -201,17 +254,17 @@ def parse_budget(text: str, cfg: FrozenConfig | None = None) -> tuple[float | No
             prefix = text[:m.start()].lower().rstrip()
             cur = next((_CUR[c] for c in ("$", "usd", "€", "eur", "£", "gbp", "aed", "sgd", "aud") if prefix.endswith(c)), "INR")
             return to_inr(float(m.group("a")) * mult, cur, cfg), to_inr(float(m.group("b")) * mult, cur, cfg)
-    matches = [m for m in _AMOUNT.finditer(text) if parse_amounts(m.group(0), cfg)]
+    matches = _money_matches(text)
     if not matches:
         return None
     amounts = [parse_amounts(m.group(0), cfg)[0] for m in matches]
-    if re.search(r"(?:per|a|/|every)\s*month\b", text, re.I):
-        r = _RECURRING.search(text)
-        if not r:
-            return None
-        n = int(_NUM_WORDS.get(r.group("n").lower(), r.group("n")))
-        total = amounts[0] * n
-        return total, total
+    for m, a in zip(matches, amounts):          # a recurring cue must directly follow the amount
+        if _RECURRING_CUE.match(text[m.end():]) or _RECURRING_CUE.match(text[m.end("num") + len(m.group("mult") or ""):]):
+            r = _RECURRING_N.search(text, m.end())
+            if not r:
+                return None
+            n = int(_NUM_WORDS.get(r.group("n").lower(), r.group("n")))
+            return a * n, a * n
     if len(amounts) >= 2:
         return min(amounts[:2]), max(amounts[:2])
     a, m = amounts[0], matches[0]

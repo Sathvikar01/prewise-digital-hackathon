@@ -165,3 +165,33 @@ def test_quantities():
 def test_facts_without_slot_rejected():
     with pytest.raises(RenderError):
         render(load_config(), "T_HUMAN_ACK_1", {}, fact_ids=["F01"])
+
+
+# Frozen regression strings from independent review round 3 (R3-2, R3-12). Changing a resolver after the freeze
+# changes labels, so every phrasing here is pinned to the rubric prose.
+R3_DAYS = {
+    "live by mid-April": 44, "by end-March": 29, "early-May": 69, "Budget 2 lakh, launch in a month": 31,
+    "within a month": 31, "not urgent, sometime in 6 months": 184, "next week": 13, "this week": 6,
+    "end of the month": 29, "by month end": 29, "in a couple of weeks": 14, "in a fortnight": 14,
+    "within 1.5 months": 46, "by 15/04": 44, "next March": 394, "by mid next month": 44,
+    "live before the 25th of this month": 23, "in about 3 months": 92, "Q2 launch": 212,
+}
+
+
+@pytest.mark.parametrize("text,days", sorted(R3_DAYS.items()))
+def test_timeline_resolver_round3(text, days):
+    assert (resolve_relative(text, EPOCH_DATE) - EPOCH_DATE).days == days
+
+
+@pytest.mark.parametrize("text", ["jaldi nahi hai", "no rush, not urgent", "whenever"])
+def test_negated_urgency_is_not_immediate(text):
+    assert resolve_relative(text, EPOCH_DATE) is None
+
+
+@pytest.mark.parametrize("text,want", [
+    ("20k monthly for 6 months", (120000, 120000)), ("₹15,000/month for 12 months", (180000, 180000)),
+    ("Budget 2 lakh, launch in a month", (200000, 200000)), ("budget 1 lakh, 10 pages, 2000 products", (100000, 100000)),
+    ("2000 products only", None), ("budget 80000", (80000, 80000)),
+])
+def test_budget_parser_round3(text, want):
+    assert parse_budget(text) == want

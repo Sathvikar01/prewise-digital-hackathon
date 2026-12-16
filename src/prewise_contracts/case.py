@@ -166,6 +166,8 @@ class TypedIdentifier(_M):
     event_id: str
     type: IdentifierType
     value: str = Field(description="As typed; the compiler normalises it and checks it occurs in the event")
+    ignore: bool = Field(False, description="Typed but not the person's own (e.g. the business's handle, a friend's "
+                                            "number): listed so the omission check passes, excluded from identity")
 
 
 class LabelContact(_M):
@@ -180,12 +182,13 @@ class LabelSuggestion(_M):
     basis: SuggestionBasis
 
 
-JudgementKey = Literal["meeting_intent", "exploring", "disqualifier"]
+JudgementKey = Literal["meeting_intent", "exploring", "disqualifier", "need_detail"]
 FieldName = Literal["need", "budget", "timeline", "decision_maker", "company", "location"]
 
 
 class Judgement(_M):
-    need_detail: NeedDetail = Field(description="Follows the need reading: none while need is unknown")
+    need_detail: NeedDetail = Field(description="Follows the need reading: none while need is unknown. `specific` needs "
+                                                "support citing the detail-bearing text (it holds once that arrives)")
     meeting_intent: bool = False
     exploring: bool = False
     disqualifier: Disqualifier | None = None
@@ -194,7 +197,7 @@ class Judgement(_M):
     @model_validator(mode="after")
     def _support(self) -> "Judgement":
         active = {"meeting_intent": self.meeting_intent, "exploring": self.exploring,
-                  "disqualifier": self.disqualifier is not None}
+                  "disqualifier": self.disqualifier is not None, "need_detail": self.need_detail is NeedDetail.SPECIFIC}
         for k, on in active.items():
             if on and not self.support.get(k):
                 raise ValueError(f"judgement {k} needs support")

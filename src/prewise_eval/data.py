@@ -125,6 +125,21 @@ def check_pairs(cases: list[Case]) -> list[str]:
             if [r for r in nor.replies if r not in withr.replies] or not dropped \
                     or any(r.on.kind.value != "clarification" for r in dropped):
                 problems.append(f"pair {pid}: the no_reply twin must omit exactly the clarification answer(s)")
+            dropped_ids = {r.reply_id for r in dropped}
+            for lw, ln in zip(withr.labels.enquiries, nor.labels.enquiries):
+                k = next((i for i, e in enumerate(lw.earlier) if e.until in dropped_ids), None)
+                if k is None:
+                    continue                      # the answer changed nothing in this enquiry
+                fields = {n: getattr(lw.fields, n) for n in ("need", "budget", "timeline", "decision_maker", "company", "location")}
+                judgement = lw.judgement
+                for e in reversed(lw.earlier[k:]):
+                    fields.update(e.fields)
+                    judgement = e.judgement or judgement
+                want = ({n: f.model_dump(mode="json") for n, f in fields.items()}, judgement.model_dump(mode="json"))
+                got = ({n: getattr(ln.fields, n).model_dump(mode="json") for n in fields}, ln.judgement.model_dump(mode="json"))
+                if want != got:
+                    problems.append(f"pair {pid}: no_reply twin {ln.key} must keep the with_reply twin's readings and "
+                                    f"judgement from before the dropped answer (review F02)")
             if withr.derived and nor.derived:
                 for qw, qn in zip(withr.derived.enquiries, nor.derived.enquiries):
                     added = set(qw.signals_present) - set(qn.signals_present)
@@ -178,6 +193,10 @@ def validate_dataset(cases: list[Case], split: str, enforce_quota: bool = True) 
             for dom in _EMAIL.findall(r.text or ""):
                 if not dom.lower().endswith(".example"):
                     problems.append(f"{c.case_id}/{r.reply_id}: non-reserved email domain {dom}")
+            for ph in _PHONE.findall(r.text or ""):
+                digits = re.sub(r"\D", "", ph)
+                if len(digits) >= 10 and not _FICTIONAL_PHONE.search(digits):
+                    problems.append(f"{c.case_id}/{r.reply_id}: phone {ph!r} outside the fictional ranges")
         for k, n in Counter(provider_ids).items():
             if n > 1:
                 problems.append(f"{c.case_id}: provider id {k} reused outside a replay")
