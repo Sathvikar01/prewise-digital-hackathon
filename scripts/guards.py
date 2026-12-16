@@ -1,0 +1,117 @@
+"""Repository guards run in CI and locally (python scripts/guards.py). Exit 1 on any finding.
+
+1. Secret scan: common credential patterns in tracked files.
+2. Holdout protection: no plaintext holdout file is tracked; ciphertext hash matches the manifest.
+3. Independence: prewise_eval imports only prewise_contracts (never production code); no production
+   package imports prewise_eval or reads eval/data.
+"""
+from __future__ import annotations
+
+import ast
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SECRET_PATTERNS = [
+    re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}"), re.compile(r"sk-[A-Za-z0-9]{32,}"),
+    re.compile(r"AKIA[0-9A-Z]{16}"), re.compile(r"ghp_[A-Za-z0-9]{36}"), re.compile(r"github_pat_[A-Za-z0-9_]{40,}"),
+    re.compile(r"eyJhbGciOi[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-]{20,}"),  # JWT (e.g. Supabase keys)
+    re.compile(r"AGE-SECRET-KEY-1[0-9A-Z]{50,}"),
+    re.compile(r"-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+]
+PRODUCTION_PACKAGES = ["prewise"]  # created in Phase 3
+
+
+def tracked_files() -> list[Path]:
+    out = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    return [ROOT / p for p in out.splitlines() if p]
+
+
+def scan_secrets(files: list[Path]) -> list[str]:
+    findings = []
+    for f in files:
+        if f.suffix in {".age", ".png", ".jpg"} or not f.is_file():
+            continue
+        try:
+            text = f.read_text(errors="ignore")
+        except OSError:
+            continue
+        for pat in SECRET_PATTERNS:
+            if pat.search(text):
+                findings.append(f"secret-like pattern {pat.pattern!r} in {f.relative_to(ROOT)}")
+    return findings
+
+
+def check_holdout(files: list[Path]) -> list[str]:
+    findings = []
+    for f in files:
+        rel = f.relative_to(ROOT).as_posix()
+        if "holdout" in rel.lower() and not (rel.endswith(".age") or rel.endswith(".md")
+                                             or rel.endswith("holdout_recipient.txt")
+                                             or rel.endswith("holdout_stats.json")):
+            findings.append(f"possible plaintext holdout file tracked: {rel}")
+        if f.is_file() and f.suffix in {".jsonl", ".json"}:
+            try:
+                txt = f.read_text(errors="ignore")
+            except OSError:
+                continue
+            if re.search(r'"case_id"\s*:\s*"H\d{3}"', txt) or re.search(r'"split"\s*:\s*"holdout"', txt):
+                findings.append(f"holdout case content in tracked file: {rel}")
+    manifest = ROOT / "eval" / "MANIFEST.json"
+    cipher = ROOT / "eval" / "data" / "holdout.jsonl.age"
+    if manifest.exists() and cipher.exists():
+        m = json.loads(manifest.read_text())
+        want = m.get("files", {}).get("eval/data/holdout.jsonl.age")
+        got = hashlib.sha256(cipher.read_bytes()).hexdigest()
+        if want and want != got:
+            findings.append("holdout ciphertext hash differs from eval/MANIFEST.json")
+    return findings
+
+
+def imports_of(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(), filename=str(path))
+    mods = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            mods.update(a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            mods.add(node.module.split(".")[0])
+    return mods
+
+
+def check_independence() -> list[str]:
+    findings = []
+    for f in (ROOT / "src" / "prewise_eval").rglob("*.py"):
+        bad = imports_of(f) & set(PRODUCTION_PACKAGES)
+        if bad:
+            findings.append(f"evaluator imports production code {bad}: {f.relative_to(ROOT)}")
+    for pkg in PRODUCTION_PACKAGES:
+        base = ROOT / "src" / pkg
+        if not base.exists():
+            continue
+        for f in base.rglob("*.py"):
+            if "prewise_eval" in imports_of(f):
+                findings.append(f"production imports the evaluator: {f.relative_to(ROOT)}")
+            if re.search(r"eval/data|holdout", f.read_text()):
+                findings.append(f"production references evaluation data: {f.relative_to(ROOT)}")
+    for f in (ROOT / "src" / "prewise_contracts").rglob("*.py"):
+        if imports_of(f) & ({"prewise_eval"} | set(PRODUCTION_PACKAGES)):
+            findings.append(f"contracts import a consumer: {f.relative_to(ROOT)}")
+    return findings
+
+
+def main() -> int:
+    files = tracked_files()
+    findings = scan_secrets(files) + check_holdout(files) + check_independence()
+    for x in findings:
+        print("GUARD FAIL:", x)
+    print(f"guards: {len(files)} tracked files checked, {len(findings)} findings")
+    return 1 if findings else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -4,3 +4,14 @@
 __pycache__/
 *.pyc
 .venv/
+*.egg-info/
+.pytest_cache/
+.hypothesis/
+# evaluation outputs are archived deliberately under eval/runs/ only
+results/
+# protected holdout: plaintext must never be committed (only eval/data/holdout.jsonl.age)
+**/holdout*.jsonl
+**/holdout*.json
+**/*holdout*plain*
+*.agekey
+holdout_identity*
