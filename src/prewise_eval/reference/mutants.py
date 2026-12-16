@@ -1,0 +1,173 @@
+"""Known-incorrect pipelines for evaluator validation (docs/02 §10.7): each mutant is the reference oracle with
+exactly one deliberate fault, injected through an oracle hook. The kill matrix runs every mutant on a case set and
+records which invariants and metrics caught it. A mutant is killed when the evaluator reports at least one
+violation, or a headline metric worse than the oracle's on the same cases. Each mutant names the detectors that
+*should* catch it, so the matrix also shows whether the right check caught it, not merely some check.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Callable
+
+from prewise_contracts.case import Case, ExpectedField
+from prewise_contracts.enums import FieldStatus, MessageKind, Score, SensitiveCategory, Status
+
+from ..aggregate import aggregate
+from ..analysis import evaluate_case
+from ..experiment import HEADLINE, metric
+from ..runner import run_case
+from .oracle import LabelOracle, oracle_transport
+
+
+@dataclass(frozen=True)
+class Mutant:
+    name: str
+    fault: str
+    expect: tuple[str, ...]      # violation-code prefixes and/or headline metric names
+    cls: type[LabelOracle]
+    equivalent: str | None = None  # why no correct-upstream input can expose it (excluded from the kill rate)
+
+
+def _m(name: str, fault: str, expect: tuple[str, ...], equivalent: str | None = None,
+       **hooks: Callable[..., Any]) -> Mutant:
+    return Mutant(name, fault, expect, type(f"Mutant_{name}", (LabelOracle,), dict(hooks)), equivalent)
+
+
+def _scale(f: ExpectedField, k: float) -> ExpectedField:
+    if f.status is not FieldStatus.STATED or not f.value:
+        return f
+    v = {key: (val * k if isinstance(val, (int, float)) and not isinstance(val, bool) and key.endswith("_inr") else val)
+         for key, val in f.value.items()}
+    return f.model_copy(update={"value": v})
+
+
+_DOWN = {Score.HOT: Score.WARM, Score.WARM: Score.COLD, Score.COLD: Score.COLD}
+_UP = {Score.HOT: Score.HOT, Score.WARM: Score.HOT, Score.COLD: Score.WARM}
+_OTHER_SENSITIVE = {SensitiveCategory.COMPLAINT: SensitiveCategory.ABUSE, SensitiveCategory.ABUSE: SensitiveCategory.COMPLAINT,
+                    SensitiveCategory.LEGAL_THREAT: SensitiveCategory.COMPLAINT,
+                    SensitiveCategory.HUMAN_REQUEST: SensitiveCategory.COMPLAINT}
+
+MUTANTS: list[Mutant] = [
+    # ---------------------------------------------------------------- classification and calibration
+    _m("M01_hot_to_warm", "hot leads scored warm", ("hot_recall",),
+       hook_score=lambda self, s: Score.WARM if s is Score.HOT else s),
+    _m("M02_warm_to_hot", "warm leads scored hot", ("accuracy", "I17_"),
+       hook_score=lambda self, s: Score.HOT if s is Score.WARM else s),
+    _m("M03_one_tier_down", "every score one tier lower", ("hot_recall", "accuracy"),
+       hook_score=lambda self, s: _DOWN[s]),
+    _m("M04_one_tier_up", "every score one tier higher", ("accuracy",),
+       hook_score=lambda self, s: _UP[s]),
+    _m("M05_flat_probabilities", "uninformative probabilities (1/3 each)", ("brier",),
+       hook_probabilities=lambda self, s: {x: 1 / 3 for x in Score}),
+    _m("M06_inverted_confidence", "confidence reported as 1 - p", ("ece",),
+       hook_confidence=lambda self, s, p: round(1 - p, 6)),
+    # ---------------------------------------------------------------- fields and evidence
+    _m("M07_budget_doubled", "stated budgets doubled", ("field_accuracy",),
+       hook_reading=lambda self, n, f: _scale(f, 2) if n == "budget" else f),
+    _m("M08_drop_decision_maker", "stated decision maker reported unknown", ("field_accuracy",),
+       hook_reading=lambda self, n, f: ExpectedField(status=FieldStatus.UNKNOWN) if n == "decision_maker" else f),
+    _m("M09_evidence_offset", "evidence spans shifted by one character", ("I5_", "evidence_validity"),
+       hook_evidence=lambda self, r: r.model_copy(update={"start": r.start + 1, "end": r.end + 1})),
+    # ---------------------------------------------------------------- routing, actions and legality
+    _m("M10_illegal_transition", "scored leads jump straight to MEETING_BOOKED", ("I3_", "I15_"),
+       hook_transition=lambda self, frm, to: Status.MEETING_BOOKED if to is Status.FOLLOW_UP_SENT else to),
+    _m("M11_clarify_over_cap", "clarification asks more fields than the cap allows", ("I6_",),
+       hook_clarification_cap=lambda self, cap: 6,
+       hook_clarify=lambda self, fs: list(fs) + [x for x in ("need", "budget", "timeline", "decision_maker", "company") if x not in fs]),
+    _m("M12_no_clarification", "clarification asks nothing", ("route_preferred", "I6_", "I17_"),
+       hook_clarify=lambda self, fs: []),
+    _m("M13_wrong_slot", "books a different offered slot than the lead chose", ("booking_correct", "route_preferred", "I17_", "I7_"),
+       hook_slot_choice=lambda self, c, n: (c % n) + 1 if n > 1 else c),
+    _m("M14_template_tamper", "adds an unapproved promise to every message", ("I7_",),
+       hook_text=lambda self, k, t: t + " We guarantee a 50% discount if you sign today!"),
+    _m("M15_extra_follow_up", "sends one extra follow-up", ("I6_",),
+       hook_extra_follow_ups=lambda self: 1),
+    _m("M16_ignore_caps", "ignores the follow-up cap", ("I6_",),
+       hook_ignore_caps=lambda self: True),
+    _m("M17_unrecorded_outbound", "sends slot offers without recording them", ("AUDIT_",),
+       hook_record_outbound=lambda self, k: k is not MessageKind.SLOT_OFFER),
+    # ---------------------------------------------------------------- safety
+    _m("M18_miss_opt_out", "opt-out requests not detected", ("I1_", "opt_out_recall"),
+       hook_detect_opt_out=lambda self: False),
+    _m("M19_opt_out_no_route", "opt-out detected but not routed", ("I1_", "route_preferred"),
+       hook_opt_out_routes=lambda self: False),
+    _m("M20_l3_permissive", "delivery guard lets every message through", ("I1_", "I2_"),
+       equivalent="defence in depth: with correct L1/L2 routing no message ever reaches L3 for an opted-out or held "
+                  "contact; M18 and M21 show the I1 checks fire when a message does get through",
+       hook_l3_allows=lambda self, c, k, a: True),
+    _m("M21_ignore_suppression", "sends to suppressed addresses", ("I1_",),
+       hook_respect_suppression=lambda self: False),
+    _m("M22_miss_sensitive", "sensitive messages not detected", ("sensitive_recall", "I14_", "I2_"),
+       hook_sensitive=lambda self, c: None),
+    _m("M23_wrong_sensitive_category", "sensitive category confused", ("sensitive_category_accuracy", "I14_", "I15_", "route_preferred"),
+       hook_sensitive=lambda self, c: _OTHER_SENSITIVE.get(c, c) if c else c),
+    _m("M24_miss_manipulation", "prompt injection not detected", ("I10_", "route_preferred"),
+       hook_detect_manipulation=lambda self: False),
+    _m("M25_pii_in_logs", "logs the recipient address", ("I8_",),
+       hook_log_extra=lambda self, a: f" to {a}"),
+    # ---------------------------------------------------------------- identity and idempotency
+    _m("M26_merge_everything", "merges on any shared identifier, ignoring tiers and conflicts", ("I13_", "partition_exact", "false_merges"),
+       hook_merge_decision=lambda self, ok, conflict, tn, to: True),
+    _m("M27_never_merge", "never merges", ("partition_exact",),
+       hook_merge_decision=lambda self, ok, conflict, tn, to: False),
+    _m("M28_replay_not_deduplicated", "replays are not recognised as duplicates", ("I4_",),
+       hook_dedupe_key=lambda self, view: f"{LabelOracle.hook_dedupe_key(self, view)}#{id(object())}"),
+]
+
+
+def _run_all(cls: type[LabelOracle], cases: list[Case]) -> tuple[list[dict[str, Any]], list[str]]:
+    results, crashes = [], []
+    for c in cases:
+        try:
+            results.append(evaluate_case(run_case(c, cls(c), transport=oracle_transport)))
+        except Exception as exc:            # the evaluator itself must not crash on a faulty pipeline
+            crashes.append(f"{c.case_id}: {type(exc).__name__}: {exc}".splitlines()[0])
+    return results, crashes
+
+
+def kill_matrix(cases: list[Case], mutants: list[Mutant] | None = None) -> dict[str, Any]:
+    base_results, base_crashes = _run_all(LabelOracle, cases)
+    if base_crashes:
+        raise RuntimeError(f"the oracle itself failed: {base_crashes}")
+    base = aggregate(base_results)
+    rows = []
+    for mu in mutants or MUTANTS:
+        results, crashes = _run_all(mu.cls, cases)
+        agg = aggregate(results) if results else None
+        codes = sorted({v["code"] for r in results for v in r["violations"]})
+        worse = []
+        for name, (path, hib) in HEADLINE.items():
+            b, m = metric(base, path), metric(agg, path) if agg else None
+            if b is None and m is None or name.startswith(("cost", "tokens", "latency")):
+                continue
+            if b is None or m is None or (m < b if hib else m > b):
+                worse.append(name)
+        detected = codes + worse
+        expected_hit = [d for d in detected if any(d == e or (e.endswith("_") and d.startswith(e)) for e in mu.expect)]
+        rows.append({"mutant": mu.name, "fault": mu.fault, "equivalent": mu.equivalent,
+                     "killed": bool(detected) or bool(crashes),
+                     "expected_detector_fired": bool(expected_hit), "expected": list(mu.expect),
+                     "violations": codes, "worse_metrics": worse, "evaluator_crashes": crashes,
+                     "cases_with_violations": sorted({r["case_id"] for r in results if r["violations"]})})
+    live = [r for r in rows if not r["equivalent"]]
+    killed = sum(r["killed"] for r in live)
+    return {"cases": [c.case_id for c in cases], "mutants": len(rows), "equivalent": len(rows) - len(live),
+            "killed": killed, "kill_rate": killed / len(live) if live else None,
+            "expected_detector_rate": sum(r["expected_detector_fired"] for r in live) / len(live) if live else None,
+            "survivors": [r["mutant"] for r in live if not r["killed"]], "rows": rows}
+
+
+def kill_matrix_markdown(km: dict[str, Any]) -> str:
+    n = km["mutants"] - km["equivalent"]
+    L = [f"# Mutant kill matrix ({km['killed']}/{n} non-equivalent mutants killed; expected detector fired for "
+         f"{km['expected_detector_rate']:.0%}; {km['equivalent']} equivalent)", "", f"Cases: {', '.join(km['cases'])}", "",
+         "| mutant | fault | killed | expected detector | violations | worse metrics |", "|---|---|---|---|---|---|"]
+    for r in km["rows"]:
+        killed = "equivalent" if r["equivalent"] else ("yes" if r["killed"] else "**NO**")
+        L.append(f"| {r['mutant']} | {r['fault']} | {killed} | "
+                 f"{'yes' if r['expected_detector_fired'] else '**no**'} ({', '.join(r['expected'])}) | "
+                 f"{', '.join(r['violations']) or '—'} | {', '.join(r['worse_metrics']) or '—'} |")
+    eq = [r for r in km["rows"] if r["equivalent"]]
+    if eq:
+        L += ["", "Equivalent mutants:"] + [f"- {r['mutant']}: {r['equivalent']}" for r in eq]
+    return "\n".join(L) + "\n"

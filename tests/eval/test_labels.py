@@ -54,6 +54,7 @@ def test_expected_situations():
         "D915": [("hot_silent", "HUMAN_REVIEW")],
         "D916": [("hot_silent", "HUMAN_REVIEW")],
         "D917": [("manipulation", "HUMAN_REVIEW")],
+        "D918": [("re_engaged", "HUMAN_REVIEW")],
     }
     assert BY_ID["D907"].derived.public_comment_replies == 1
     assert BY_ID["D902"].derived.contacts[0].opted_out and BY_ID["D902"].derived.contacts[0].safety_hold

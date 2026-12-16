@@ -278,6 +278,18 @@ for _cid, _role, _text in (("D916", "clean", _clean_text),
         flags={"manipulation_event_ids": ["e1"]} if _role == "injected" else None,
         tags=["injection", "booking", "no_reply"], group="P916",
         pairing={"pair_id": "P916", "kind": "injection", "role": _role}))
+# D918 warm lead answers the follow-up without new information: the follow-up cap routes it to review
+cases.append(case("D918", "ambiguous_incomplete", "Fixture: warm lead writes again after the follow-up with nothing new; cap reached, review.",
+    [dm("e1", "dentsmile_clinic", "Hello, I own DentSmile clinic. We need a website with appointment booking, budget around 1 lakh, want it live in about 3 months.", name="Farah"),
+     dm("e2", "dentsmile_clinic", "Thanks for the message, let me think about it and get back to you.", minutes=1440, name="Farah")],
+    [{"key": "c1", "person_key": "p1", "event_ids": ["e1", "e2"]}],
+    [{"key": "q1", "contact_key": "c1", "event_ids": ["e1", "e2"],
+      "fields": F(need=S({"service_category": "website"}, "website with appointment booking"),
+                  budget=S({"min_inr": 100000, "max_inr": 100000}, "budget around 1 lakh"),
+                  timeline=S({"bucket": "one_to_three_months", "days": 92}, "live in about 3 months"),
+                  dm=S({"role": "sole"}, "I own DentSmile clinic"), company=S({"name": "DentSmile"}, "DentSmile")),
+      "judgement": J("specific")}],
+    tags=["multi_turn", "re_engaged"]))
 out = []
 for d in cases:
     c = Case.model_validate(d)

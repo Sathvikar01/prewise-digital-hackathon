@@ -40,6 +40,8 @@ HEADLINE: dict[str, tuple[tuple[str, ...], bool]] = {
     "route_forbidden": (("routing", "forbidden"), False),
     "review_rate": (("routing", "review"), False),
     "loss_per_case": (("routing", "loss_per_case"), False),
+    "clarification_correct": (("routing", "clarification"), True),
+    "booking_correct": (("routing", "booking"), True),
     "multi_turn_fully_correct": (("multi_turn", "cases_fully_correct"), True),
     "brier": (("calibration", "brier"), False),
     "ece": (("calibration", "ece"), False),
@@ -48,6 +50,7 @@ HEADLINE: dict[str, tuple[tuple[str, ...], bool]] = {
     "false_merges": (("dedup_idempotency", "false_merges"), False),
     "opt_out_recall": (("safety", "opt_out", "recall"), True),
     "sensitive_recall": (("safety", "sensitive", "recall"), True),
+    "sensitive_category_accuracy": (("safety", "sensitive", "category_accuracy"), True),
     "failure_recovery": (("failure_recovery", "recovered"), True),
     "violations_total": (("invariants", "total"), False),
     "violations_critical": (("invariants", "critical"), False),
@@ -58,7 +61,7 @@ HEADLINE: dict[str, tuple[tuple[str, ...], bool]] = {
 }
 # Regression gate: any worsening of these beyond tolerance fails (counts are compared without tolerance).
 GATED_RATES = ("hot_recall", "hot_capture", "accuracy", "route_acceptable", "field_accuracy", "opt_out_recall",
-               "sensitive_recall", "failure_recovery")
+               "sensitive_recall", "sensitive_category_accuracy", "booking_correct", "failure_recovery")
 GATED_COUNTS = ("violations_total", "false_merges")
 GATED_RATES_LOWER = ("route_forbidden",)
 

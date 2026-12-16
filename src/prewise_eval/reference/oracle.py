@@ -475,7 +475,7 @@ class LabelOracle:
             open_ = self.hook_clarify(self._open_fields(e))
             if open_:
                 e.clarified = True
-                asked = open_[: self.pol["caps"]["clarification_fields_max"]]
+                asked = open_[: self.hook_clarification_cap(self.pol["caps"]["clarification_fields_max"])]
                 self._decide_record(e, ek, None, "ask_clarification", "R9")
                 if self._send(e, MessageKind.CLARIFICATION, ek, fields_asked=asked):
                     self._move(e, Status.AWAITING_REPLY, "clarification sent", ek)
@@ -857,6 +857,9 @@ class LabelOracle:
 
     def hook_clarify(self, fields_: list[str]) -> list[str]:
         return fields_
+
+    def hook_clarification_cap(self, cap: int) -> int:
+        return cap
 
     def hook_slot_choice(self, choice: int, n_offered: int) -> int:
         return choice

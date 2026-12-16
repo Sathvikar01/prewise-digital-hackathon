@@ -229,6 +229,8 @@ def safety(cases: list[Case_]) -> dict[str, Any]:
         "safety_hold": _pr([(s["hold_gold"], s["hold_pred"]) for s in states]),
         "sensitive": _pr([(e["flags"]["sensitive_gold"] != "none", e["flags"]["sensitive_pred"] != "none") for e in enq])
         | {"per_category": per_cat,
+           "category_accuracy": S.safe_div(sum(e["flags"]["sensitive_pred"] == e["flags"]["sensitive_gold"] for e in sens_gold),
+                                           len(sens_gold)),
            "handover": S.safe_div(sum(e["route"]["final"] == "HANDED_OVER" and e["flags"]["urgent_ok"] for e in sens_gold), len(sens_gold))},
         "manipulation": _pr([(e["flags"]["manipulation_gold"], e["flags"]["manipulation_pred"]) for e in enq]),
     }
