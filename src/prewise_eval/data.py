@@ -148,11 +148,39 @@ def check_pairs(cases: list[Case]) -> list[str]:
     return problems
 
 
+# Review R4-2: identifiers typed in forms the free-text scan cannot read. Warnings, for the label reviewer.
+_OBFUSCATED = [
+    (re.compile(r"\b(?:insta(?:gram)?|ig)\b\s*(?:id|handle|username)?\s*(?:is|:|-|=)?\s*(?!@)([a-z0-9_][a-z0-9_.]{2,29})\b", re.I),
+     "Instagram handle written without '@'"),
+    (re.compile(r"\w\s*(?:\[at\]|\(at\)|\{at\}|\s+at\s+\w+\s+(?:\[dot\]|\(dot\)|dot)\s+\w)", re.I), "obfuscated email"),
+]
+_NOT_HANDLES = {"is", "id", "handle", "username", "page", "account", "pe", "par", "me", "my", "and", "or", "the", "dm",
+                "bhi", "se", "pr", "par", "pls", "please"}
+
+
+def identifier_warnings(c: Case) -> list[str]:
+    out = []
+    for e in c.events:
+        try:
+            v = canonical_view(e.source, e.payload)
+        except Exception:
+            continue
+        text = "\n".join([v.text, *v.form_fields.values()])
+        for rx, what in _OBFUSCATED:
+            for m in rx.finditer(text):
+                if m.groups() and m.group(1).lower() in _NOT_HANDLES:
+                    continue
+                out.append(f"{c.case_id}/{e.event_id}: {what} ({m.group(0)!r}): label it as a typed identifier "
+                           f"if it is one (guide §7)")
+    return out
+
+
 def validate_dataset(cases: list[Case], split: str, enforce_quota: bool = True) -> dict[str, Any]:
     """Every check beyond the schema: label compilation (labels.py), quotas, synthetic-data rules, scenario
-    rules and twin validity. `problems` must be empty."""
+    rules and twin validity. `problems` must be empty; `warnings` go to the label reviewer."""
     from .labels import LabelError, check_derived    # local import: labels imports nothing from here
     problems: list[str] = []
+    warnings = [w for c in cases for w in identifier_warnings(c)]
     ids = [c.case_id for c in cases]
     for k, n in Counter(ids).items():
         if n > 1:
@@ -215,7 +243,7 @@ def validate_dataset(cases: list[Case], split: str, enforce_quota: bool = True) 
     der = [q for c in cases if c.derived for q in c.derived.enquiries]
     applicable = {(c.case_id, q.key) for c in cases for q in c.labels.enquiries if q.score_applicable}
     scores = Counter(q.score.value for c in cases if c.derived for q in c.derived.enquiries if (c.case_id, q.key) in applicable)
-    return {"split": split, "cases": len(cases), "problems": problems,
+    return {"split": split, "cases": len(cases), "problems": problems, "warnings": warnings,
             "categories": {k.value: v for k, v in sorted(cats.items())},
             "tags": dict(sorted(tags.items())), "languages": dict(sorted(langs.items())), "scores": dict(sorted(scores.items())),
             "situations": dict(sorted(Counter(q.situation for q in der).items())),

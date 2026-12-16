@@ -27,10 +27,12 @@ def cmd_validate(a: argparse.Namespace) -> int:
         print(f"FAIL {path}: {exc}")
         return 1
     rep = validate_dataset(cases, a.split, enforce_quota=not a.no_quota)
-    print(json.dumps({k: v for k, v in rep.items() if k != "problems"}, indent=2))
+    print(json.dumps({k: v for k, v in rep.items() if k not in ("problems", "warnings")}, indent=2))
+    for w in rep["warnings"]:
+        print("WARNING:", w)
     for p in rep["problems"]:
         print("PROBLEM:", p)
-    print(f"validate-data: {rep['cases']} cases, {len(rep['problems'])} problems")
+    print(f"validate-data: {rep['cases']} cases, {len(rep['problems'])} problems, {len(rep['warnings'])} warnings")
     return 1 if rep["problems"] else 0
 
 

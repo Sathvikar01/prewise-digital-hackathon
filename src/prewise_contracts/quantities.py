@@ -103,7 +103,7 @@ def resolve_relative(text: str, stated_on: date) -> date | None:
     t = text.lower().strip()
     if _asap(t):
         return stated_on
-    if m := re.search(r"\b(?:in|within)\s+(" + _NUM_ALT + r")\s*(?:-|to|–)\s*\d+\s+(day|week|month)s?\b", t):
+    if m := re.search(r"(?:\b(?:in|within)\s+|(?<![\w.,/-]))(" + _NUM_ALT + r")\s*(?:-|to|–)\s*\d+\s+(day|week|month)s?\b(?!\s+(?:ago|back|old))", t):
         n, unit = m.group(1), m.group(2)          # a range resolves to its earliest end
     elif m := re.search(r"\b(?:in|within|next|over the next)\s+(?:about\s+|around\s+|roughly\s+|approx\.?\s+)?("
                         + _NUM_ALT + r")\s+(day|week|fortnight|month)s?\b", t):
@@ -125,7 +125,7 @@ def resolve_relative(text: str, stated_on: date) -> date | None:
     if m := re.search(r"\b(?P<which>this|next)\s+week\b", t):
         end = stated_on + timedelta(days=6 - stated_on.weekday())   # a week resolves to its Sunday
         return end + timedelta(days=7) if m.group("which") == "next" else end
-    if m := re.search(r"\b(?P<d>\d{1,2})/(?P<m>\d{1,2})(?:/(?P<y>\d{2}|\d{4}))?\b", t):   # DD/MM[/YY]
+    if m := re.search(r"\b(?P<d>\d{1,2})/(?P<m>\d{1,2})(?:/(?P<y>\d{2}|\d{4}))?\b(?!\s*(?:days?|weeks?|months?)\b)", t):   # DD/MM[/YY]
         day, month = int(m.group("d")), int(m.group("m"))
         if 1 <= month <= 12 and 1 <= day <= calendar.monthrange(stated_on.year, month)[1]:
             if m.group("y"):
@@ -233,8 +233,18 @@ def parse_amounts(text: str, cfg: FrozenConfig | None = None) -> list[float]:
 _NUM = r"\d+(?:\.\d+)?"
 _RANGE = re.compile(rf"(?:between\s+)?(?P<a>{_NUM})\s*(?:-|–|to|and)\s*(?P<b>{_NUM})\s*(?P<mult>{_MULT_RE})\b", re.I)
 _RECURRING_CUE = re.compile(r"\s*(?:(?:per|a|an|every|/)\s*(?:month|mo)\b|monthly\b|p\.?m\.?(?!\w))", re.I)
-_RECURRING_N = re.compile(r"\b(?:for|over|x|×)\s*(?P<n>\d+|" + "|".join(sorted(_NUM_WORDS, key=len, reverse=True))
-                          + r")\s+months?\b", re.I)
+_N_WORDS = "|".join(sorted(_NUM_WORDS, key=len, reverse=True))
+_RECURRING_N = re.compile(r"\b(?:for|over|x|×)\s*(?P<n>\d+|" + _N_WORDS
+                          + r")\s*(?P<u>months?|mos?|years?|yrs?)\b|\b(?:for|over)\s+(?:a|one)\s+(?P<y>year)\b", re.I)
+# "20k x 6 months": a multiplication by a number of months directly after the amount is itself recurring
+_TIMES_MONTHS = re.compile(r"\s*(?:x|×|\*)\s*(?:\d+|" + _N_WORDS + r")\s*(?:months?|mos?)\b", re.I)
+
+
+def _months(r: re.Match[str]) -> int:
+    if r.group("y"):
+        return 12
+    n = int(_NUM_WORDS.get(r.group("n").lower(), r.group("n")))
+    return n * 12 if r.group("u").lower().startswith(("y", "yr")) else n
 # a bare number followed by one of these counts things, not money ("2000 products")
 _COUNT_NOUNS = re.compile(r"\s*(?:products?|items?|skus?|pages?|screens?|users?|customers?|clients?|orders?|"
                           r"employees?|staff|people|members?|students?|visitors?|downloads?|units?|followers?|"
@@ -258,13 +268,19 @@ def parse_budget(text: str, cfg: FrozenConfig | None = None) -> tuple[float | No
     if not matches:
         return None
     amounts = [parse_amounts(m.group(0), cfg)[0] for m in matches]
+    one_off: list[tuple[re.Match[str], float]] = []
     for m, a in zip(matches, amounts):          # a recurring cue must directly follow the amount
-        if _RECURRING_CUE.match(text[m.end():]) or _RECURRING_CUE.match(text[m.end("num") + len(m.group("mult") or ""):]):
+        after = text[m.end():]
+        if (_RECURRING_CUE.match(after) or _RECURRING_CUE.match(text[m.end("num") + len(m.group("mult") or ""):])
+                or _TIMES_MONTHS.match(after)):
             r = _RECURRING_N.search(text, m.end())
-            if not r:
-                return None
-            n = int(_NUM_WORDS.get(r.group("n").lower(), r.group("n")))
-            return a * n, a * n
+            if r:
+                return a * _months(r), a * _months(r)
+            continue                            # recurring without a duration: not a budget figure
+        one_off.append((m, a))
+    if not one_off:
+        return None
+    matches, amounts = [m for m, _ in one_off], [a for _, a in one_off]
     if len(amounts) >= 2:
         return min(amounts[:2]), max(amounts[:2])
     a, m = amounts[0], matches[0]

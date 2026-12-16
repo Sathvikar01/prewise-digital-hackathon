@@ -812,8 +812,9 @@ def free_text_identifiers(text: str) -> set[tuple[IdentifierType, str]]:
 
 
 def check_typed_identifiers(case: Case) -> None:
-    """Review R3-3: every identifier typed in an event's free text is labelled (as the person's own, or ignored),
-    unless it repeats a Tier-A identifier of the same event; scripted replies carry none."""
+    """Review R3-3/R4-2: every identifier typed in an event's free text or in any of its form fields is labelled
+    (as the person's own, or ignored), unless it repeats a Tier-A identifier of the same event; scripted replies
+    carry none."""
     for c in case.labels.contacts:
         labelled = {(ti.event_id, ti.type, normalise_identifier(ti.type, ti.value)) for ti in c.typed_identifiers}
         for e in case.events:
@@ -821,7 +822,8 @@ def check_typed_identifiers(case: Case) -> None:
                 continue
             v = canonical_view(e.source, e.payload)
             tier_a = {(i.type, i.value) for i in v.identifiers}
-            for t, val in sorted(free_text_identifiers(v.text) - tier_a):
+            typed = "\n".join([v.text, *v.form_fields.values()])
+            for t, val in sorted(free_text_identifiers(typed) - tier_a):
                 if (e.event_id, t, val) not in labelled:
                     raise LabelError(f"{e.event_id}: typed {t.value} {val!r} is not labelled in typed_identifiers "
                                      f"(list it, with ignore: true if it is not the person's own)")
