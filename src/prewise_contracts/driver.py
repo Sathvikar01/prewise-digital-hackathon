@@ -89,6 +89,8 @@ class LLMRequest(_P):
     (e.g. Messages API: model, system, messages, tools, max_tokens, output_config)."""
     purpose: str = Field(description="e.g. 'agent_turn'")
     prompt_version: str
+    event_key: str = Field(description="L0 key of the inbound event, or 'timer:<id>' / 'human:<id>', being processed; "
+                                       "the gateway rejects a request whose key is not the harness's in-flight item")
     run_id: str | None = None
     body: dict[str, Any]
 

@@ -74,6 +74,12 @@ def check_holdout(files: list[Path]) -> list[str]:
     return findings
 
 
+# Provider SDKs and raw HTTP clients: production may reach a model only through WorldPorts.llm (the harness
+# gateway, docs/02 §10.3). Only the adapter that implements the gateway transport for live runs may import them.
+PROVIDER_SDKS = {"anthropic", "openai", "httpx", "requests", "urllib3", "aiohttp", "google", "boto3"}
+GATEWAY_ADAPTERS = {"llm_adapter.py"}
+
+
 def imports_of(path: Path) -> set[str]:
     """Static imports plus string-literal dynamic imports (importlib.import_module("x"), __import__("x"))."""
     text = path.read_text()
@@ -100,6 +106,9 @@ def check_independence() -> list[str]:
         if not base.exists():
             continue
         for f in base.rglob("*.py"):
+            sdk = imports_of(f) & PROVIDER_SDKS
+            if sdk and f.relative_to(base).as_posix() not in GATEWAY_ADAPTERS:
+                findings.append(f"production calls a model provider outside the gateway adapter {sdk}: {f.relative_to(ROOT)}")
             if "prewise_eval" in imports_of(f):
                 findings.append(f"production imports the evaluator: {f.relative_to(ROOT)}")
             if re.search(r"eval/data|holdout", f.read_text()):

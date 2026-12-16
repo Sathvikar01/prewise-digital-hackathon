@@ -64,8 +64,8 @@ class FaultSpec(_M):
     def _scope(self) -> "FaultSpec":
         if self.mode is FaultMode.MALFORMED and self.component is not FaultComponent.LLM:
             raise ValueError("malformed mode applies to llm only")
-        if self.component is FaultComponent.LLM and self.nth_call_within_event != 1:
-            raise ValueError("llm faults must start at the first call of the event (the call count after it is pipeline-dependent)")
+        if self.nth_call_within_event != 1:
+            raise ValueError("faults start at the first call of the event (later call counts are pipeline-dependent)")
         return self
 
 
@@ -161,10 +161,18 @@ class ExpectedIdentifier(_M):
     value: str  # normalised form
 
 
+class TypedIdentifier(_M):
+    """An email, phone or handle the person typed in free text (Tier B, docs/02 §7)."""
+    event_id: str
+    type: IdentifierType
+    value: str = Field(description="As typed; the compiler normalises it and checks it occurs in the event")
+
+
 class LabelContact(_M):
     key: str
     person_key: str = Field(description="The real person (truth). Two contacts may share a person_key when the rules forbid merging them")
     event_ids: list[str] = Field(min_length=1, description="Inbound case events the system should attach to this contact (replays excluded)")
+    typed_identifiers: list[TypedIdentifier] = Field(default_factory=list, description="Every identifier typed in the free text of this contact's events")
 
 
 class LabelSuggestion(_M):
@@ -172,11 +180,50 @@ class LabelSuggestion(_M):
     basis: SuggestionBasis
 
 
+JudgementKey = Literal["meeting_intent", "exploring", "disqualifier"]
+FieldName = Literal["need", "budget", "timeline", "decision_maker", "company", "location"]
+
+
 class Judgement(_M):
-    need_detail: NeedDetail
+    need_detail: NeedDetail = Field(description="Follows the need reading: none while need is unknown")
     meeting_intent: bool = False
     exploring: bool = False
     disqualifier: Disqualifier | None = None
+    support: dict[JudgementKey, list[str]] = Field(default_factory=dict, description="Verbatim substrings that establish each set judgement; it holds once they have all arrived")
+
+    @model_validator(mode="after")
+    def _support(self) -> "Judgement":
+        active = {"meeting_intent": self.meeting_intent, "exploring": self.exploring,
+                  "disqualifier": self.disqualifier is not None}
+        for k, on in active.items():
+            if on and not self.support.get(k):
+                raise ValueError(f"judgement {k} needs support")
+            if not on and k in self.support:
+                raise ValueError(f"support given for unset judgement {k}")
+        return self
+
+
+class EarlierState(_M):
+    """What held before item `until` arrived (docs/02 §10.4; labelling guide §5). Fields not named here, and the
+    judgement when omitted, are those of the next state (a later entry, else the final labels)."""
+    until: str = Field(description="Event or reply id of the enquiry; this state holds for items before it")
+    fields: dict[FieldName, ExpectedField] = Field(default_factory=dict)
+    judgement: Judgement | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> "EarlierState":
+        if not self.fields and self.judgement is None:
+            raise ValueError("earlier state changes nothing")
+        if "need" in self.fields and self.judgement is None:
+            raise ValueError("an earlier need reading needs the judgement that goes with it")
+        for name, f in self.fields.items():
+            if f.status is FieldStatus.STATED:
+                if f.value is None:
+                    raise ValueError(f"{name}: stated needs value")
+                FIELD_VALUE_MODELS[name].model_validate(f.value)
+            if f.status is FieldStatus.NEGATED and name in ("company", "location"):
+                raise ValueError(f"{name} cannot be negated")
+        return self
 
 
 class LabelEnquiry(_M):
@@ -185,7 +232,7 @@ class LabelEnquiry(_M):
     event_ids: list[str] = Field(min_length=1, description="Inbound events and reply ids that belong to this enquiry")
     fields: ExpectedFields
     judgement: Judgement
-    judgement_before_replies: Judgement | None = Field(None, description="Only when a judgement first appears in a reply (e.g. meeting intent stated in the clarification answer)")
+    earlier: list[EarlierState] = Field(default_factory=list, description="States before later items changed a reading or judgement, in arrival order of `until`")
     score_applicable: bool = Field(True, description="False only for non-leads (pure complaint, pure opt-out, abuse): excluded from classification metrics")
 
     @model_validator(mode="after")
@@ -195,6 +242,12 @@ class LabelEnquiry(_M):
         in_scope = cat not in (None, "out_of_scope", "unclear")
         if self.judgement.need_detail is not NeedDetail.NONE and not in_scope:
             raise ValueError("need_detail specific/vague requires a stated in-scope service_category")
+        untils = [e.until for e in self.earlier]
+        if len(set(untils)) != len(untils):
+            raise ValueError("two earlier states share an `until`")
+        for e in self.earlier:
+            if e.until not in self.event_ids:
+                raise ValueError(f"earlier state until {e.until} is not an item of the enquiry")
         return self
 
 
@@ -226,7 +279,7 @@ class Labels(_M):
 # ----------------------------------------------------------------------------- labels (compiled)
 class DerivedContact(_M):
     key: str
-    identifiers: list[ExpectedIdentifier] = Field(default_factory=list, description="Tier-A and Tier-B identifiers from the contact's payloads")
+    identifiers: list[ExpectedIdentifier] = Field(default_factory=list, description="Tier-A and Tier-B identifiers: payload identifiers and authored typed identifiers")
     opted_out: bool = False
     safety_hold: bool = False
 
@@ -339,6 +392,10 @@ class Case(_M):
         ckeys = [c.key for c in lab.contacts]
         if len(set(ckeys)) != len(ckeys):
             raise ValueError("duplicate contact key")
+        for c in lab.contacts:
+            for ti in c.typed_identifiers:
+                if ti.event_id not in c.event_ids:
+                    raise ValueError(f"typed identifier of {c.key} names an event of another contact")
         covered = [i for c in lab.contacts for i in c.event_ids]
         if sorted(covered) != sorted(originals):
             raise ValueError("contact event_ids must partition the non-replay events exactly")

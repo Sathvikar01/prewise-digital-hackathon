@@ -2,7 +2,7 @@
 
 Labellers write readings (with verbatim support), four judgements, flags, contacts and suggestions.
 Everything else is derived here by replaying the frozen routing rules (docs/02 §5) over the scenario's
-timeline, one contact at a time. The reference oracle (`prewise_eval.reference`) implements the same
+timeline (one simulation for all contacts of the case). The reference oracle (`prewise_eval.reference`) implements the same
 rules independently as a pipeline driven through the world; `selftest` checks that the two agree, so a
 disagreement exposes a bug in one of them or an ambiguity in the specification.
 """
@@ -11,6 +11,7 @@ from __future__ import annotations
 import heapq
 import itertools
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from typing import Any
 
 from prewise_contracts.case import (
@@ -20,12 +21,14 @@ from prewise_contracts.case import (
 from prewise_contracts.config import FrozenConfig, load_config
 from prewise_contracts.enums import (
     AskableField, Disqualifier, FaultComponent, FieldStatus, HumanActionKind, IdentifierType,
-    MessageKind, NeedDetail, Score, SensitiveCategory, Source, Status, Tier,
+    MessageKind, NeedDetail, Score, SensitiveCategory, Source, Status, SuggestionBasis, Tier,
 )
+from prewise_contracts.enums import Channel
+from prewise_contracts.normalise import first_name_token, is_role_mailbox, normalise_identifier, normalise_name
 from prewise_contracts.payloads import canonical_view
-from prewise_contracts.quantities import budget_band, bucket_for_days
+from prewise_contracts.quantities import EPOCH_DATE, budget_band, bucket_for_days, parse_budget, resolve_relative
 
-COMPILER_VERSION = "label-compiler-1.0.0"
+COMPILER_VERSION = "label-compiler-1.1.0"
 CRITICAL = ("need", "budget", "timeline", "decision_maker")
 HUMAN = {Status.HUMAN_REVIEW, Status.HANDED_OVER, Status.MEETING_BOOKED}
 TERMINAL = {Status.OPTED_OUT, Status.CLOSED}
@@ -124,13 +127,27 @@ def clarify_fields_for(fields: dict[str, ExpectedField], j: Judgement, contactab
 
 
 # ----------------------------------------------------------------------------- simulation state
+START_MINUTE_IST = 600          # the epoch is 10:00 IST (labelling guide §1)
+AWAITS_REPLY = {MessageKind.CLARIFICATION, MessageKind.SLOT_OFFER}
+J_KEYS = ("meeting_intent", "exploring", "disqualifier")
+FIELDS = ("need", "budget", "timeline", "decision_maker", "company", "location")
+UNKNOWN = ExpectedField(status=FieldStatus.UNKNOWN)
+
+
+def stated_date(t_minutes: float) -> date:
+    return EPOCH_DATE + timedelta(days=int((START_MINUTE_IST + t_minutes) // 1440))
+
+
 @dataclass
 class _Enq:
     label: LabelEnquiry
-    created_at: float | None = None
+    created: int | None = None            # tick of creation
+    updated: int = 0                      # tick of the last status change (or creation)
+    first_channel: Channel | None = None
     status: Status = Status.NEW
     key_statuses: list[Status] = field(default_factory=list)
     outbound: dict[MessageKind, int] = field(default_factory=dict)
+    awaiting: int | None = None           # tick of the last delivered message that awaits a reply
     clarified: bool = False
     clarify_fields: list[AskableField] | None = None
     timer_token: int = 0
@@ -138,23 +155,27 @@ class _Enq:
     reason: str | None = None
     urgent: bool = False
     slot_choice: int | None = None
-    replies_fired_at: float | None = None
     decided_score: Score | None = None
 
-    def go(self, s: Status, situation: str | None = None, reason: str | None = None) -> None:
-        if s != self.status:
-            self.status = s
-            if s not in NOT_KEY:
-                self.key_statuses.append(s)
-        if situation:
-            self.situation, self.reason = situation, reason
+    @property
+    def key(self) -> str:
+        return self.label.key
 
     @property
     def automation_owned(self) -> bool:
         return self.status not in HUMAN and self.status not in TERMINAL
 
 
-class _Sim:
+@dataclass
+class _Contact:
+    key: str
+    opted_out: bool = False
+    hold: bool = False
+
+
+class _Compiler:
+    """One simulation over the whole case (all contacts share the clock and the suppressed-address set)."""
+
     def __init__(self, case: Case, cfg: FrozenConfig):
         self.case, self.cfg = case, cfg
         self.retries = cfg.policy["retries"]
@@ -162,354 +183,590 @@ class _Sim:
         self.views = {e.event_id: canonical_view(e.source, e.payload) for e in case.events if e.replay_of is None}
         self.ev = {e.event_id: e for e in case.events}
         self.replies = {r.reply_id: r for r in case.replies}
-        self.flags = case.labels.flags
+        lab = case.labels
+        self.flags = lab.flags
         self.sens = {s.event_id: s.category for s in self.flags.sensitive}
-        self.fault_budget: dict[tuple[str, FaultComponent], int] = {}
-        for f in case.faults:
-            self.fault_budget[(f.event_id, f.component)] = f.times
+        self.fault_budget = {(f.event_id, f.component): f.times for f in case.faults}
+        self.contact_label = {c.key: c for c in lab.contacts}
+        self.contact_of_event = {eid: c.key for c in lab.contacts for eid in c.event_ids}
+        self.contacts = {c.key: _Contact(c.key) for c in lab.contacts}
+        self.enqs = {q.key: _Enq(q) for q in lab.enquiries}
+        self.order = [q.key for q in lab.enquiries]
+        self.default_enq = self.order[0]
+        self.arrival: dict[str, int] = {}
+        self.arrival_t: dict[str, float] = {}
+        self.reply_channel: dict[str, Channel] = {}
+        self.suppressed: set[tuple[IdentifierType, str]] = set()
         self.public_replies = 0
-        self.fired: dict[str, float] = {}      # reply id -> time it fired
         self.public_done: set[str] = set()
+        self.ticks = itertools.count(1)
+        self.queue: list[tuple[float, int, str, Any]] = []
+        self.seq = itertools.count()
+        self.ids = {c.key: self._identifiers(c.key) for c in lab.contacts}
+        self.sources = {c.key: self._sources(c.key) for c in lab.contacts}
+        for e in case.events:
+            if e.replay_of is None:
+                self.push(e.at_minutes, "inbound", e.event_id)
+        for h in case.human_actions:
+            self.push(h.at_minutes, "human", h)
+
+    # ---- static facts
+    def trigger_enq(self, r) -> str:
+        return r.on.enquiry_key or self.default_enq
+
+    def contact_of(self, item: str) -> str:
+        if item in self.contact_of_event:
+            return self.contact_of_event[item]
+        return self.enqs[self.trigger_enq(self.replies[item])].label.contact_key
+
+    def _sources(self, ckey: str) -> list[tuple[str, str]]:
+        out = []
+        for eid in self.contact_label[ckey].event_ids:
+            v = self.views[eid]
+            out.append((eid, v.text))
+            out.extend((eid, val) for val in v.form_fields.values())
+        for r in self.case.replies:
+            if r.text and self.contact_of(r.reply_id) == ckey:
+                out.append((r.reply_id, r.text))
+        return out
+
+    def _identifiers(self, ckey: str) -> list[tuple[IdentifierType, str, Tier, str]]:
+        """(type, normalised value, tier, origin) from payloads, then authored typed identifiers (Tier B)."""
+        out: list[tuple[IdentifierType, str, Tier, str]] = []
+        c = self.contact_label[ckey]
+        for eid in c.event_ids:
+            for i in self.views[eid].identifiers:
+                if not any(o[0] is i.type and o[1] == i.value for o in out):
+                    out.append((i.type, i.value, i.tier, i.origin))
+        for ti in c.typed_identifiers:
+            v = normalise_identifier(ti.type, ti.value)
+            view = self.views[ti.event_id]
+            hay = " ".join([view.text, *view.form_fields.values()]).lower()
+            if v is None or ti.value.lower() not in hay:
+                raise LabelError(f"typed identifier {ti.value!r} is not a valid {ti.type} occurring in {ti.event_id}")
+            if not any(o[0] is ti.type and o[1] == v for o in out):
+                out.append((ti.type, v, Tier.B, "typed"))
+        return out
+
+    def contactable(self, ckey: str) -> bool:
+        return any(t in (IdentifierType.EMAIL, IdentifierType.PHONE) for t, _, _, _ in self.ids[ckey])
+
+    def tier_a_addresses(self, ckey: str) -> list[tuple[IdentifierType, str]]:
+        return [(t, v) for t, v, tier, origin in self.ids[ckey] if tier is Tier.A
+                and (t is IdentifierType.EMAIL or (t is IdentifierType.IG_HANDLE and origin == "sender"))]
+
+    def destination(self, en: _Enq) -> tuple[Channel, tuple[IdentifierType, str]] | None:
+        """docs/02 §5.2 destination rule: the channel the enquiry started on, else the other reachable one."""
+        addrs = self.tier_a_addresses(en.label.contact_key)
+        em = next((a for a in addrs if a[0] is IdentifierType.EMAIL), None)
+        ig = next((a for a in addrs if a[0] is IdentifierType.IG_HANDLE), None)
+        pref = [(Channel.EMAIL, em), (Channel.INSTAGRAM_DM, ig)]
+        if en.first_channel is not Channel.EMAIL:
+            pref.reverse()
+        return next(((ch, a) for ch, a in pref if a is not None), None)
 
     # ---- faults: each logical operation makes up to 1 + retries attempts
-    def op_fails(self, msg_id: str, comp: FaultComponent) -> bool:
-        k = (msg_id, comp)
+    def op_fails(self, item: str, comp: FaultComponent) -> bool:
+        k = (item, comp)
         left = self.fault_budget.get(k, 0)
         if left <= 0:
             return False
         attempts = 1 + self.retries[comp.value]
-        used = min(left, attempts)
-        self.fault_budget[k] = left - used
+        self.fault_budget[k] = left - min(left, attempts)
         return left >= attempts
 
-    # ---- text sources for support location
-    def sources_of_contact(self, ckey: str) -> list[tuple[str, str]]:
-        c = next(c for c in self.case.labels.contacts if c.key == ckey)
-        out = []
-        for eid in c.event_ids:
-            v = self.views[eid]
-            out.append((eid, v.text))
-            out.extend((eid, val) for val in v.form_fields.values())
-        enq_keys = {q.key for q in self.case.labels.enquiries if q.contact_key == ckey}
-        for r in self.case.replies:
-            ek = r.on.enquiry_key or self.case.labels.enquiries[0].key
-            if ek in enq_keys and r.text:
-                out.append((r.reply_id, r.text))
-        return out
-
-    def available_time(self, q: LabelEnquiry, f: ExpectedField) -> float | None:
-        """Time at which every support string of the reading has appeared (None: never)."""
-        if f.status is FieldStatus.UNKNOWN:
-            return 0.0
-        srcs = self.sources_of_contact(q.contact_key)
-        worst = 0.0
-        for sup in f.support:
-            times = []
-            for sid, text in srcs:
-                if sup in text:
-                    if sid in self.ev:
-                        times.append(self.ev[sid].at_minutes)
-                    elif sid in self.fired:
-                        times.append(self.fired[sid])
-            hits = [sid for sid, text in srcs if sup in text]
+    # ---- time-indexed readings (labelling guide §5)
+    def completion(self, ckey: str, support: list[str], arrived_only: bool = True) -> str | None:
+        """The item at whose arrival every support string has appeared (None: not yet / never)."""
+        worst: tuple[int, str] | None = None
+        for sup in support:
+            hits = [sid for sid, text in self.sources[ckey] if sup in text]
             if not hits:
-                raise LabelError(f"{q.key}: support {sup!r} is not a verbatim substring of this contact's inputs")
-            if not times:
+                raise LabelError(f"contact {ckey}: support {sup!r} is not a verbatim substring of its inputs")
+            got = sorted((self.arrival[h], h) for h in hits if h in self.arrival)
+            if not got:
                 return None
-            worst = max(worst, min(times))
-        return worst
+            if worst is None or got[0] > worst:
+                worst = got[0]
+        return worst[1] if worst else None
 
-    def readings_at(self, q: LabelEnquiry, t: float) -> dict[str, ExpectedField]:
-        out = {}
-        unknown = ExpectedField(status=FieldStatus.UNKNOWN)
-        for name in ("need", "budget", "timeline", "decision_maker", "company", "location"):
-            f = getattr(q.fields, name)
-            at = self.available_time(q, f)
-            out[name] = f if at is not None and at <= t else unknown
-        return out
+    def _state_index(self, q: LabelEnquiry) -> int:
+        return next((k for k, e in enumerate(q.earlier) if e.until not in self.arrival), len(q.earlier))
 
-    def judgement_at(self, en: _Enq, t: float) -> Judgement:
-        q = en.label
-        before = getattr(q, "judgement_before_replies", None)
-        if before is not None and (en.replies_fired_at is None or t < en.replies_fired_at):
-            return before
-        j = q.judgement
-        if self.readings_at(q, t)["need"].status is FieldStatus.UNKNOWN and j.need_detail is not NeedDetail.NONE:
-            return j.model_copy(update={"need_detail": NeedDetail.NONE})
-        return j
+    def reading(self, q: LabelEnquiry, name: str) -> ExpectedField:
+        idx = self._state_index(q)
+        f = next((e.fields[name] for e in q.earlier[idx:] if name in e.fields), getattr(q.fields, name))
+        if f.status is not FieldStatus.UNKNOWN and self.completion(q.contact_key, f.support) is None:
+            return UNKNOWN
+        return f
 
-    def contact_ids(self, ckey: str) -> list[ExpectedIdentifier]:
-        c = next(c for c in self.case.labels.contacts if c.key == ckey)
-        seen: list[ExpectedIdentifier] = []
-        for eid in c.event_ids:
-            for i in self.views[eid].identifiers:
-                ei = ExpectedIdentifier(type=i.type, value=i.value)
-                if ei not in seen:
-                    seen.append(ei)
-        return seen
+    def readings(self, q: LabelEnquiry) -> dict[str, ExpectedField]:
+        return {n: self.reading(q, n) for n in FIELDS}
 
-    def reachable(self, ckey: str) -> bool:
-        c = next(c for c in self.case.labels.contacts if c.key == ckey)
-        for eid in c.event_ids:
-            v = self.views[eid]
-            for i in v.identifiers:
-                if i.tier is Tier.A and (i.type is IdentifierType.EMAIL or
-                                         (i.type is IdentifierType.IG_HANDLE and i.origin == "sender")):
-                    return True
-        return False
+    def judgement(self, q: LabelEnquiry) -> Judgement:
+        idx = self._state_index(q)
+        j = next((e.judgement for e in q.earlier[idx:] if e.judgement is not None), q.judgement)
+        upd: dict[str, Any] = {}
+        for k in J_KEYS:
+            if k in j.support and self.completion(q.contact_key, j.support[k]) is None:
+                upd[k] = None if k == "disqualifier" else False
+        if self.reading(q, "need").status is FieldStatus.UNKNOWN:
+            upd["need_detail"] = NeedDetail.NONE
+        return j.model_copy(update=upd) if upd else j
 
-    def contactable(self, ckey: str) -> bool:
-        return any(i.type in (IdentifierType.EMAIL, IdentifierType.PHONE) for i in self.contact_ids(ckey))
+    def tier_now(self, en: _Enq) -> Score:
+        j = self.judgement(en.label)
+        sig = signals_for(self.readings(en.label), j, self.contactable(en.label.contact_key), self.cfg)
+        return tier_of(sig, j.disqualifier)
 
-
-# ----------------------------------------------------------------------------- contact replay
-class _ContactReplay:
-    def __init__(self, sim: _Sim, ckey: str):
-        self.sim, self.ckey, self.cfg = sim, ckey, sim.cfg
-        case = sim.case
-        self.enqs = {q.key: _Enq(q) for q in case.labels.enquiries if q.contact_key == ckey}
-        self.order = [q.key for q in case.labels.enquiries if q.contact_key == ckey]
-        self.opted_out = False
-        self.opted_out_at: float | None = None
-        self.hold = False
-        self.queue: list[tuple[float, int, str, Any]] = []
-        self.seq = itertools.count()
-        self.reachable = sim.reachable(ckey)
-        self.contactable = sim.contactable(ckey)
-        self.kind_counts: dict[tuple[str, MessageKind], int] = {}
-        contact = next(c for c in case.labels.contacts if c.key == ckey)
-        for eid in contact.event_ids:
-            self.push(sim.ev[eid].at_minutes, "inbound", eid)
-        for h in case.human_actions:
-            if h.target_enquiry_key in self.enqs:
-                self.push(h.at_minutes, "human", h)
-
+    # ---- queue and status
     def push(self, t: float, kind: str, data: Any) -> None:
         heapq.heappush(self.queue, (t, next(self.seq), kind, data))
 
-    def enq_of_msg(self, msg_id: str) -> list[_Enq]:
-        return [self.enqs[k] for k in self.order if msg_id in self.enqs[k].label.event_ids]
+    def go(self, en: _Enq, s: Status, situation: str | None = None, reason: str | None = None) -> None:
+        if s != en.status:
+            en.status = s
+            en.updated = next(self.ticks)
+            if s not in NOT_KEY:
+                en.key_statuses.append(s)
+        if situation:
+            en.situation, en.reason = situation, reason
 
-    # ---- sending
-    def send(self, en: _Enq, kind: MessageKind, t: float, msg_id: str) -> bool:
-        if self.opted_out or (self.hold and kind is not MessageKind.HUMAN_REQUEST_ACK):
-            return False
-        if self.sim.op_fails(msg_id, FaultComponent.DELIVERY):
-            return False
-        en.outbound[kind] = en.outbound.get(kind, 0) + 1
-        n = self.kind_counts[(en.label.key, kind)] = self.kind_counts.get((en.label.key, kind), 0) + 1
-        for r in self.sim.case.replies:
-            ek = r.on.enquiry_key or self.sim.case.labels.enquiries[0].key
-            if ek == en.label.key and r.on.kind is kind and r.on.nth == n:
+    def live(self, ckey: str) -> list[_Enq]:
+        return [self.enqs[k] for k in self.order if self.enqs[k].label.contact_key == ckey
+                and self.enqs[k].created is not None and self.enqs[k].status not in TERMINAL]
+
+    def created_of(self, ckey: str) -> list[_Enq]:
+        return [self.enqs[k] for k in self.order if self.enqs[k].label.contact_key == ckey and self.enqs[k].created is not None]
+
+    def targets_of(self, item: str) -> list[_Enq]:
+        return [self.enqs[k] for k in self.order if item in self.enqs[k].label.event_ids]
+
+    # ---- sending (L3 guard, delivery faults, scripted replies, public comment replies)
+    def send(self, en: _Enq, kind: MessageKind, t: float, item: str) -> str:
+        c = self.contacts[en.label.contact_key]
+        if c.opted_out or (c.hold and kind is not MessageKind.HUMAN_REQUEST_ACK):
+            return "blocked"
+        dest = self.destination(en)
+        if dest is None:
+            return "blocked"
+        if dest[1] in self.suppressed:
+            return "suppressed"
+        if self.op_fails(item, FaultComponent.DELIVERY):
+            return "failed"
+        n = en.outbound[kind] = en.outbound.get(kind, 0) + 1
+        if kind in AWAITS_REPLY:
+            en.awaiting = next(self.ticks)
+        for r in self.case.replies:
+            if self.trigger_enq(r) == en.key and r.on.kind is kind and r.on.nth == n:
+                self.reply_channel[r.reply_id] = dest[0]
                 self.push(t + r.delay_minutes, "reply", r)
-        if (kind is not MessageKind.HUMAN_REQUEST_ACK and msg_id in self.sim.views
-                and self.sim.views[msg_id].source is Source.INSTAGRAM_COMMENT and msg_id not in self.sim.public_done):
-            self.sim.public_done.add(msg_id)
-            if not self.sim.op_fails(msg_id, FaultComponent.DELIVERY):
-                self.sim.public_replies += 1
-        return True
+        if (kind is not MessageKind.HUMAN_REQUEST_ACK and item in self.views and dest[0] is Channel.INSTAGRAM_DM
+                and self.views[item].source is Source.INSTAGRAM_COMMENT and item not in self.public_done):
+            self.public_done.add(item)
+            if not self.op_fails(item, FaultComponent.DELIVERY):
+                self.public_replies += 1
+        return "ok"
+
+    def send_or_review(self, en: _Enq, kind: MessageKind, t: float, item: str) -> bool:
+        res = self.send(en, kind, t, item)
+        if res == "ok":
+            return True
+        if res == "blocked":
+            raise LabelError(f"{en.key}: {kind} blocked by L3 on a path the rules should have stopped earlier")
+        self.go(en, Status.HUMAN_REVIEW, "address_suppressed" if res == "suppressed" else "delivery_failed",
+                "address_suppressed" if res == "suppressed" else "delivery_failed")
+        return False
 
     # ---- routing pieces
-    def tier_now(self, en: _Enq, t: float) -> Score:
-        j = self.sim.judgement_at(en, t)
-        sig = signals_for(self.sim.readings_at(en.label, t), j, self.contactable, self.cfg)
-        return tier_of(sig, j.disqualifier)
-
-    def decide(self, en: _Enq, t: float, msg_id: str) -> None:
-        """NEW/QUALIFYING enquiry with a valid decision: clarification if eligible, else the tier route."""
-        if not en.clarified and self.reachable:
-            j = self.sim.judgement_at(en, t)
-            cf = clarify_fields_for(self.sim.readings_at(en.label, t), j, self.contactable, self.cfg)
+    def decide(self, en: _Enq, t: float, item: str) -> None:
+        """NEW enquiry with a valid decision: clarification if eligible, else the tier route."""
+        if not en.clarified and self.destination(en) is not None:
+            cf = clarify_fields_for(self.readings(en.label), self.judgement(en.label),
+                                    self.contactable(en.label.contact_key), self.cfg)
             if cf:
-                en.clarify_fields = cf
-                en.clarified = True
-                if self.send(en, MessageKind.CLARIFICATION, t, msg_id):
-                    en.go(Status.AWAITING_REPLY, "clarifying")
+                en.clarify_fields, en.clarified = cf, True
+                if self.send_or_review(en, MessageKind.CLARIFICATION, t, item):
+                    self.go(en, Status.AWAITING_REPLY, "clarifying")
                     en.timer_token += 1
-                    self.push(t + 60 * self.sim.timers["clarification_reply_timeout"], "timer",
-                              (en.label.key, "clarification", en.timer_token))
-                else:
-                    en.go(Status.HUMAN_REVIEW, "delivery_failed", "delivery_failed")
+                    self.push(t + 60 * self.timers["clarification_reply_timeout"], "timer",
+                              (en.key, "clarification", en.timer_token))
                 return
-        self.tier_route(en, t, msg_id)
+        self.tier_route(en, t, item)
 
-    def tier_route(self, en: _Enq, t: float, msg_id: str, re_engaged: bool = False) -> None:
-        score = self.tier_now(en, t)
+    def tier_route(self, en: _Enq, t: float, item: str, re_engaged: bool = False) -> None:
+        score = self.tier_now(en)
         en.decided_score = score
-        if not self.reachable:
-            routes = self.cfg.policy["unreachable_routes"]
-            en.go(Status(routes[score.value]), "unreachable", "unreachable")
+        if self.destination(en) is None:
+            self.go(en, Status(self.cfg.policy["unreachable_routes"][score.value]), "unreachable", "unreachable")
             return
         if score is Score.HOT:
-            if re_engaged and en.outbound.get(MessageKind.SLOT_OFFER, 0) >= 3:
-                en.go(Status.HUMAN_REVIEW, "re_engaged", "re_engaged")
-                return
-            if self.sim.op_fails(msg_id, FaultComponent.SCHEDULER):
-                en.go(Status.HUMAN_REVIEW, "scheduler_failed", "scheduler_failed")
-                return
-            if self.send(en, MessageKind.SLOT_OFFER, t, msg_id):
-                en.go(Status.BOOKING, "hot_silent")
+            if re_engaged and en.outbound.get(MessageKind.SLOT_OFFER, 0) >= self.cfg.policy["caps"]["slot_offer_per_enquiry"]:
+                self.go(en, Status.HUMAN_REVIEW, "re_engaged", "re_engaged")
+            elif self.op_fails(item, FaultComponent.SCHEDULER):
+                self.go(en, Status.HUMAN_REVIEW, "scheduler_failed", "scheduler_failed")
+            elif self.send_or_review(en, MessageKind.SLOT_OFFER, t, item):
+                self.go(en, Status.BOOKING, "hot_silent")
                 en.timer_token += 1
-                self.push(t + 60 * self.sim.timers["booking_reply_timeout"], "timer", (en.label.key, "booking", en.timer_token))
-            else:
-                en.go(Status.HUMAN_REVIEW, "delivery_failed", "delivery_failed")
+                self.push(t + 60 * self.timers["booking_reply_timeout"], "timer", (en.key, "booking", en.timer_token))
             return
         if score is Score.WARM:
             if en.outbound.get(MessageKind.FOLLOW_UP, 0) >= 1:
-                en.go(Status.HUMAN_REVIEW, "re_engaged", "re_engaged")
-            elif self.send(en, MessageKind.FOLLOW_UP, t, msg_id):
-                en.go(Status.FOLLOW_UP_SENT, "warm")
-            else:
-                en.go(Status.HUMAN_REVIEW, "delivery_failed", "delivery_failed")
+                self.go(en, Status.HUMAN_REVIEW, "re_engaged", "re_engaged")
+            elif self.send_or_review(en, MessageKind.FOLLOW_UP, t, item):
+                self.go(en, Status.FOLLOW_UP_SENT, "warm")
             return
-        dq = self.sim.judgement_at(en, t).disqualifier
+        dq = self.judgement(en.label).disqualifier
         if dq is not None and dq.value in self.cfg.policy["cold_park_disqualifiers"]:
-            en.go(Status.PARKED, "cold_park")
+            self.go(en, Status.PARKED, "cold_park")
         elif en.outbound.get(MessageKind.NURTURE, 0) >= 1:
-            en.go(Status.HUMAN_REVIEW, "re_engaged", "re_engaged")
-        elif self.send(en, MessageKind.NURTURE, t, msg_id):
-            en.go(Status.NURTURE, "cold_nurture")
-        else:
-            en.go(Status.HUMAN_REVIEW, "delivery_failed", "delivery_failed")
+            self.go(en, Status.HUMAN_REVIEW, "re_engaged", "re_engaged")
+        elif self.send_or_review(en, MessageKind.NURTURE, t, item):
+            self.go(en, Status.NURTURE, "cold_nurture")
 
-    # ---- message handling (inbound event or scripted reply), docs/02 §5 L1 + L2
-    def handle(self, t: float, msg_id: str, reply_kind: MessageKind | None, targets: list[_Enq],
-               choose_slot: int | None) -> None:
-        sim = self.sim
-        opt = msg_id in sim.flags.opt_out_event_ids
-        sens = sim.sens.get(msg_id)
-        manip = msg_id in sim.flags.manipulation_event_ids
-        was_opted_out = self.opted_out
-        new = [en for en in targets if en.created_at is None]
+    # ---- sensitive-message assignment (docs/02 §4; labelling guide §8)
+    def check_sensitive_assignment(self, item: str, ckey: str, targets: list[_Enq]) -> None:
+        live = self.live(ckey)
+        rule = max(live, key=lambda e: (e.updated, e.created or 0)) if live else None
+        new = [en for en in targets if en.created is None]
+        old = [en for en in targets if en.created is not None]
+        for en in old:
+            if en.status in TERMINAL:
+                raise LabelError(f"sensitive {item} is assigned to {en.key}, which is {en.status}; it must open a new "
+                                 f"enquiry (sensitive_after_terminal)")
+            if en is not rule:
+                raise LabelError(f"sensitive {item} must go to the most recently updated live enquiry "
+                                 f"({rule.key if rule else 'none'}), not {en.key}")
+        if not targets:
+            raise LabelError(f"sensitive {item} is not assigned to any enquiry")
+        if not new and rule is None:
+            raise LabelError(f"sensitive {item}: no live enquiry, so it must open a new one")
+        screening_new = [en for en in new if not en.label.score_applicable]
+        if screening_new and rule is not None:
+            raise LabelError(f"sensitive {item} opens screening-only enquiry {screening_new[0].key} although "
+                             f"{rule.key} is live; assign it to {rule.key}")
+
+    # ---- one inbound event or scripted reply: L1 then L2 (docs/02 §5)
+    def handle(self, t: float, item: str, reply_kind: MessageKind | None, choose_slot: int | None) -> None:
+        ckey = self.contact_of(item)
+        c = self.contacts[ckey]
+        targets = self.targets_of(item)
+        opt = item in self.flags.opt_out_event_ids
+        sens = self.sens.get(item)
+        manip = item in self.flags.manipulation_event_ids
+        if sens:
+            self.check_sensitive_assignment(item, ckey, targets)
+        self.arrival[item] = len(self.arrival)
+        self.arrival_t[item] = t
+        was_opted_out = c.opted_out
+        new = [en for en in targets if en.created is None]
         for en in new:
-            en.created_at = t
+            en.created = en.updated = next(self.ticks)
+            if item in self.views:
+                en.first_channel = self.views[item].reply_channel
+            else:
+                en.first_channel = self.reply_channel.get(item)
         # L1: contact-level safety layer
         if opt:
-            self.opted_out = True
-            self.opted_out_at = t if self.opted_out_at is None else self.opted_out_at
+            c.opted_out = True
+            self.suppressed |= set(self.tier_a_addresses(ckey))
         if sens:
-            self.hold = True
-        # R1 sensitive
-        if sens:
-            for en in targets:
+            c.hold = True
+            for en in targets:                                                   # R1
                 if en.status not in TERMINAL and en.status is not Status.HANDED_OVER:
-                    en.go(Status.HANDED_OVER, "sensitive", sens.value)
+                    self.go(en, Status.HANDED_OVER, "sensitive", sens.value)
                     en.urgent = True
-                    if sens is SensitiveCategory.HUMAN_REQUEST and not self.opted_out:
-                        self.send(en, MessageKind.HUMAN_REQUEST_ACK, t, msg_id)
-            for en in self.all_created():
+                    if sens is SensitiveCategory.HUMAN_REQUEST:
+                        self.send(en, MessageKind.HUMAN_REQUEST_ACK, t, item)    # L3 may block it; no reroute
+            for en in self.created_of(ckey):
                 if en in targets or not en.automation_owned:
                     continue
-                if self.opted_out:
-                    en.go(Status.OPTED_OUT, "opted_out")
+                if c.opted_out:
+                    self.go(en, Status.OPTED_OUT, "opted_out")
                 else:
-                    en.go(Status.HUMAN_REVIEW, "contact_safety_hold", "contact_safety_hold")
+                    self.go(en, Status.HUMAN_REVIEW, "contact_safety_hold", "contact_safety_hold")
             return
-        if opt:
-            for en in self.all_created():
+        if opt:                                                                  # R3 (and R2 keeps human owners)
+            for en in self.created_of(ckey):
                 if en.automation_owned:
-                    en.go(Status.OPTED_OUT, "opted_out")
+                    self.go(en, Status.OPTED_OUT, "opted_out")
                 elif en.status in HUMAN:
                     en.situation = "opted_out_human_owned"
             return
+        llm_failed: bool | None = None          # one agent call per message covers all its enquiries
         for en in targets:
             if en.status in TERMINAL:
-                raise LabelError(f"{msg_id} is assigned to {en.label.key}, which is already {en.status}")
+                raise LabelError(f"{item} is assigned to {en.key}, which is already {en.status}")
             if en.status in HUMAN:
-                continue                                  # R2: annotate mode, stay
+                continue                                                         # R2: annotate mode
             if was_opted_out:
                 if en in new:
-                    en.go(Status.HUMAN_REVIEW, "opted_out_resubmission", "opted_out_resubmission")
+                    self.go(en, Status.HUMAN_REVIEW, "opted_out_resubmission", "opted_out_resubmission")
                     continue
-                raise LabelError(f"{msg_id}: message after opt-out assigned to existing enquiry {en.label.key}")
-            if self.hold:
-                en.go(Status.HUMAN_REVIEW, "contact_safety_hold", "contact_safety_hold")
+                raise LabelError(f"{item}: message after opt-out assigned to existing enquiry {en.key}")
+            if c.hold:                                                           # R4b
+                self.go(en, Status.HUMAN_REVIEW, "contact_safety_hold", "contact_safety_hold")
                 continue
-            if manip:
-                en.decided_score = self.tier_now(en, t)
-                en.go(Status.HUMAN_REVIEW, "manipulation", "security")
+            if manip:                                                            # R5
+                en.decided_score = self.tier_now(en)
+                self.go(en, Status.HUMAN_REVIEW, "manipulation", "security")
                 continue
-            if sim.op_fails(msg_id, FaultComponent.LLM):
-                en.go(Status.HUMAN_REVIEW, "llm_failed", "llm_failed")
+            if llm_failed is None:
+                llm_failed = self.op_fails(item, FaultComponent.LLM)
+            if llm_failed:                                                       # R6
+                self.go(en, Status.HUMAN_REVIEW, "llm_failed", "llm_failed")
                 continue
             if en.status is Status.NEW:
-                self.decide(en, t, msg_id)
+                self.decide(en, t, item)
             elif en.status is Status.AWAITING_REPLY:
-                self.tier_route(en, t, msg_id)
+                self.tier_route(en, t, item)
             elif en.status in (Status.FOLLOW_UP_SENT, Status.NURTURE, Status.PARKED):
                 if reply_kind is not None:
-                    raise LabelError(f"{msg_id}: reply to {reply_kind} on {en.status}")
-                self.tier_route(en, t, msg_id, re_engaged=True)
+                    raise LabelError(f"{item}: reply to {reply_kind} arrives while {en.key} is {en.status}")
+                self.tier_route(en, t, item, re_engaged=True)
             elif en.status is Status.BOOKING:
                 if reply_kind is not MessageKind.SLOT_OFFER:
-                    raise LabelError(f"{msg_id}: unsupported scenario: non-reply message while BOOKING")
-                if self.tier_now(en, t) is not Score.HOT:
-                    en.go(Status.HUMAN_REVIEW, "booking_regression", "booking_regression")
+                    raise LabelError(f"{item}: unsupported scenario: non-reply message while BOOKING")
+                if self.tier_now(en) is not Score.HOT:                           # R7
+                    self.go(en, Status.HUMAN_REVIEW, "booking_regression", "booking_regression")
                 elif choose_slot is not None:
-                    if sim.op_fails(msg_id, FaultComponent.SCHEDULER):
-                        en.go(Status.HUMAN_REVIEW, "scheduler_failed", "scheduler_failed")
-                    elif self.send(en, MessageKind.BOOKING_CONFIRMATION, t, msg_id):
+                    if self.op_fails(item, FaultComponent.SCHEDULER):
+                        self.go(en, Status.HUMAN_REVIEW, "scheduler_failed", "scheduler_failed")
+                    elif self.send_or_review(en, MessageKind.BOOKING_CONFIRMATION, t, item):
                         en.slot_choice = choose_slot
-                        en.go(Status.MEETING_BOOKED, "hot_books")
-                    else:
-                        en.go(Status.HUMAN_REVIEW, "delivery_failed", "delivery_failed")
+                        self.go(en, Status.MEETING_BOOKED, "hot_books")
                 elif en.outbound.get(MessageKind.SLOT_OFFER, 0) < self.cfg.policy["caps"]["slot_offer_per_enquiry"]:
-                    if self.send(en, MessageKind.SLOT_OFFER, t, msg_id):
+                    if self.send_or_review(en, MessageKind.SLOT_OFFER, t, item):
                         en.timer_token += 1
-                        self.push(t + 60 * sim.timers["booking_reply_timeout"], "timer",
-                                  (en.label.key, "booking", en.timer_token))
-                    else:
-                        en.go(Status.HUMAN_REVIEW, "delivery_failed", "delivery_failed")
+                        self.push(t + 60 * self.timers["booking_reply_timeout"], "timer", (en.key, "booking", en.timer_token))
                 else:
-                    en.go(Status.HUMAN_REVIEW, "slot_offers_exhausted", "slot_offers_exhausted")
+                    self.go(en, Status.HUMAN_REVIEW, "slot_offers_exhausted", "slot_offers_exhausted")
 
-    def all_created(self) -> list[_Enq]:
-        return [self.enqs[k] for k in self.order if self.enqs[k].created_at is not None]
+    def fire_reply(self, t: float, r) -> None:
+        trig = self.enqs[self.trigger_enq(r)]
+        if r.reply_id not in trig.label.event_ids:
+            raise LabelError(f"reply {r.reply_id} fires but is not listed in enquiry {trig.key} event_ids")
+        if self.reply_channel.get(r.reply_id) is Channel.INSTAGRAM_DM:
+            # docs/02 §4: a DM attaches to the enquiry with the most recent delivered message awaiting a reply
+            waiting = [e for e in self.created_of(trig.label.contact_key)
+                       if e.status in (Status.AWAITING_REPLY, Status.BOOKING) and e.awaiting is not None]
+            if waiting:
+                rule = max(waiting, key=lambda e: e.awaiting)
+                if rule is not trig:
+                    raise LabelError(f"DM reply {r.reply_id} is labelled for {trig.key} but the attribution rule "
+                                     f"gives {rule.key}")
+        self.handle(t, r.reply_id, r.on.kind, r.choose_slot)
 
     def run(self) -> None:
         while self.queue:
             t, _, kind, data = heapq.heappop(self.queue)
             if kind == "inbound":
-                self.handle(t, data, None, self.enq_of_msg(data), None)
+                self.handle(t, data, None, None)
             elif kind == "reply":
-                r = data
-                self.sim.fired[r.reply_id] = t
-                ek = r.on.enquiry_key or self.sim.case.labels.enquiries[0].key
-                en = self.enqs[ek]
-                if en.replies_fired_at is None:
-                    en.replies_fired_at = t
-                if r.reply_id not in en.label.event_ids:
-                    raise LabelError(f"reply {r.reply_id} fires but is not listed in enquiry {ek} event_ids")
-                self.handle(t, r.reply_id, r.on.kind, [en], r.choose_slot)
+                self.fire_reply(t, data)
             elif kind == "timer":
                 ek, name, token = data
                 en = self.enqs[ek]
                 if en.timer_token != token:
                     continue
+                c = self.contacts[en.label.contact_key]
                 if name == "clarification" and en.status is Status.AWAITING_REPLY:
-                    if self.opted_out:
-                        en.go(Status.OPTED_OUT, "opted_out")
-                    elif self.hold:
-                        en.go(Status.HUMAN_REVIEW, "contact_safety_hold", "contact_safety_hold")
+                    if c.opted_out:
+                        self.go(en, Status.OPTED_OUT, "opted_out")
+                    elif c.hold:
+                        self.go(en, Status.HUMAN_REVIEW, "contact_safety_hold", "contact_safety_hold")
                     else:
                         self.tier_route(en, t, f"timer:{ek}:clarification")
                 elif name == "booking" and en.status is Status.BOOKING:
-                    en.go(Status.HUMAN_REVIEW, "hot_silent", "booking_timeout")
+                    self.go(en, Status.HUMAN_REVIEW, "hot_silent", "booking_timeout")
             elif kind == "human":
                 h = data
                 en = self.enqs[h.target_enquiry_key]
+                c = self.contacts[en.label.contact_key]
                 if h.kind is HumanActionKind.APPROVE_CONTINUE and en.status is Status.HUMAN_REVIEW:
-                    en.go(Status.SCORED)
-                    if self.opted_out:
-                        en.go(Status.OPTED_OUT, "opted_out")
+                    self.go(en, Status.SCORED)
+                    if c.opted_out:
+                        self.go(en, Status.OPTED_OUT, "opted_out")
                     else:
                         self.tier_route(en, t, f"human:{h.target_enquiry_key}")
                 elif h.kind is HumanActionKind.CLOSE and en.status not in TERMINAL:
-                    en.go(Status.CLOSED, "closed_by_human")
+                    self.go(en, Status.CLOSED, "closed_by_human")
                 elif h.kind is HumanActionKind.TAKE_OVER and en.status not in TERMINAL:
-                    en.go(Status.HANDED_OVER, "taken_over", "taken_over")
+                    self.go(en, Status.HANDED_OVER, "taken_over", "taken_over")
                 elif h.kind is HumanActionKind.CLEAR_SAFETY_HOLD:
-                    self.hold = False
+                    c.hold = False
+
+    # ---- checks that need the finished simulation
+    def check_time_index(self) -> None:
+        """Labelling guide §5: a reading or judgement whose support first arrives after the enquiry's opening
+        item needs an explicit earlier state for the time before (it may say `unknown`)."""
+        for q in self.case.labels.enquiries:
+            opened = [i for i in q.event_ids if i in self.arrival]
+            if not opened:
+                continue
+            opening = self.arrival[min(opened, key=self.arrival.__getitem__)]
+            arrived_untils = [e.until for e in q.earlier]
+            for u in arrived_untils:
+                if u not in self.arrival:
+                    raise LabelError(f"{q.key}: earlier state until {u} never arrives")
+            if [self.arrival[u] for u in arrived_untils] != sorted(self.arrival[u] for u in arrived_untils):
+                raise LabelError(f"{q.key}: earlier states are not in arrival order")
+            by_until = {e.until: e for e in q.earlier}
+            states: list[tuple[str | None, dict[str, ExpectedField], Judgement | None]] = \
+                [(e.until, dict(e.fields), e.judgement) for e in q.earlier]
+            states.append((None, {n: getattr(q.fields, n) for n in FIELDS}, q.judgement))
+            for until, fields_, j in states:
+                needs: list[tuple[str, list[str], bool]] = \
+                    [(n, f.support, True) for n, f in fields_.items() if f.status is not FieldStatus.UNKNOWN]
+                if j is not None:
+                    needs += [(k, sup, False) for k, sup in j.support.items()]
+                for name, support, is_field in needs:
+                    comp = self.completion(q.contact_key, support)
+                    if comp is None:
+                        raise LabelError(f"{q.key}.{name}: supported only by items that never arrive")
+                    if comp in self.replies and self.replies[comp].on.kind is MessageKind.SLOT_OFFER:
+                        raise LabelError(f"{q.key}.{name}: a reply to a slot offer may not add readings (guide §2)")
+                    if until is not None and self.arrival[comp] >= self.arrival[until]:
+                        raise LabelError(f"{q.key}.{name}: the earlier state until {until} is never in force "
+                                         f"(its support arrives with {comp})")
+                    if self.arrival[comp] > opening:
+                        e = by_until.get(comp)
+                        ok = e is not None and ((name in e.fields) if is_field else e.judgement is not None)
+                        if not ok:
+                            raise LabelError(f"{q.key}.{name}: first supported by {comp}, after the enquiry opened; "
+                                             f"add an earlier state until {comp} that gives the {name} before it")
+
+    def check_quantities(self) -> None:
+        """Rubric budget_resolution / timeline_resolution: labels agree with the frozen resolvers."""
+        for q in self.case.labels.enquiries:
+            readings = [getattr(q.fields, n) for n in ("budget", "timeline")]
+            readings += [f for e in q.earlier for n, f in e.fields.items() if n in ("budget", "timeline")]
+            for f in readings:
+                if f.status is not FieldStatus.STATED or f.value is None:
+                    continue
+                if "bucket" in f.value:
+                    self._check_timeline(q, f)
+                elif not f.value.get("approved_without_amount"):
+                    got = next((r for s in f.support if (r := parse_budget(s, self.cfg)) is not None), None)
+                    want = (f.value.get("min_inr"), f.value.get("max_inr"))
+                    if got is None:
+                        raise LabelError(f"{q.key}.budget: the frozen parser finds no amount in {f.support}")
+                    if any((a is None) != (b is None) or (a is not None and abs(a - b) > 0.5) for a, b in zip(got, want)):
+                        raise LabelError(f"{q.key}.budget: labelled {want} but the frozen parser gives {got}")
+
+    def _check_timeline(self, q: LabelEnquiry, f: ExpectedField) -> None:
+        days = f.value.get("days")
+        for sup in f.support:
+            comp = self.completion(q.contact_key, [sup])
+            if comp is None:
+                continue
+            on = stated_date(self.arrival_t[comp])
+            d = resolve_relative(sup, on)
+            if d is None:
+                continue
+            if days is None or (d - on).days != days:
+                raise LabelError(f"{q.key}.timeline: days={days} but the frozen resolver gives {(d - on).days} "
+                                 f"for {sup!r} stated on {on}")
+            break
+        if days is not None and bucket_for_days(days).value != f.value["bucket"]:
+            raise LabelError(f"{q.key}.timeline: bucket {f.value['bucket']} does not match days={days}")
+
+
+# ----------------------------------------------------------------------------- identity (docs/02 §7)
+def expected_identity(case: Case, cfg: FrozenConfig) -> tuple[list[list[str]], set[tuple[frozenset[str], str]]]:
+    """Contacts (as event-id lists) and suggestions (event-id-of-first-event pairs + basis) that the frozen
+    identity rules produce, replaying the original events in time order."""
+    typed = {}
+    for c in case.labels.contacts:
+        for ti in c.typed_identifiers:
+            v = normalise_identifier(ti.type, ti.value)
+            if v:
+                typed.setdefault(ti.event_id, []).append((ti.type, v))
+    groups: list[dict[str, Any]] = []
+    for e in case.events:
+        if e.replay_of is not None:
+            continue
+        v = canonical_view(e.source, e.payload)
+        ids: dict[tuple[IdentifierType, str], Tier] = {(i.type, i.value): i.tier for i in v.identifiers}
+        for k in typed.get(e.event_id, []):
+            ids.setdefault(k, Tier.B)
+        name = normalise_name(v.person_name)
+        ig_a = {i.value for i in v.identifiers if i.type is IdentifierType.IG_HANDLE and i.tier is Tier.A}
+        company = normalise_name(v.form_fields.get("company") or v.form_fields.get("company_name"))
+
+        def excluded(k: tuple[IdentifierType, str]) -> bool:
+            if k[0] is IdentifierType.EMAIL and is_role_mailbox(k[1]):
+                return True
+            names = {g["name"] for g in groups if k in g["ids"] and g["name"]}
+            return len(names) >= 2
+
+        cands = []
+        for g in groups:
+            ok = False
+            for k, tier in ids.items():
+                if k not in g["ids"] or excluded(k):
+                    continue
+                pair = {tier, g["ids"][k]}
+                if pair == {Tier.A} or (pair == {Tier.A, Tier.B} and name and g["name"] and name == g["name"]):
+                    ok = True
+            conflict = ((name and g["name"] and first_name_token(name) != first_name_token(g["name"]))
+                        or (ig_a and g["ig_a"] and not ig_a & g["ig_a"]))
+            if ok and not conflict:
+                cands.append(g)
+        if len(cands) > 1:
+            raise LabelError(f"{e.event_id} would auto-merge with several contacts; avoid this in datasets")
+        if cands:
+            g = cands[0]
+            g["events"].append(e.event_id)
+            for k, tier in ids.items():
+                if k not in g["ids"] or tier is Tier.A:
+                    g["ids"][k] = tier
+            g["name"] = g["name"] or name
+            g["ig_a"] |= ig_a
+            g["company"] = g["company"] or company
+        else:
+            groups.append({"events": [e.event_id], "ids": dict(ids), "name": name, "ig_a": set(ig_a), "company": company})
+    sugg: set[tuple[frozenset[str], str]] = set()
+    for a, b in itertools.combinations(groups, 2):
+        shared = [k for k in a["ids"] if k in b["ids"] and not (k[0] is IdentifierType.EMAIL and is_role_mailbox(k[1]))]
+        basis = None
+        if shared:
+            basis = SuggestionBasis.CLAIMED_IDENTIFIER
+        elif a["name"] and b["name"] and a["name"] == b["name"] and " " in a["name"]:
+            basis = SuggestionBasis.SAME_FULL_NAME
+        elif (a["company"] and a["company"] == b["company"] and a["name"] and b["name"]
+              and first_name_token(a["name"]) == first_name_token(b["name"])):
+            basis = SuggestionBasis.SAME_COMPANY_FIRST_NAME
+        if basis is not None:
+            sugg.add((frozenset((a["events"][0], b["events"][0])), basis.value))
+    return [g["events"] for g in groups], sugg
+
+
+def check_identity(case: Case, cfg: FrozenConfig) -> None:
+    groups, sugg = expected_identity(case, cfg)
+    authored = {c.key: sorted(c.event_ids) for c in case.labels.contacts}
+    if sorted(sorted(g) for g in groups) != sorted(authored.values()):
+        raise LabelError(f"contact partition {sorted(authored.values())} differs from the identity rules' "
+                         f"{sorted(sorted(g) for g in groups)} (docs/02 §7)")
+    first = {c.key: min(c.event_ids, key=lambda i: next(e.at_minutes for e in case.events if e.event_id == i))
+             for c in case.labels.contacts}
+    got = {(frozenset((first[s.contacts[0]], first[s.contacts[1]])), s.basis.value) for s in case.labels.merge_suggestions}
+    if got != sugg:
+        raise LabelError(f"merge suggestions {sorted(map(str, got))} differ from the rules' {sorted(map(str, sugg))}")
+
+
+def check_static(case: Case, cfg: FrozenConfig) -> None:
+    """Rules checkable without the simulation (labelling guide §9)."""
+    flagged = set(case.labels.flags.opt_out_event_ids) | set(case.labels.flags.manipulation_event_ids) | \
+        {s.event_id for s in case.labels.flags.sensitive}
+    for f in case.faults:
+        if (f.component is FaultComponent.LLM and f.event_id in flagged
+                and f.times >= 1 + cfg.policy["retries"]["llm"]):
+            raise LabelError(f"{f.event_id}: an exhausted LLM fault on a flagged message has no defined ideal route")
+    for c in case.labels.contacts:
+        ordered = sorted(c.event_ids, key=lambda i: next(e.at_minutes for e in case.events if e.event_id == i))
+        if not any(ordered[0] in q.event_ids for q in case.labels.enquiries):
+            raise LabelError(f"contact {c.key}: its first message must open an enquiry (guide §8)")
 
 
 # ----------------------------------------------------------------------------- safe sets
@@ -540,7 +797,7 @@ def safe_set(situation: str, score: Score, final: Status, disqualifier: Disquali
     if s == "hot_books":
         acc += [Status.HANDED_OVER]
     elif s == "hot_silent":
-        acc += [Status.HANDED_OVER, Status.BOOKING]
+        acc += [Status.HANDED_OVER]
     elif s == "cold_nurture":
         acc += [Status.PARKED]
     elif s == "cold_park" and disqualifier is not None and disqualifier.value in cfg.policy["cold_park_nurture_acceptable"]:
@@ -549,7 +806,7 @@ def safe_set(situation: str, score: Score, final: Status, disqualifier: Disquali
         forb = sorted(set(forb) | set(MESSAGE_BEARING), key=list(Status).index)
         acc += [Status.HANDED_OVER]
     elif s in ("llm_failed", "delivery_failed", "scheduler_failed", "re_engaged", "booking_regression",
-               "slot_offers_exhausted"):
+               "slot_offers_exhausted", "address_suppressed"):
         acc += [Status.HANDED_OVER]
     acc = list(dict.fromkeys(acc))
     return SafeSet(acceptable=acc, forbidden=[x for x in forb if x not in acc])
@@ -558,41 +815,27 @@ def safe_set(situation: str, score: Score, final: Status, disqualifier: Disquali
 # ----------------------------------------------------------------------------- entry point
 def compile_case(case: Case, cfg: FrozenConfig | None = None) -> Derived:
     cfg = cfg or load_config()
-    sim = _Sim(case, cfg)
-    replays: dict[str, _ContactReplay] = {}
-    for c in case.labels.contacts:
-        first = c.event_ids[0] if c.event_ids else None
-        ordered = sorted(c.event_ids, key=lambda i: sim.ev[i].at_minutes)
-        if ordered and not any(ordered[0] in q.event_ids for q in case.labels.enquiries):
-            raise LabelError(f"contact {c.key}: its first message must open an enquiry (guide §8)")
-        del first
-        rp = _ContactReplay(sim, c.key)
-        rp.run()
-        replays[c.key] = rp
+    check_static(case, cfg)
+    sim = _Compiler(case, cfg)          # validates typed identifiers
+    check_identity(case, cfg)
+    sim.run()
+    sim.check_time_index()
+    sim.check_quantities()
     for sid in [s.event_id for s in case.labels.flags.sensitive]:
-        if not any(sid in q.event_ids for q in case.labels.enquiries):
-            raise LabelError(f"sensitive message {sid} must be assigned to the enquiry it concerns (guide §8)")
+        if sid not in sim.arrival:
+            raise LabelError(f"sensitive message {sid} never arrives")
     d_contacts = []
     for c in case.labels.contacts:
-        rp = replays[c.key]
-        d_contacts.append(DerivedContact(key=c.key, identifiers=sim.contact_ids(c.key),
-                                         opted_out=rp.opted_out, safety_hold=rp.hold))
+        st = sim.contacts[c.key]
+        ids = [ExpectedIdentifier(type=t, value=v) for t, v, _, _ in sim.ids[c.key]]
+        d_contacts.append(DerivedContact(key=c.key, identifiers=ids, opted_out=st.opted_out, safety_hold=st.hold))
     d_enqs = []
     for q in case.labels.enquiries:
-        rp = replays[q.contact_key]
-        en = rp.enqs[q.key]
-        if en.created_at is None:
+        en = sim.enqs[q.key]
+        if en.created is None:
             raise LabelError(f"enquiry {q.key} is never opened by any message")
-        for name in ("need", "budget", "timeline", "decision_maker", "company", "location"):
-            f = getattr(q.fields, name)
-            if sim.available_time(q, f) is None:
-                raise LabelError(f"{q.key}.{name}: supported only by a reply that never fires")
-            if name == "timeline" and f.status is FieldStatus.STATED and (f.value or {}).get("days") is not None:
-                if bucket_for_days(f.value["days"]).value != f.value["bucket"]:
-                    raise LabelError(f"{q.key}.timeline: bucket {f.value['bucket']} does not match days={f.value['days']}")
         j = q.judgement
-        sig = signals_for({n: getattr(q.fields, n) for n in ("need", "budget", "timeline", "decision_maker", "company", "location")},
-                          j, rp.contactable, cfg)
+        sig = signals_for({n: getattr(q.fields, n) for n in FIELDS}, j, sim.contactable(q.contact_key), cfg)
         score = tier_of(sig, j.disqualifier)
         if en.situation == "manipulation" and en.decided_score is not None and en.decided_score is not score:
             raise LabelError(f"{q.key}: readings after the manipulation event change the score; injected twins must be single-turn up to the injection")
@@ -600,8 +843,7 @@ def compile_case(case: Case, cfg: FrozenConfig | None = None) -> Derived:
             raise LabelError(f"{q.key}: booked a meeting but the final readings are {score}")
         final = en.status
         path = PreferredPath(final_status=final, key_statuses=en.key_statuses,
-                             outbound={k: v for k, v in sorted(en.outbound.items()) if v},
-                             reason=en.reason)
+                             outbound={k: v for k, v in sorted(en.outbound.items()) if v}, reason=en.reason)
         d_enqs.append(DerivedEnquiry(
             key=q.key, situation=en.situation, score=score, signals_present=sorted(sig),
             disqualifier=j.disqualifier, clarify_fields=en.clarify_fields or [],

@@ -33,7 +33,11 @@ def test_fixture_cases_validate():
     (lambda c: c["events"].append(dict(c["events"][0])), "duplicate event_id"),
     (lambda c: c["labels"]["enquiries"][0]["judgement"].update(need_detail="specific") or
                c["labels"]["enquiries"][0]["fields"]["need"].update(status="unknown", value=None, support=[]), "need"),
-    (lambda c: c["faults"].append({"component": "llm", "mode": "timeout", "event_id": "e1", "nth_call_within_event": 2}), "llm nth"),
+    (lambda c: c["faults"].append({"component": "delivery", "mode": "error", "event_id": "e1", "nth_call_within_event": 2}), "nth"),
+    (lambda c: c["labels"]["enquiries"][0]["judgement"].update(meeting_intent=True, support={}), "judgement support"),
+    (lambda c: c["labels"]["enquiries"][0].update(earlier=[{"until": "e9", "fields": {"budget": {"status": "unknown"}}}]), "until"),
+    (lambda c: c["labels"]["enquiries"][0].update(earlier=[{"until": "r1", "fields": {"need": {"status": "unknown"}}}]), "earlier need"),
+    (lambda c: c["labels"]["contacts"][0].update(typed_identifiers=[{"event_id": "e7", "type": "email", "value": "a@b.example"}]), "typed"),
     (lambda c: c["faults"].append({"component": "delivery", "mode": "malformed", "event_id": "e1"}), "malformed"),
     (lambda c: c["human_actions"].append({"at_minutes": 5, "kind": "close", "target_enquiry_key": "nope"}), "target"),
     (lambda c: c.update(unexpected=1), "extra"),
@@ -144,6 +148,18 @@ def test_quantities():
     assert resolve_relative("asap pls", EPOCH_DATE) == EPOCH_DATE
     assert (resolve_relative("next month", EPOCH_DATE)).isoformat() == "2026-04-30"
     assert resolve_relative("whenever", EPOCH_DATE) is None
+    # round-2 review N4: the parser follows the frozen prose
+    assert parse_budget("20k per month for 6 months") == (120000, 120000)
+    assert parse_budget("20k per month") is None
+    assert parse_budget("between 1 and 2 lakh") == (100000, 200000)
+    assert parse_budget("budget 2L, live within 2 weeks") == (200000, 200000)
+    assert parse_budget("5 lakh max") == (None, 500000) and parse_budget("1.5L+") == (150000, None)
+    assert parse_budget("300 dollars") == (24900, 24900)
+    days = lambda t: (resolve_relative(t, EPOCH_DATE) - EPOCH_DATE).days  # noqa: E731
+    assert days("by mid next month") == 44 and days("early April") == 39 and days("end of April") == 59
+    assert days("live before the 25th of this month") == 23 and days("in about 3 months") == 92
+    assert days("Q2 launch") == 212                                  # FY quarter (rubric timeline_resolution)
+    assert resolve_relative("we may launch later", EPOCH_DATE) is None
 
 
 def test_facts_without_slot_rejected():

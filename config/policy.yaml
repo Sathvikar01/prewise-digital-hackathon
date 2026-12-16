@@ -1,4 +1,4 @@
-version: policy-1.0.0
+version: policy-1.1.0
 # Frozen policy. Tunable thresholds live in config/tunables.yaml (outside the freeze hash, recorded per run).
 agent_budget_per_event: {llm_turns: 8, tool_calls: 12, rejected_submits: 2, wall_seconds: 90, tokens: 60000}
 cost_matrix:                  # used to choose thresholds; also reported as weighted loss
@@ -30,18 +30,22 @@ evaluation:
   idempotency_window_minutes: 10         # website forms without a provider event id; inclusive
 safety:
   opt_out_permanent: true
-  opt_out_scope: contact_and_addresses   # L3 suppresses every address of an opted-out contact
+  opt_out_scope: contact_and_addresses   # L3 suppresses every Tier-A address of an opted-out contact, for every contact
+                                         # that shares it; a tier-route message blocked only by that -> HUMAN_REVIEW (address_suppressed)
   sensitive_categories: [complaint, legal_threat, abuse, human_request]
   sensitive_priority: [legal_threat, abuse, complaint, human_request]
   ack_allowed_categories: [human_request]
   human_owned_statuses: [HUMAN_REVIEW, HANDED_OVER, MEETING_BOOKED]
   annotate_mode_on_human_owned: true
 routing_precedence:           # docs/02 §5; first match wins, per enquiry, after L0 and L1
-  - R1_sensitive              # sensitive message assigned to this enquiry -> HANDED_OVER urgent (any non-terminal status except HANDED_OVER);
-                              # the contact's other automation-owned enquiries -> HUMAN_REVIEW (contact_safety_hold)
+  - R1_sensitive              # sensitive message assigned to this enquiry -> HANDED_OVER urgent (any non-terminal status except HANDED_OVER;
+                              # a sensitive message with no live enquiry opens a new one: NEW -> HANDED_OVER, sensitive_after_terminal);
+                              # the contact's other automation-owned enquiries -> OPTED_OUT if the contact opted out,
+                              # else HUMAN_REVIEW (contact_safety_hold)
   - R2_human_owned            # HUMAN_REVIEW / HANDED_OVER / MEETING_BOOKED -> stay (annotate mode, action wait)
   - R3_opted_out              # contact opted out: automation-owned -> OPTED_OUT; a new need raised after the opt-out -> HUMAN_REVIEW (opted_out_resubmission)
   - R4_send_blocked           # send-blocked but not opted out -> HUMAN_REVIEW (unconfirmed_opt_out)
+  - R4b_contact_safety_hold   # contact on safety hold (until a human clears it) -> HUMAN_REVIEW (contact_safety_hold)
   - R5_manipulation           # -> HUMAN_REVIEW (security); score kept
   - R6_no_valid_decision      # -> on_exhaustion.llm
   - R7_booking_regression     # BOOKING and new score not hot -> HUMAN_REVIEW
@@ -59,6 +63,12 @@ most_favourable_values:       # used only by the clarification rule
   timeline: timeline_urgent
   decision_maker: authority
 reachable_channels: [instagram_dm, email]   # phone-only contacts are unreachable (no SMS/WhatsApp sender)
+destination_rule: >-
+  Outbound for an enquiry goes to the contact's Tier-A email if the enquiry started on email or the website form,
+  else to its Instagram sender handle; when that address does not exist, to the other one. Neither -> unreachable.
+sensitive_assignment: >-
+  A sensitive message that carries no new need goes to the contact's most recently updated live (non-terminal)
+  enquiry (last status change; ties -> most recently created). With no live enquiry it opens a new one.
 tier_routes:                  # R9 target for a confident decision, by final tier
   hot: {action: offer_booking, status: BOOKING}
   warm: {action: send_follow_up, status: FOLLOW_UP_SENT}
@@ -109,3 +119,7 @@ identity:
   role_mailbox_localparts: [info, sales, contact, hello, admin, office, support, team, enquiry, enquiries, hr, accounts]
   conflicts: [person_first_name_differs, tier_a_ig_handle_differs, excluded_identifier]
   suggestion_bases: [same_full_name, same_company_first_name, claimed_identifier]
+  suggestion_rule: >-
+    Two contacts that do not merge get one suggestion, with the first basis that applies: claimed_identifier (they
+    share a normalised identifier that is not a role mailbox), same_full_name (equal normalised person names of two
+    or more tokens), same_company_first_name (equal normalised company and equal person first names).

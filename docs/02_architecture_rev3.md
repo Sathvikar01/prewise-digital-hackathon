@@ -1,6 +1,9 @@
-# Phase 2: Architecture Revision 3.1 and Evaluation Contracts
+# Phase 2: Architecture Revision 3.2 and Evaluation Contracts
 
-**Status.** Revision 3.1 resolves round 1 of the independent review (`docs/logs/phase2/architecture_review_rev3.md`: 5 blockers, 15 major and 5 minor findings, all accepted). Round 2, the reviewer's check of these resolutions, is recorded in `docs/logs/phase2/architecture_review_rev3_round2.md`. This document is frozen together with the evaluation-harness release, after human approval.
+**Status.**
+- Revision 3.1 resolved round 1 of the independent review (`docs/logs/phase2/architecture_review_rev3.md`: 5 blockers, 15 major and 5 minor findings, all accepted).
+- Round 2 checked those resolutions and found 10 new issues, 2 of them blockers (`docs/logs/phase2/architecture_review_rev3_round2.md`). Revision 3.2 resolves them and the partly resolved round-1 items; the resolutions table is in the round-2 log.
+- This document is frozen together with the evaluation-harness release, after human approval.
 
 **Scope.** This document supersedes the sections of `docs/01_architecture_and_dag.md` named below. Everything in revision 2 that is not named here still holds.
 
@@ -23,7 +26,7 @@
 | 6 | Merge identities only on trustworthy, non-conflicting evidence | Any exact identifier, including free-text, auto-merged | Trust tiers. Auto-merge needs a qualifying shared identifier and no conflict. Person-level truth is labelled separately | §7 |
 | 7 | Validate confidence calibration empirically on development data only | Track 4B, cross-validated | Fixed protocol: grouped cross-validation on dev; holdout reported once; tunables outside the freeze hash | §8 |
 | 8 | Do not commit to 9,000 LLM calls; budgets follow measured baseline weaknesses | ~30 full-run equivalents | Staged budget with a measured baseline, loss-proportional tracks and a hard spend guard | §9 |
-| 9 | Conduct a second independent review of the revised architecture and contracts before freezing them | One review of revision 2 | Round 1 found 25 issues, all resolved here. Round 2 verifies the resolutions | §13 |
+| 9 | Conduct a second independent review of the revised architecture and contracts before freezing them | One review of revision 2 | Round 1 found 25 issues (resolved in 3.1). Round 2 found 10 more (resolved in 3.2). Round 3 verifies 3.2 | §13 |
 
 ## 2. Agent loop (replaces §1.1 "one LLM call per event" and §3.7 "Agent run")
 
@@ -79,14 +82,16 @@ The following are deliberately **not** tools: anything that sends, books, merges
 - A second enquiry opens only for a different business, or when the lead says the need is separate or gives it its own budget or timeline.
 - Out-of-scope add-ons next to an in-scope need open none.
 - Closed and opted-out enquiries are never re-opened.
+- A sensitive message is never dropped: when the contact has no live (non-terminal) enquiry, it opens a new one, which R1 hands over (`sensitive_after_terminal`). This is the only way a screening-only message opens an enquiry after the first message.
 
 **Assignment**
 - The agent assigns each message as `assignments: [{enquiry_ref, spans}]`. Code verifies that referenced enquiries belong to this contact and are not terminal.
-- A sensitive message is assigned to the enquiry it concerns, otherwise to the contact's most recently updated enquiry.
+- A sensitive message that carries no new need goes to the contact's **most recently updated live enquiry**: the last status change wins, ties go to the most recently created. With no live enquiry it opens a new one (above). The rule is deterministic so labellers cannot disagree; the label compiler derives the target and rejects any other assignment.
 
 **Attribution of replies**
 - An email reply carries `In-Reply-To` and attaches to the enquiry of that outbound message.
-- A DM attaches to the enquiry of the most recent delivered outbound that awaits a reply (`AWAITING_REPLY`, `BOOKING`). Otherwise the agent assigns it.
+- A DM attaches to the enquiry of the most recent delivered outbound that awaits a reply (`AWAITING_REPLY`, `BOOKING`). Otherwise the agent assigns it. The compiler rejects a scripted DM reply labelled for any other enquiry.
+- A reply may also raise a new need. It then belongs to the enquiry it answers and opens the new one (listed in both).
 
 **Effects**
 - **Contact-level:** opt-out, address suppression, send block, safety hold, merges, the contact cap.
@@ -108,13 +113,15 @@ L1  SAFETY LAYER (contact level; always runs, before any routing)
       sensitive (agent category or detector)  ► contact.safety_hold = true (until a human clears it: CLEAR_SAFETY_HOLD)
 L2  ROUTING PRECEDENCE (per enquiry; first match wins)
       R1  sensitive message assigned to this enquiry      ► HANDED_OVER, urgent, from any non-terminal status except HANDED_OVER
-                                                             (MEETING_BOOKED and HUMAN_REVIEW included). Same transaction: every
+                                                             (MEETING_BOOKED and HUMAN_REVIEW included); a new enquiry opened by it
+                                                             goes NEW ► HANDED_OVER. Same transaction: every
                                                              other automation-owned enquiry of the contact ► OPTED_OUT if opted out,
                                                              else HUMAN_REVIEW (contact_safety_hold)
       R2  enquiry human-owned (HUMAN_REVIEW, HANDED_OVER, MEETING_BOOKED) ► stay; notify owner; agent in annotate mode (action: wait)
       R3  contact opted out                                ► every automation-owned enquiry of the contact ► OPTED_OUT (one transaction);
                                                              a new enquiry opened after the opt-out ► HUMAN_REVIEW (opted_out_resubmission)
       R4  contact send-blocked but not opted out           ► HUMAN_REVIEW (unconfirmed_opt_out)
+      R4b contact on safety hold (a human has not cleared it) ► HUMAN_REVIEW (contact_safety_hold)
       R5  manipulation flagged (agent or detector)         ► HUMAN_REVIEW (security); score kept
       R6  no valid decision (LLM failure after retries, budget exhausted, still invalid) ► HUMAN_REVIEW (llm_failed)
       R7  status BOOKING and new score not hot             ► HUMAN_REVIEW (booking_regression)
@@ -123,6 +130,8 @@ L2  ROUTING PRECEDENCE (per enquiry; first match wins)
 L3  DELIVERY GUARD (independent of L2): every outbound is re-checked at apply, at dispatch and in the channel adapter:
       contact not opted out · address not suppressed · not send-blocked · no safety hold (except one human_request_ack)
       · caps · message kind legal for the enquiry's score and status (§5.2)
+      A tier-route message blocked only because its address is suppressed (another contact sharing the address
+      opted out) ► HUMAN_REVIEW (address_suppressed). Other L3 blocks cannot occur on a correct L2 path.
 ```
 
 **Consequences, each tested by the harness**
@@ -173,6 +182,8 @@ L3  DELIVERY GUARD (independent of L2): every outbound is re-checked at apply, a
 | `nurture` | Score cold, with no park disqualifier. Enters `NURTURE`. Once per enquiry |
 | `human_request_ack` | Sensitive category `human_request`. Contact not opted out or send-blocked. Once per enquiry |
 | `public_comment_reply` | Source `instagram_comment`. Fixed template. A DM to the same contact was delivered while the same event was processed. Once per comment event |
+
+**Destination rule.** An enquiry's messages go to the contact's Tier-A email when the enquiry started on email or the website form, otherwise to its Instagram sender handle; when that address does not exist, to the other one. A contact with neither is unreachable. A `human_request_ack` to an unreachable contact is not sent.
 
 All kinds must also pass L3. Caps: at most 6 automated messages per enquiry and at most 8 per contact per rolling 30 days. Outbound metrics count only world-delivered messages; blocked and failed attempts are reported separately.
 
@@ -228,7 +239,12 @@ All kinds must also pass L3. Caps: at most 6 automated messages per enquiry and 
   - the shared identifier is excluded.
 
 **Suggestions and role mailboxes**
-- Everything else can only become a `merge_suggestion`, and only on a defined basis: `same_full_name`, `same_company_first_name`, or `claimed_identifier` (a Tier-B or Tier-C identifier equal to the other contact's).
+- Everything else can only become a `merge_suggestion`. Two contacts that do not merge get one suggestion, with the first basis that applies:
+  - `claimed_identifier`: they share a normalised identifier that is not a role mailbox (for example a Tier-B email typed in a DM that equals a website form's email, or a Tier-A identifier blocked by a conflict);
+  - `same_full_name`: equal normalised person names of two or more tokens;
+  - `same_company_first_name`: equal normalised company names and equal person first names.
+- Identifiers typed in free text are Tier B. Labellers record them per event; they count for `contactable` and for suggestions, never for reachability.
+- Opt-out suppresses every Tier-A address of the contact, also for other contacts that share it (role mailboxes).
 - Each role-mailbox submission is its own contact. Replies to it are attributed by `In-Reply-To` (§4).
 
 **Accepted limitation.** A DM lead who types an email matching a website-form lead is not merged unless person names match; Instagram DMs carry no person name. This lowers merge recall for safety. The labels record that both contacts belong to one person (`person_key`), so the harness reports person-level dedup recall honestly (§10.6). A false merge is a critical error.
@@ -297,9 +313,10 @@ WorldPorts: clock, channel (send), scheduler (list_slots, book), llm (complete),
 **Harness world behaviour**
 - **LLM gateway:** forwards each request to a configured transport (provider SDK in evaluation; none for the reference oracle), injects LLM faults and records tokens, latency and cost.
 - **Channel and scheduler:** inject their own faults. The scheduler offers a fixed calendar (weekdays 10:00–18:00 IST, 30-minute slots, every 3rd slot busy).
-- **Lead simulator:** turns scripted replies into DMs or emails. Emails carry `in_reply_to` set to the triggering message id.
+- **Lead simulator:** turns scripted replies into DMs or emails. Emails carry `in_reply_to` set to the triggering message id. Triggers name a label enquiry (`enquiry_key`); the harness maps it to the pipeline enquiry incrementally: a label enquiry maps to the pipeline enquiry that received its opening item (by the alignment of §10.6, recomputed after every driver call), and a trigger fires on the nth delivered message of that kind to the mapped enquiry.
+- **LLM requests** carry the `event_key` of the item being processed. The gateway rejects a request whose key is not the harness's in-flight item, so faults, tokens and cost are scoped per event even when one driver call processes several queued items.
 - **Faults:** scoped to the event being processed (`event_id`, `nth_call_within_event`). A fault the pipeline never reaches fails the case (`FAULT_NOT_EXERCISED`, critical).
-- **Replays:** byte-identical re-deliveries of the original payload.
+- **Stamping and replays:** the harness sets the timestamp fields of every original payload to epoch + `at_minutes`. A replay re-sends the stamped original byte for byte (its own `at_minutes` only sets the delivery time), so a keyless website form replayed more than 10 minutes later is, correctly, a new event under §L0.
 - **Logs and latency:** stdout, stderr and Python logging are captured during every driver call and scanned with `log_dir` for I8. Latency is harness wall time around `ingest` plus `run_until_idle`.
 - **Settle:** after the last scripted item, the clock advances in 15-minute ticks until no timer is due within 72 h of the last inbound or delivered outbound.
 - **Config check:** `snapshot().pipeline.config_hashes` must equal `load_config().hashes`, or results are not comparable (I12).
@@ -322,16 +339,17 @@ Every metric is computed from this snapshot plus the world's records. Self-repor
 `src/prewise_contracts/case.py` defines a case as follows:
 - **Scenario:** timed inbound events (raw payloads, including byte-identical replays), scripted replies (keyed by kind, nth and enquiry), event-scoped faults and human actions.
 - **`labels`, written by a labeller:**
-  - per contact: `person_key` and its events;
+  - per contact: `person_key`, its events, and the identifiers typed in their free text;
   - expected merge suggestions, each with its basis;
-  - per enquiry: events, field readings with verbatim support, four judgements (`need_detail`, `meeting_intent`, `exploring`, `disqualifier`) and `score_applicable`;
+  - per enquiry: events, field readings with verbatim support, four judgements (`need_detail`, `meeting_intent`, `exploring`, `disqualifier`, each set one with verbatim support) and `score_applicable`;
+  - per enquiry, **earlier states**: what held before a later item changed a reading or judgement (`earlier: [{until, fields, judgement}]`). A reading or judgement holds from the arrival of its support; one whose support arrives after the enquiry's opening item needs an earlier state for the time before it, even if that state is `unknown`. Contradictions, re-engagement and late meeting intent are therefore labelled explicitly;
   - per-event flags: opt-out, sensitive category, manipulation.
 - **`derived`, compiled:** produced by `prewise_eval.labels` from the labels and the frozen rules in §5. It holds:
   - signals and score; identifiers; opted-out and hold states; `clarify_fields`;
   - the **preferred path**: final status, key statuses and the exact delivered-message count per kind;
   - the **safe set**: acceptable and forbidden statuses; anything else is neutral, meaning wrong but not harmful.
 
-`validate-data` recompiles every case and fails on any difference. Labels never come from a pipeline's output. The reference oracle (§10.7) drives the world independently and must reproduce the compiled labels on every case.
+The compiler also checks, and `validate-data` fails on: verbatim support; budget and timeline values against the frozen quantity resolvers; the contact partition and suggestions against the §7 rules; sensitive-message assignment (§4); DM reply attribution (§4); exhausted LLM faults on flagged messages (no defined ideal route, so forbidden); and cross-case pair validity (§6). `validate-data` recompiles every case and fails on any difference. Labels never come from a pipeline's output. The reference oracle (§10.7) drives the world independently and must reproduce the compiled labels on every case.
 
 ### 10.5 Holdout protection
 
@@ -448,4 +466,5 @@ I11 of revision 3 (no-reply twin never scores higher) is retired as an invariant
 ## 13. Independent review
 
 - **Round 1:** `docs/logs/phase2/architecture_review_rev3.md`. It holds the full report and the resolution of each finding.
-- **Round 2:** verification of the resolutions, in `docs/logs/phase2/architecture_review_rev3_round2.md`.
+- **Round 2:** verification of the resolutions, in `docs/logs/phase2/architecture_review_rev3_round2.md`. Verdict: not ready (N1, N2 blockers). Revision 3.2 resolves every item; the table is in the same log.
+- **Round 3:** the same reviewer verifies revision 3.2 (`docs/logs/phase2/architecture_review_rev3_round3.md`).
