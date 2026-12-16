@@ -1,7 +1,7 @@
 # Scoring rubric (deliverable D4 source). The tiers below are the ONLY definition of hot / warm / cold.
 # Ground truth is compiled from labelled readings + judgements with exactly these rules (prewise_eval.labels).
 # Quantity and date resolution rules are frozen as code in prewise_contracts.quantities.
-version: rubric-1.2.0
+version: rubric-1.3.0
 critical_fields: [need, budget, timeline, decision_maker]
 timeline_buckets:   # whole days from the date of the message that states the timeline to the resolved date
   immediate: [0, 14]
@@ -10,11 +10,12 @@ timeline_buckets:   # whole days from the date of the message that states the ti
   later: [101, null]
 timeline_resolution: >-
   Timeline = the go-live / launch / delivery date if stated, else the start date. A range resolves to its
-  earliest end ("in 2-3 months" -> 2 months; "between April and June" -> 30 April). "ASAP", "urgently",
+  earliest end, with or without "in" ("in 2-3 months" or "2-3 months" -> 2 months; "2-3 months ago" is not a
+  timeline; "between April and June" -> 30 April). "ASAP", "urgently",
   "right away", "immediately", "jaldi", "turant" -> immediate, unless negated ("not urgent", "jaldi nahi hai"),
   which is no urgency cue at all. "In/within N days/weeks/fortnights/months" -> the message date plus N ("a" = 1,
   "a couple of" = 2, "a few" = 3; "a fortnight" = 14 days; a fractional month adds 30 days per month, so "1.5
-  months" = 1 month + 15 days). A week ("this week", "next week") resolves to its Sunday. "DD/MM" is day/month
+  months" = 1 month + 15 days). A week ("this week", "next week") resolves to its Sunday. "DD/MM" (not followed by a unit: "3/4 weeks" is not a date) is day/month
   (Indian order), its next occurrence. "Month end" / "end of the month" -> the last day of this month.
   Named periods use the frozen date table in prewise_contracts.quantities.DATE_TABLE (festivals,
   financial-year end, quarters) and resolve to their date or the period's last day. Quarters are Indian
@@ -36,9 +37,11 @@ budget_resolution: >-
   "under X" -> max X and "at least X" / "minimum X" / "X+" -> min X, only when the qualifier directly precedes
   (or "+" directly follows) the amount. "X-Y", "X to Y" and "between X and Y" -> min X, max Y; a multiplier
   after Y applies to both. A recurring amount ("20k per month for 6 months", "20k monthly for 6 months",
-  "15,000/month for 12 months") is the monthly amount x the stated number of months; the recurring cue must
-  directly follow the amount ("launch in a month" is not one); without a stated number of months the budget is
-  unknown. A bare number (no currency or multiplier) under 1,000, or followed by a counted noun ("2000
+  "15,000/month for 12 months", "10k/mo for 6 mo", "5000 a month for a year", "20k x 6 months") is the monthly
+  amount x the stated duration in months (a year = 12); the recurring cue ("per/a/every month", "/month", "/mo",
+  "monthly", "pm", or "x N months") must directly follow the amount ("launch in a month" is not one). A
+  recurring amount without a stated duration is not a budget figure: any one-off amounts in the support resolve
+  as usual ("8,000 per month, 1.5 lakh setup" -> 150000), and with none the budget is unknown. A bare number (no currency or multiplier) under 1,000, or followed by a counted noun ("2000
   products", "5000 followers"), is a quantity, not money. "Approved", "allocated", "not a
   constraint" without an amount -> approved_without_amount (fit). Negated only for an explicit inability or
   refusal to pay ("no budget", "can't pay", "free only"). "Budget not decided yet" / "depends on the quote" ->

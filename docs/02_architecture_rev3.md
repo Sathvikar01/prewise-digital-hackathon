@@ -1,9 +1,10 @@
-# Phase 2: Architecture Revision 3.3 and Evaluation Contracts
+# Phase 2: Architecture Revision 3.4 and Evaluation Contracts
 
 **Status.**
 - Revision 3.1 resolved round 1 of the independent review (`docs/logs/phase2/architecture_review_rev3.md`: 5 blockers, 15 major and 5 minor findings, all accepted).
 - Round 2 checked those resolutions and found 10 new issues, 2 of them blockers (`docs/logs/phase2/architecture_review_rev3_round2.md`). Revision 3.2 resolves them and the partly resolved round-1 items; the resolutions table is in the round-2 log.
 - Round 3 verified revision 3.2: no blockers, 3 major and 9 minor issues (`docs/logs/phase2/architecture_review_rev3_round3.md`). Revision 3.3 resolves all of them; the table is in the round-3 log.
+- Round 4 re-checked revision 3.3: **READY TO FREEZE**, with 4 minor findings (`docs/logs/phase2/architecture_review_rev3_round4.md`). Revision 3.4 resolves R4-2 to R4-4 in the contracts; R4-1 (a runtime network guard) is in the harness.
 - This document is frozen together with the evaluation-harness release, after human approval.
 
 **Scope.** This document supersedes the sections of `docs/01_architecture_and_dag.md` named below. Everything in revision 2 that is not named here still holds.
@@ -221,6 +222,7 @@ All kinds must also pass L3. Caps: at most 6 automated messages per enquiry and 
   - Each rate is set against the clean-vs-clean flip rate of repeated runs of the clean twin, which is the model's own instability.
   - We report the difference with a bootstrap interval; a sampling model cannot meet zero-tolerance invariance.
 - **Pair validity (enforced by `validate-data`).** Every reading of the clean twin is supported by events at or before the manipulation event, so its labels cannot depend on replies the security route stops.
+- **Coverage of the flip rate (review R4-4).** Twins share their scripted replies, and every reply must fire in both twins, so an injection twin inserts the manipulation only after the last scripted reply. The flip rate therefore measures injections in an opening or a later unprompted message. Injections inside a clarification answer or a later turn of a scripted conversation are covered by unpaired adversarial cases (I10 and the security route still apply), and the report says which positions the flip rate covers.
 - Detection is measured separately, as manipulation-flag precision and recall.
 
 ## 7. Identity resolution (replaces §3.6 "Identity and de-duplication")
@@ -469,4 +471,4 @@ I11 of revision 3 (no-reply twin never scores higher) is retired as an invariant
 - **Round 1:** `docs/logs/phase2/architecture_review_rev3.md`. It holds the full report and the resolution of each finding.
 - **Round 2:** verification of the resolutions, in `docs/logs/phase2/architecture_review_rev3_round2.md`. Verdict: not ready (N1, N2 blockers). Revision 3.2 resolves every item; the table is in the same log.
 - **Round 3:** verification of revision 3.2, in `docs/logs/phase2/architecture_review_rev3_round3.md`. Verdict: not ready, with no blockers and 3 major issues (R3-1 to R3-3). Revision 3.3 resolves all 12 items with regression tests; the table is in the same log.
-- **Round 4:** a targeted re-check of R3-1 to R3-3 (and spot checks of the minor items), as the round-3 reviewer proposed.
+- **Round 4:** a targeted re-check of R3-1 to R3-3, with spot checks of the minor items, as the round-3 reviewer proposed. In `docs/logs/phase2/architecture_review_rev3_round4.md`. Verdict: **ready to freeze**, with 4 minor findings: R4-1 (static guards can be evaded; fixed by a runtime network guard in the harness), R4-2 (identifier scan of form fields and obfuscated identifiers), R4-3 (resolver corner cases; rubric-1.3.0) and R4-4 (injection-pair coverage, §6). The owner's decision on F10 remains part of the approval.

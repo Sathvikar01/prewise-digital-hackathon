@@ -195,3 +195,25 @@ def test_negated_urgency_is_not_immediate(text):
 ])
 def test_budget_parser_round3(text, want):
     assert parse_budget(text) == want
+
+
+# Review round 4 (R4-3): corner cases, pinned to rubric-1.3.0.
+@pytest.mark.parametrize("text,days", [("1-2 weeks", 7), ("timeline: 2-3 months", 61), ("in 2-3 weeks", 14)])
+def test_timeline_resolver_round4(text, days):
+    assert (resolve_relative(text, EPOCH_DATE) - EPOCH_DATE).days == days
+
+
+@pytest.mark.parametrize("text", ["we started 2-3 months ago", "need it in 3/4 weeks"])
+def test_timeline_resolver_round4_non_dates(text):
+    d = resolve_relative(text, EPOCH_DATE)
+    assert d is None or (d - EPOCH_DATE).days == 21          # "in 3/4 weeks" is never read as 3 April
+
+
+@pytest.mark.parametrize("text,want", [
+    ("10k/mo for 6 mo", (60000, 60000)), ("Rs 5000 a month for a year", (60000, 60000)),
+    ("20k x 6 months", (120000, 120000)), ("20k pm for 2 years", (480000, 480000)),
+    ("2 lakh within a month, 20k per month maintenance", (200000, 200000)),
+    ("₹8,000 per month, 1.5 lakh setup", (150000, 150000)), ("20k per month", None),
+])
+def test_budget_parser_round4(text, want):
+    assert parse_budget(text) == want

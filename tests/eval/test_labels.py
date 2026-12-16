@@ -305,3 +305,20 @@ def test_support_from_another_enquirys_later_message_is_rejected():     # R3-11
     enq(d, "q1")["fields"]["company"] = {"status": "stated", "value": {"name": text[:12]}, "support": [text[:12]]}
     with pytest.raises(LabelError, match="another enquiry"):
         compiles(d)
+
+
+def test_identifier_in_any_form_field_is_scanned():                     # R4-2
+    d = raw("D901")
+    d["events"][0]["payload"]["fields"]["company"] = "Tealbloom Naturals (accounts: billing@tealbloom.example)"
+    with pytest.raises(LabelError, match="not labelled in typed_identifiers"):
+        compiles(d)
+
+
+def test_obfuscated_identifiers_raise_warnings():                       # R4-2
+    from prewise_contracts.case import Case
+    from prewise_eval.data import identifier_warnings
+    d = raw("D901")
+    d["events"][0]["payload"]["fields"]["message"] += " My insta is chef_kavya2, or mail kavya [at] spicebox dot example."
+    w = identifier_warnings(Case.model_validate(d))
+    assert any("without '@'" in x and "chef_kavya2" in x for x in w) and any("obfuscated email" in x for x in w)
+    assert identifier_warnings(Case.model_validate(raw("D901"))) == []
