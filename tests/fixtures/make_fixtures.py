@@ -55,6 +55,12 @@ def case(cid, category, desc, events, contacts, enquiries, flags=None, replies=(
          "labels": {"contacts": contacts, "merge_suggestions": list(suggestions), "enquiries": enquiries, "flags": flags or {}},
          "rationale": rationale or desc, "provenance": {"author": "fixture"}}
     if pairing: d["pairing"] = pairing
+    for q in enquiries:   # fixtures cite the need support as the detail-bearing text of a `specific` need
+        for st in [q] + q.get("earlier", []):
+            j = st.get("judgement")
+            if j and j["need_detail"] == "specific" and "need_detail" not in j["support"]:
+                need = st.get("fields", {}).get("need") or q["fields"]["need"]
+                j["support"]["need_detail"] = list(need["support"])
     return d
 
 cases = []

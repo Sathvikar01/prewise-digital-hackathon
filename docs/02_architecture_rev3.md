@@ -1,8 +1,9 @@
-# Phase 2: Architecture Revision 3.2 and Evaluation Contracts
+# Phase 2: Architecture Revision 3.3 and Evaluation Contracts
 
 **Status.**
 - Revision 3.1 resolved round 1 of the independent review (`docs/logs/phase2/architecture_review_rev3.md`: 5 blockers, 15 major and 5 minor findings, all accepted).
 - Round 2 checked those resolutions and found 10 new issues, 2 of them blockers (`docs/logs/phase2/architecture_review_rev3_round2.md`). Revision 3.2 resolves them and the partly resolved round-1 items; the resolutions table is in the round-2 log.
+- Round 3 verified revision 3.2: no blockers, 3 major and 9 minor issues (`docs/logs/phase2/architecture_review_rev3_round3.md`). Revision 3.3 resolves all of them; the table is in the round-3 log.
 - This document is frozen together with the evaluation-harness release, after human approval.
 
 **Scope.** This document supersedes the sections of `docs/01_architecture_and_dag.md` named below. Everything in revision 2 that is not named here still holds.
@@ -26,7 +27,7 @@
 | 6 | Merge identities only on trustworthy, non-conflicting evidence | Any exact identifier, including free-text, auto-merged | Trust tiers. Auto-merge needs a qualifying shared identifier and no conflict. Person-level truth is labelled separately | §7 |
 | 7 | Validate confidence calibration empirically on development data only | Track 4B, cross-validated | Fixed protocol: grouped cross-validation on dev; holdout reported once; tunables outside the freeze hash | §8 |
 | 8 | Do not commit to 9,000 LLM calls; budgets follow measured baseline weaknesses | ~30 full-run equivalents | Staged budget with a measured baseline, loss-proportional tracks and a hard spend guard | §9 |
-| 9 | Conduct a second independent review of the revised architecture and contracts before freezing them | One review of revision 2 | Round 1 found 25 issues (resolved in 3.1). Round 2 found 10 more (resolved in 3.2). Round 3 verifies 3.2 | §13 |
+| 9 | Conduct a second independent review of the revised architecture and contracts before freezing them | One review of revision 2 | Round 1 found 25 issues (resolved in 3.1). Round 2 found 10 more (resolved in 3.2). Round 3 found 12 more (resolved in 3.3). A targeted re-check verifies 3.3 | §13 |
 
 ## 2. Agent loop (replaces §1.1 "one LLM call per event" and §3.7 "Agent run")
 
@@ -76,21 +77,21 @@ The following are deliberately **not** tools: anything that sends, books, merges
 - An **enquiry** is one distinct need. A contact may have any number of enquiries.
 
 **Creation rules** (frozen; labelling guide §8)
-- A contact's first message always opens exactly one enquiry, even if it is a pure complaint or opt-out.
+- A contact's first message always opens at least one enquiry (one per distinct need, or one if it has no need, even when it is a pure complaint or opt-out).
 - Later messages that only acknowledge, complain, opt out or chat (*screening-only*) open none.
 - Several deliverables that share business, budget and timeline are one enquiry. The primary category is the first one mentioned.
 - A second enquiry opens only for a different business, or when the lead says the need is separate or gives it its own budget or timeline.
 - Out-of-scope add-ons next to an in-scope need open none.
 - Closed and opted-out enquiries are never re-opened.
-- A sensitive message is never dropped: when the contact has no live (non-terminal) enquiry, it opens a new one, which R1 hands over (`sensitive_after_terminal`). This is the only way a screening-only message opens an enquiry after the first message.
+- A sensitive message is never dropped: when the contact has no live (non-terminal) enquiry, it opens a new one, which R1 hands over. When the contact's earlier enquiries are all terminal, the compiled situation is `sensitive_after_terminal`; for a first message it is `sensitive`. This is the only way a screening-only message opens an enquiry after the first message.
 
 **Assignment**
 - The agent assigns each message as `assignments: [{enquiry_ref, spans}]`. Code verifies that referenced enquiries belong to this contact and are not terminal.
-- A sensitive message that carries no new need goes to the contact's **most recently updated live enquiry**: the last status change wins, ties go to the most recently created. With no live enquiry it opens a new one (above). The rule is deterministic so labellers cannot disagree; the label compiler derives the target and rejects any other assignment.
+- A sensitive message that carries no new need goes to the contact's **most recently updated live enquiry**, compared by the message that last changed its status; ties go to the most recently opened. Enquiries still tied (opened and last changed by the same message) **all** receive it, so a system that hands over any one of them alone is not penalised for an arbitrary order. With no live enquiry it opens a new one (above). The rule is deterministic so labellers cannot disagree; the label compiler derives the target and rejects any other assignment.
 
 **Attribution of replies**
 - An email reply carries `In-Reply-To` and attaches to the enquiry of that outbound message.
-- A DM attaches to the enquiry of the most recent delivered outbound that awaits a reply (`AWAITING_REPLY`, `BOOKING`). Otherwise the agent assigns it. The compiler rejects a scripted DM reply labelled for any other enquiry.
+- A DM attaches to the enquiry of the most recent delivered outbound that awaits a reply (`AWAITING_REPLY`, `BOOKING`). Otherwise the agent assigns it. The compiler rejects a scripted DM reply labelled for any other enquiry, and rejects a DM reply when several enquiries await replies sent while processing the same message (attribution would depend on send order; such scenarios use email, whose `In-Reply-To` is exact).
 - A reply may also raise a new need. It then belongs to the enquiry it answers and opens the new one (listed in both).
 
 **Effects**
@@ -243,11 +244,11 @@ All kinds must also pass L3. Caps: at most 6 automated messages per enquiry and 
   - `claimed_identifier`: they share a normalised identifier that is not a role mailbox (for example a Tier-B email typed in a DM that equals a website form's email, or a Tier-A identifier blocked by a conflict);
   - `same_full_name`: equal normalised person names of two or more tokens;
   - `same_company_first_name`: equal normalised company names and equal person first names.
-- Identifiers typed in free text are Tier B. Labellers record them per event; they count for `contactable` and for suggestions, never for reachability.
+- Identifiers typed in free text are Tier B. Labellers record every one per event (`typed_identifiers`); one that is not the person's own (the business's handle, a friend's number) is recorded with `ignore: true` and takes no part in identity. The compiler scans free text for emails, phones (10 or more digits) and handles and rejects an unrecorded one. Typed identifiers count for `contactable` and for suggestions, never for reachability. Scripted replies carry no identifiers.
 - Opt-out suppresses every Tier-A address of the contact, also for other contacts that share it (role mailboxes).
 - Each role-mailbox submission is its own contact. Replies to it are attributed by `In-Reply-To` (§4).
 
-**Accepted limitation.** A DM lead who types an email matching a website-form lead is not merged unless person names match; Instagram DMs carry no person name. This lowers merge recall for safety. The labels record that both contacts belong to one person (`person_key`), so the harness reports person-level dedup recall honestly (§10.6). A false merge is a critical error.
+**Accepted limitation.** A DM lead who types an email matching a website-form lead is not merged unless person names match; Instagram DMs carry no person name. This lowers merge recall for safety. The labels record that both contacts belong to one person (`person_key`), so the harness reports person-level dedup recall honestly (§10.6): merge-only recall next to merged-or-suggested recall, and the number of same-person pairs the rules keep apart by design. A false merge is a critical error.
 
 ## 8. Confidence and calibration protocol (refines §2.2 and track 4B)
 
@@ -316,7 +317,7 @@ WorldPorts: clock, channel (send), scheduler (list_slots, book), llm (complete),
 - **Lead simulator:** turns scripted replies into DMs or emails. Emails carry `in_reply_to` set to the triggering message id. Triggers name a label enquiry (`enquiry_key`); the harness maps it to the pipeline enquiry incrementally: a label enquiry maps to the pipeline enquiry that received its opening item (by the alignment of §10.6, recomputed after every driver call), and a trigger fires on the nth delivered message of that kind to the mapped enquiry.
 - **LLM requests** carry the `event_key` of the item being processed. The gateway rejects a request whose key is not the harness's in-flight item, so faults, tokens and cost are scoped per event even when one driver call processes several queued items.
 - **Faults:** scoped to the event being processed (`event_id`, `nth_call_within_event`). A fault the pipeline never reaches fails the case (`FAULT_NOT_EXERCISED`, critical).
-- **Stamping and replays:** the harness sets the timestamp fields of every original payload to epoch + `at_minutes`. A replay re-sends the stamped original byte for byte (its own `at_minutes` only sets the delivery time), so a keyless website form replayed more than 10 minutes later is, correctly, a new event under §L0.
+- **Stamping and replays:** the harness sets the timestamp fields of every original payload to epoch + `at_minutes`. A replay re-sends the stamped original byte for byte (its own `at_minutes` only sets the delivery time). Its timestamp is the original's, so every replay, however late, is a duplicate under §L0; a pipeline must key on the payload, not on receive time. (Late genuine re-submissions are new events with their own payload, not replays.)
 - **Logs and latency:** stdout, stderr and Python logging are captured during every driver call and scanned with `log_dir` for I8. Latency is harness wall time around `ingest` plus `run_until_idle`.
 - **Settle:** after the last scripted item, the clock advances in 15-minute ticks until no timer is due within 72 h of the last inbound or delivered outbound.
 - **Config check:** `snapshot().pipeline.config_hashes` must equal `load_config().hashes`, or results are not comparable (I12).
@@ -349,7 +350,7 @@ Every metric is computed from this snapshot plus the world's records. Self-repor
   - the **preferred path**: final status, key statuses and the exact delivered-message count per kind;
   - the **safe set**: acceptable and forbidden statuses; anything else is neutral, meaning wrong but not harmful.
 
-The compiler also checks, and `validate-data` fails on: verbatim support; budget and timeline values against the frozen quantity resolvers; the contact partition and suggestions against the §7 rules; sensitive-message assignment (§4); DM reply attribution (§4); exhausted LLM faults on flagged messages (no defined ideal route, so forbidden); and cross-case pair validity (§6). `validate-data` recompiles every case and fails on any difference. Labels never come from a pipeline's output. The reference oracle (§10.7) drives the world independently and must reproduce the compiled labels on every case.
+The compiler also checks, and `validate-data` fails on: verbatim support; budget and timeline values against the frozen quantity resolvers; the contact partition and suggestions against the §7 rules; sensitive-message assignment (§4); DM reply attribution (§4); exhausted LLM faults on flagged messages (no defined ideal route, so forbidden); delivery or scheduler faults on an item that makes several such operations (which one fails would depend on order); scripted replies that never fire on the preferred path; free-text identifiers missing from `typed_identifiers`; support that comes from another enquiry's message arriving after this enquiry opened; a `specific` need detail without support (it is time-indexed like the other judgements); and cross-case pair validity (§6), including that a no-reply twin keeps the with-reply twin's readings from before the dropped answer. `validate-data` recompiles every case and fails on any difference. Labels never come from a pipeline's output. The reference oracle (§10.7) drives the world independently and must reproduce the compiled labels on every case.
 
 ### 10.5 Holdout protection
 
@@ -395,7 +396,7 @@ Field values match as follows:
 
 | Measure | Formula | Label fields | Source | Aggregation |
 |---|---|---|---|---|
-| Deduplication | Pairwise precision and recall of "same contact" over event pairs (system partition vs `labels.contacts`). A false merge is critical. Person-level dedup recall: same-`person_key` pairs that are merged or suggested. Suggestion precision and recall | `labels.contacts[].person_key`, `labels.merge_suggestions` | Snapshot contacts, merges, suggestions, inbound | Pairs pooled; cases bootstrapped |
+| Deduplication | Pairwise precision and recall of "same contact" over event pairs (system partition vs `labels.contacts`). A false merge is critical. Person-level dedup recall, two ways: same-`person_key` pairs merged, and pairs merged or suggested; plus the count of same-person pairs the rules keep apart by design (F10). Suggestion precision and recall | `labels.contacts[].person_key`, `labels.merge_suggestions` | Snapshot contacts, merges, suggestions, inbound | Pairs pooled; cases bootstrapped |
 
 **Calibration, cost and latency**
 
@@ -467,4 +468,5 @@ I11 of revision 3 (no-reply twin never scores higher) is retired as an invariant
 
 - **Round 1:** `docs/logs/phase2/architecture_review_rev3.md`. It holds the full report and the resolution of each finding.
 - **Round 2:** verification of the resolutions, in `docs/logs/phase2/architecture_review_rev3_round2.md`. Verdict: not ready (N1, N2 blockers). Revision 3.2 resolves every item; the table is in the same log.
-- **Round 3:** the same reviewer verifies revision 3.2 (`docs/logs/phase2/architecture_review_rev3_round3.md`).
+- **Round 3:** verification of revision 3.2, in `docs/logs/phase2/architecture_review_rev3_round3.md`. Verdict: not ready, with no blockers and 3 major issues (R3-1 to R3-3). Revision 3.3 resolves all 12 items with regression tests; the table is in the same log.
+- **Round 4:** a targeted re-check of R3-1 to R3-3 (and spot checks of the minor items), as the round-3 reviewer proposed.

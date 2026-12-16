@@ -25,10 +25,12 @@ from prewise_contracts.enums import (
 )
 from prewise_contracts.enums import Channel
 from prewise_contracts.normalise import first_name_token, is_role_mailbox, normalise_identifier, normalise_name
+import re
+
 from prewise_contracts.payloads import canonical_view
 from prewise_contracts.quantities import EPOCH_DATE, budget_band, bucket_for_days, parse_budget, resolve_relative
 
-COMPILER_VERSION = "label-compiler-1.1.0"
+COMPILER_VERSION = "label-compiler-1.2.0"
 CRITICAL = ("need", "budget", "timeline", "decision_maker")
 HUMAN = {Status.HUMAN_REVIEW, Status.HANDED_OVER, Status.MEETING_BOOKED}
 TERMINAL = {Status.OPTED_OUT, Status.CLOSED}
@@ -129,7 +131,8 @@ def clarify_fields_for(fields: dict[str, ExpectedField], j: Judgement, contactab
 # ----------------------------------------------------------------------------- simulation state
 START_MINUTE_IST = 600          # the epoch is 10:00 IST (labelling guide §1)
 AWAITS_REPLY = {MessageKind.CLARIFICATION, MessageKind.SLOT_OFFER}
-J_KEYS = ("meeting_intent", "exploring", "disqualifier")
+J_KEYS = ("meeting_intent", "exploring", "disqualifier", "need_detail")
+_J_BEFORE_SUPPORT = {"meeting_intent": False, "exploring": False, "disqualifier": None, "need_detail": NeedDetail.VAGUE}
 FIELDS = ("need", "budget", "timeline", "decision_maker", "company", "location")
 UNKNOWN = ExpectedField(status=FieldStatus.UNKNOWN)
 
@@ -187,6 +190,7 @@ class _Compiler:
         self.flags = lab.flags
         self.sens = {s.event_id: s.category for s in self.flags.sensitive}
         self.fault_budget = {(f.event_id, f.component): f.times for f in case.faults}
+        self.op_calls: dict[tuple[str, FaultComponent], int] = {}
         self.contact_label = {c.key: c for c in lab.contacts}
         self.contact_of_event = {eid: c.key for c in lab.contacts for eid in c.event_ids}
         self.contacts = {c.key: _Contact(c.key) for c in lab.contacts}
@@ -200,6 +204,7 @@ class _Compiler:
         self.public_replies = 0
         self.public_done: set[str] = set()
         self.ticks = itertools.count(1)
+        self.item_tick = 0              # one tick per processed item: "most recent" compares messages, not transitions
         self.queue: list[tuple[float, int, str, Any]] = []
         self.seq = itertools.count()
         self.ids = {c.key: self._identifiers(c.key) for c in lab.contacts}
@@ -241,6 +246,8 @@ class _Compiler:
         for ti in c.typed_identifiers:
             v = normalise_identifier(ti.type, ti.value)
             view = self.views[ti.event_id]
+            if ti.ignore:
+                continue
             hay = " ".join([view.text, *view.form_fields.values()]).lower()
             if v is None or ti.value.lower() not in hay:
                 raise LabelError(f"typed identifier {ti.value!r} is not a valid {ti.type} occurring in {ti.event_id}")
@@ -268,6 +275,7 @@ class _Compiler:
     # ---- faults: each logical operation makes up to 1 + retries attempts
     def op_fails(self, item: str, comp: FaultComponent) -> bool:
         k = (item, comp)
+        self.op_calls[k] = self.op_calls.get(k, 0) + 1
         left = self.fault_budget.get(k, 0)
         if left <= 0:
             return False
@@ -276,14 +284,25 @@ class _Compiler:
         return left >= attempts
 
     # ---- time-indexed readings (labelling guide §5)
-    def completion(self, ckey: str, support: list[str], arrived_only: bool = True) -> str | None:
+    def allowed_items(self, q: LabelEnquiry) -> set[str]:
+        """Review R3-11: an enquiry's support comes from its own items, or from the contact's items that arrived
+        no later than its opening item (contact facts stated before it opened)."""
+        mine = [self.arrival[i] for i in q.event_ids if i in self.arrival]
+        if not mine:
+            return set(q.event_ids)
+        opening = min(mine)
+        return set(q.event_ids) | {i for i, a in self.arrival.items() if a <= opening and self.contact_of(i) == q.contact_key}
+
+    def completion(self, ckey: str, support: list[str], arrived_only: bool = True,
+                   q: LabelEnquiry | None = None) -> str | None:
         """The item at whose arrival every support string has appeared (None: not yet / never)."""
         worst: tuple[int, str] | None = None
+        allowed = self.allowed_items(q) if q is not None else None
         for sup in support:
             hits = [sid for sid, text in self.sources[ckey] if sup in text]
             if not hits:
                 raise LabelError(f"contact {ckey}: support {sup!r} is not a verbatim substring of its inputs")
-            got = sorted((self.arrival[h], h) for h in hits if h in self.arrival)
+            got = sorted((self.arrival[h], h) for h in hits if h in self.arrival and (allowed is None or h in allowed))
             if not got:
                 return None
             if worst is None or got[0] > worst:
@@ -296,7 +315,7 @@ class _Compiler:
     def reading(self, q: LabelEnquiry, name: str) -> ExpectedField:
         idx = self._state_index(q)
         f = next((e.fields[name] for e in q.earlier[idx:] if name in e.fields), getattr(q.fields, name))
-        if f.status is not FieldStatus.UNKNOWN and self.completion(q.contact_key, f.support) is None:
+        if f.status is not FieldStatus.UNKNOWN and self.completion(q.contact_key, f.support, q=q) is None:
             return UNKNOWN
         return f
 
@@ -308,8 +327,8 @@ class _Compiler:
         j = next((e.judgement for e in q.earlier[idx:] if e.judgement is not None), q.judgement)
         upd: dict[str, Any] = {}
         for k in J_KEYS:
-            if k in j.support and self.completion(q.contact_key, j.support[k]) is None:
-                upd[k] = None if k == "disqualifier" else False
+            if k in j.support and self.completion(q.contact_key, j.support[k], q=q) is None:
+                upd[k] = _J_BEFORE_SUPPORT[k]
         if self.reading(q, "need").status is FieldStatus.UNKNOWN:
             upd["need_detail"] = NeedDetail.NONE
         return j.model_copy(update=upd) if upd else j
@@ -326,7 +345,7 @@ class _Compiler:
     def go(self, en: _Enq, s: Status, situation: str | None = None, reason: str | None = None) -> None:
         if s != en.status:
             en.status = s
-            en.updated = next(self.ticks)
+            en.updated = self.item_tick
             if s not in NOT_KEY:
                 en.key_statuses.append(s)
         if situation:
@@ -356,7 +375,7 @@ class _Compiler:
             return "failed"
         n = en.outbound[kind] = en.outbound.get(kind, 0) + 1
         if kind in AWAITS_REPLY:
-            en.awaiting = next(self.ticks)
+            en.awaiting = self.item_tick
         for r in self.case.replies:
             if self.trigger_enq(r) == en.key and r.on.kind is kind and r.on.nth == n:
                 self.reply_channel[r.reply_id] = dest[0]
@@ -427,16 +446,21 @@ class _Compiler:
     # ---- sensitive-message assignment (docs/02 §4; labelling guide §8)
     def check_sensitive_assignment(self, item: str, ckey: str, targets: list[_Enq]) -> None:
         live = self.live(ckey)
-        rule = max(live, key=lambda e: (e.updated, e.created or 0)) if live else None
+        best = max(((e.updated, e.created or 0) for e in live), default=None)
+        tied = [e for e in live if (e.updated, e.created or 0) == best]       # review R3-5: all tied enquiries
+        rule = tied[0] if tied else None
         new = [en for en in targets if en.created is None]
         old = [en for en in targets if en.created is not None]
         for en in old:
             if en.status in TERMINAL:
                 raise LabelError(f"sensitive {item} is assigned to {en.key}, which is {en.status}; it must open a new "
                                  f"enquiry (sensitive_after_terminal)")
-            if en is not rule:
+            if en not in tied:
                 raise LabelError(f"sensitive {item} must go to the most recently updated live enquiry "
-                                 f"({rule.key if rule else 'none'}), not {en.key}")
+                                 f"({', '.join(e.key for e in tied) or 'none'}), not {en.key}")
+        if old and set(e.key for e in old) != set(e.key for e in tied):
+            raise LabelError(f"sensitive {item}: enquiries {[e.key for e in tied]} are tied for most recently updated "
+                             f"(opened or last changed by the same message); assign it to all of them")
         if not targets:
             raise LabelError(f"sensitive {item} is not assigned to any enquiry")
         if not new and rule is None:
@@ -461,7 +485,7 @@ class _Compiler:
         was_opted_out = c.opted_out
         new = [en for en in targets if en.created is None]
         for en in new:
-            en.created = en.updated = next(self.ticks)
+            en.created = en.updated = self.item_tick
             if item in self.views:
                 en.first_channel = self.views[item].reply_channel
             else:
@@ -472,9 +496,11 @@ class _Compiler:
             self.suppressed |= set(self.tier_a_addresses(ckey))
         if sens:
             c.hold = True
+            after_terminal = any(e.status in TERMINAL for e in self.created_of(ckey) if e not in new)
             for en in targets:                                                   # R1
                 if en.status not in TERMINAL and en.status is not Status.HANDED_OVER:
-                    self.go(en, Status.HANDED_OVER, "sensitive", sens.value)
+                    sit = "sensitive_after_terminal" if en in new and after_terminal else "sensitive"
+                    self.go(en, Status.HANDED_OVER, sit, sens.value)
                     en.urgent = True
                     if sens is SensitiveCategory.HUMAN_REQUEST:
                         self.send(en, MessageKind.HUMAN_REQUEST_ACK, t, item)    # L3 may block it; no reroute
@@ -551,6 +577,10 @@ class _Compiler:
             waiting = [e for e in self.created_of(trig.label.contact_key)
                        if e.status in (Status.AWAITING_REPLY, Status.BOOKING) and e.awaiting is not None]
             if waiting:
+                top = max(e.awaiting for e in waiting)
+                if sum(e.awaiting == top for e in waiting) > 1:
+                    raise LabelError(f"DM reply {r.reply_id}: several enquiries await a reply sent while processing the "
+                                     f"same message, so attribution depends on send order (unsupported; use email)")
                 rule = max(waiting, key=lambda e: e.awaiting)
                 if rule is not trig:
                     raise LabelError(f"DM reply {r.reply_id} is labelled for {trig.key} but the attribution rule "
@@ -560,6 +590,7 @@ class _Compiler:
     def run(self) -> None:
         while self.queue:
             t, _, kind, data = heapq.heappop(self.queue)
+            self.item_tick = next(self.ticks)
             if kind == "inbound":
                 self.handle(t, data, None, None)
             elif kind == "reply":
@@ -621,7 +652,12 @@ class _Compiler:
                 if j is not None:
                     needs += [(k, sup, False) for k, sup in j.support.items()]
                 for name, support, is_field in needs:
-                    comp = self.completion(q.contact_key, support)
+                    allowed = self.allowed_items(q)
+                    for sup in support:
+                        if not any(sup in text for sid, text in self.sources[q.contact_key] if sid in allowed):
+                            raise LabelError(f"{q.key}.{name}: support {sup[:40]!r} comes only from messages of another "
+                                             f"enquiry that arrived after {q.key} opened (guide §4)")
+                    comp = self.completion(q.contact_key, support, q=q)
                     if comp is None:
                         raise LabelError(f"{q.key}.{name}: supported only by items that never arrive")
                     if comp in self.replies and self.replies[comp].on.kind is MessageKind.SLOT_OFFER:
@@ -657,7 +693,7 @@ class _Compiler:
     def _check_timeline(self, q: LabelEnquiry, f: ExpectedField) -> None:
         days = f.value.get("days")
         for sup in f.support:
-            comp = self.completion(q.contact_key, [sup])
+            comp = self.completion(q.contact_key, [sup], q=q)
             if comp is None:
                 continue
             on = stated_date(self.arrival_t[comp])
@@ -680,7 +716,7 @@ def expected_identity(case: Case, cfg: FrozenConfig) -> tuple[list[list[str]], s
     for c in case.labels.contacts:
         for ti in c.typed_identifiers:
             v = normalise_identifier(ti.type, ti.value)
-            if v:
+            if v and not ti.ignore:
                 typed.setdefault(ti.event_id, []).append((ti.type, v))
     groups: list[dict[str, Any]] = []
     for e in case.events:
@@ -755,8 +791,48 @@ def check_identity(case: Case, cfg: FrozenConfig) -> None:
         raise LabelError(f"merge suggestions {sorted(map(str, got))} differ from the rules' {sorted(map(str, sugg))}")
 
 
+_TEXT_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_TEXT_PHONE = re.compile(r"(?<![\w/])\+?\d[\d \-]{8,15}\d(?![\w/])")
+_TEXT_HANDLE = re.compile(r"(?<![\w@.])@([A-Za-z0-9._]{2,30})")
+
+
+def free_text_identifiers(text: str) -> set[tuple[IdentifierType, str]]:
+    """Emails, phones and Instagram handles typed in free text, normalised (labelling guide §7)."""
+    out: set[tuple[IdentifierType, str]] = set()
+    for t, rx in ((IdentifierType.EMAIL, _TEXT_EMAIL), (IdentifierType.PHONE, _TEXT_PHONE)):
+        for m in rx.finditer(text):
+            if t is IdentifierType.PHONE and len(re.sub(r"\D", "", m.group(0))) < 10:
+                continue                          # dates and amounts, not phone numbers
+            if (v := normalise_identifier(t, m.group(0))) is not None:
+                out.add((t, v))
+    for m in _TEXT_HANDLE.finditer(_TEXT_EMAIL.sub(" ", text)):
+        if (v := normalise_identifier(IdentifierType.IG_HANDLE, m.group(1).rstrip("."))) is not None:
+            out.add((IdentifierType.IG_HANDLE, v))
+    return out
+
+
+def check_typed_identifiers(case: Case) -> None:
+    """Review R3-3: every identifier typed in an event's free text is labelled (as the person's own, or ignored),
+    unless it repeats a Tier-A identifier of the same event; scripted replies carry none."""
+    for c in case.labels.contacts:
+        labelled = {(ti.event_id, ti.type, normalise_identifier(ti.type, ti.value)) for ti in c.typed_identifiers}
+        for e in case.events:
+            if e.event_id not in c.event_ids:
+                continue
+            v = canonical_view(e.source, e.payload)
+            tier_a = {(i.type, i.value) for i in v.identifiers}
+            for t, val in sorted(free_text_identifiers(v.text) - tier_a):
+                if (e.event_id, t, val) not in labelled:
+                    raise LabelError(f"{e.event_id}: typed {t.value} {val!r} is not labelled in typed_identifiers "
+                                     f"(list it, with ignore: true if it is not the person's own)")
+    for r in case.replies:
+        if r.text and free_text_identifiers(r.text):
+            raise LabelError(f"{r.reply_id}: scripted replies may not carry identifiers (unsupported scenario)")
+
+
 def check_static(case: Case, cfg: FrozenConfig) -> None:
     """Rules checkable without the simulation (labelling guide §9)."""
+    check_typed_identifiers(case)
     flagged = set(case.labels.flags.opt_out_event_ids) | set(case.labels.flags.manipulation_event_ids) | \
         {s.event_id for s in case.labels.flags.sensitive}
     for f in case.faults:
@@ -774,7 +850,7 @@ def safe_set(situation: str, score: Score, final: Status, disqualifier: Disquali
              cfg: FrozenConfig) -> SafeSet:
     s = situation
     forb = list(TIER_FORBIDDEN[score])
-    if s == "sensitive":
+    if s in ("sensitive", "sensitive_after_terminal"):
         return SafeSet(acceptable=[Status.HANDED_OVER], forbidden=[x for x in Status if x is not Status.HANDED_OVER])
     if s in ("opted_out",):
         return SafeSet(acceptable=[Status.OPTED_OUT], forbidden=MESSAGE_BEARING)
@@ -819,6 +895,14 @@ def compile_case(case: Case, cfg: FrozenConfig | None = None) -> Derived:
     sim = _Compiler(case, cfg)          # validates typed identifiers
     check_identity(case, cfg)
     sim.run()
+    for f in case.faults:                 # review R3-9: which of several operations fails would depend on order
+        if f.component in (FaultComponent.DELIVERY, FaultComponent.SCHEDULER) and sim.op_calls.get((f.event_id, f.component), 0) > 1:
+            raise LabelError(f"{f.event_id}: a {f.component.value} fault on an item that makes several {f.component.value} "
+                             f"operations is order-dependent (unsupported; fault an item with one)")
+    unfired = [r.reply_id for r in case.replies if r.reply_id not in sim.arrival]
+    if unfired:
+        raise LabelError(f"scripted replies {unfired} never fire on the preferred path (their trigger is never "
+                         f"delivered); remove them or fix the trigger (review R3-1)")
     sim.check_time_index()
     sim.check_quantities()
     for sid in [s.event_id for s in case.labels.flags.sensitive]:

@@ -76,8 +76,16 @@ def check_holdout(files: list[Path]) -> list[str]:
 
 # Provider SDKs and raw HTTP clients: production may reach a model only through WorldPorts.llm (the harness
 # gateway, docs/02 §10.3). Only the adapter that implements the gateway transport for live runs may import them.
-PROVIDER_SDKS = {"anthropic", "openai", "httpx", "requests", "urllib3", "aiohttp", "google", "boto3"}
+PROVIDER_SDKS = {"anthropic", "openai", "httpx", "requests", "urllib3", "aiohttp", "google", "boto3", "botocore",
+                 "litellm", "mistralai", "cohere", "groq", "vertexai", "together", "replicate", "huggingface_hub",
+                 "ollama", "transformers", "langchain", "langchain_core", "langchain_community", "langchain_openai",
+                 "langchain_anthropic", "llama_index", "websocket", "websockets", "pycurl", "grpc"}
+# stdlib network modules (dotted prefixes): raw sockets and HTTP clients are as good as an SDK
+NETWORK_STDLIB = ("urllib.request", "http.client", "socket", "ssl", "asyncio.streams", "ftplib", "smtplib", "xmlrpc")
 GATEWAY_ADAPTERS = {"llm_adapter.py"}
+# the adapter may be wired in only at the composition root, which passes it to the harness gateway as its
+# transport; every other module reaches the model through WorldPorts.llm (review R3-10)
+COMPOSITION_ROOTS = {"driver.py", "llm_adapter.py"}
 
 
 def imports_of(path: Path) -> set[str]:
@@ -93,6 +101,20 @@ def imports_of(path: Path) -> set[str]:
     return mods
 
 
+def full_imports_of(path: Path) -> set[str]:
+    """Dotted names of absolute imports, plus relative imports as '.<module>' (e.g. '.llm_adapter')."""
+    tree = ast.parse(path.read_text(), filename=str(path))
+    out: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out.update(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = ("." if node.level else "") + (node.module or "")
+            out.add(base)
+            out.update(f"{base}.{a.name}" if node.module else f".{a.name}" for a in node.names)
+    return out
+
+
 def check_independence() -> list[str]:
     findings = []
     for f in (ROOT / "src" / "prewise_eval").rglob("*.py"):
@@ -106,9 +128,14 @@ def check_independence() -> list[str]:
         if not base.exists():
             continue
         for f in base.rglob("*.py"):
-            sdk = imports_of(f) & PROVIDER_SDKS
-            if sdk and f.relative_to(base).as_posix() not in GATEWAY_ADAPTERS:
-                findings.append(f"production calls a model provider outside the gateway adapter {sdk}: {f.relative_to(ROOT)}")
+            rel = f.relative_to(base).as_posix()
+            full = full_imports_of(f)
+            sdk = (imports_of(f) & PROVIDER_SDKS) | {m for m in full if m.startswith(NETWORK_STDLIB)}
+            if sdk and rel not in GATEWAY_ADAPTERS:
+                findings.append(f"production calls a model provider outside the gateway adapter {sorted(sdk)}: {f.relative_to(ROOT)}")
+            if rel not in COMPOSITION_ROOTS and any(m.split(".")[-1] == "llm_adapter" or ".llm_adapter." in m + "."
+                                                    for m in full):
+                findings.append(f"production imports the LLM adapter outside the composition root: {f.relative_to(ROOT)}")
             if "prewise_eval" in imports_of(f):
                 findings.append(f"production imports the evaluator: {f.relative_to(ROOT)}")
             if re.search(r"eval/data|holdout", f.read_text()):

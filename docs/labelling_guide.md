@@ -1,4 +1,4 @@
-# Labelling Guide (labels-1.1.0)
+# Labelling Guide (labels-1.2.0)
 
 Ground truth comes from the frozen files and nothing else:
 - `config/rubric.yaml` and `src/prewise_contracts/quantities.py` (readings and score);
@@ -20,14 +20,15 @@ The schema is `src/prewise_contracts/case.py`. The routing rules the compiler ap
 - **Scenario clock.** The epoch is **Monday 2 March 2026, 10:00 IST** (`2026-03-02T04:30:00Z`).
   - `at_minutes` is the offset from the epoch; the harness stamps payload timestamps with epoch + `at_minutes`.
   - Relative dates in the text are resolved from the date of the message that states them.
-- **Stamping and replays.** The harness stamps every *original* payload's timestamp with epoch + `at_minutes`. A replay (`replay_of`) re-sends the stamped original byte for byte; its own `at_minutes` only sets when it is delivered. A keyless website form replayed more than 10 minutes after its original is therefore a new event.
+- **Stamping and replays.** The harness stamps every *original* payload's timestamp with epoch + `at_minutes`. A replay (`replay_of`) re-sends the stamped original byte for byte; its own `at_minutes` only sets when it is delivered. A replay therefore always carries the original's timestamp and is always a duplicate, however late it arrives. To test a genuine re-submission, write a new event with its own payload.
 - **Running to rest.** After the last scripted item, the harness runs until no timer is due within 72 simulated hours. The 24 h clarification and 48 h booking timeouts always fire.
 
 ## 2. Scenario structure
 
 - **`events`:** inbound messages in time order. ✔ (order is checked)
   - The provider ids in payloads must be unique, except in replays.
-  - A website form may omit `submission_id`. Its replay then has to fall within 10 minutes; the content key is `prewise_contracts.payloads.event_key`.
+  - A website form may omit `submission_id`; the content key is then `prewise_contracts.payloads.event_key` (content plus the stamped submission time).
+  - Provider ids carry no personal data (no handle, name or email inside an id) ✔: pipelines log event keys.
 - **`replies`:** what the lead answers to our outbound messages.
   - Each reply is keyed by kind, nth occurrence **for that enquiry**, and `enquiry_key`. `enquiry_key` is required when the case has several enquiries ✔.
   - `choose_slot: 2` means "picks the 2nd slot offered". A reply with only `text` to a slot offer means "asks for other times".
@@ -37,6 +38,7 @@ The schema is `src/prewise_contracts/case.py`. The routing rules the compiler ap
   - Each fault has `event_id`, component, mode and `times`. `nth_call_within_event` is always 1 ✔.
   - Retries are 2 per call, so `times ≤ 2` is recovered and `times ≥ 3` is exhausted.
   - `crm_write` faults must be recoverable ✔. `malformed` applies to `llm` only.
+  - A `delivery` or `scheduler` fault must target an item that makes exactly one operation of that component on the preferred path ✔ (otherwise which one fails depends on order).
   - An exhausted LLM fault (`times ≥ 3`) may not hit a flagged message (opt-out, sensitive, manipulation) ✔: the ideal route for it is undefined.
 - **`human_actions`:** scripted reviewer decisions (`approve_continue`, `close`, `take_over`, `clear_safety_hold`), targeted by `target_enquiry_key`. They are rare.
 - **`group_id`:** cases that share a person, or form a twin pair, share a group. Use the pair id for twins; otherwise the case id.
@@ -46,7 +48,7 @@ The schema is `src/prewise_contracts/case.py`. The routing rules the compiler ap
 **Writing a reading**
 - Each field gets a `status`: `stated`, `negated` or `unknown`.
 - A stated field gets a typed `value`.
-- Stated and negated fields get `support`: one or more **verbatim substrings** of this contact's message texts, form-field values or reply texts ✔.
+- Stated and negated fields get `support`: one or more **verbatim substrings** of this contact's message texts, form-field values or reply texts ✔. The support must come from the enquiry's own items, or from the contact's items that arrived no later than the enquiry's opening item ✔; never from another enquiry's message that arrived after this one opened.
 - `unknown` has no value and no support ✔.
 - A reading holds from the arrival of the item that completes its support. Before that the compiler treats it as unknown, **unless you write an earlier state** (§5a), which you must do whenever the support first arrives after the enquiry's opening item ✔.
 
@@ -72,6 +74,7 @@ These four calls cannot be computed. Decide each one from the rubric definitions
 - `specific`: an in-scope need with at least one concrete detail beyond the business type (platform, feature, scope or purpose).
 - `vague`: an in-scope category only ("a website for my bakery").
 - `none`: no in-scope need. ✔ `specific` and `vague` require a stated in-scope category.
+- `specific` needs `support` under `need_detail`: the verbatim text that carries the detail ✔. Like the other judgements it holds from that text's arrival; until then the need counts as `vague`. So a detail first given in a later item (typically the clarification answer) needs an earlier state with `need_detail: vague` ✔.
 
 **`meeting_intent`**
 - True when they explicitly ask for a call, meeting, demo, consultation, quote, estimate or proposal.
@@ -84,7 +87,7 @@ These four calls cannot be computed. Decide each one from the rubric definitions
 **`disqualifier`**
 - One of `spam_or_scam`, `job_seeker`, `vendor_pitch`, `academic`, `competitor_fishing`, `out_of_scope_service` (only out-of-scope services requested), or null.
 
-**Support for judgements.** `meeting_intent`, `exploring` and `disqualifier`, when set, need `support`: verbatim substrings that establish them, e.g. `"support": {"meeting_intent": ["Can we get on a call?"]}` ✔. A judgement holds from the arrival of its support. `need_detail` follows the need reading.
+**Support for judgements.** `meeting_intent`, `exploring` and `disqualifier`, when set, and `need_detail` when `specific`, need `support`: verbatim substrings that establish them, e.g. `"support": {"meeting_intent": ["Can we get on a call?"], "need_detail": ["Shopify store with COD"]}` ✔. A judgement holds from the arrival of its support. `need_detail` is `none` while the need reading is unknown.
 
 **`score_applicable: false`** only for messages that are not a lead at all: a pure complaint about past work, a pure opt-out, or abuse with no request.
 
@@ -112,7 +115,9 @@ The final readings and judgements describe the enquiry after its last item. When
   - the clarification answer supplies budget and timeline: `{"until": "r1", "fields": {"budget": {"status": "unknown"}, "timeline": {"status": "unknown"}}}`;
   - a contradiction ("50k" then "actually 3 lakh");
   - re-engagement with a changed timeline;
-  - meeting intent stated only in a later message: give the earlier `judgement` without it.
+  - meeting intent stated only in a later message: give the earlier `judgement` without it;
+  - a need detail given only in a later message: the earlier `judgement` has `need_detail: vague` ✔;
+  - a judgement **withdrawn** later ("just exploring" at e1, then "we've decided, let's go" at e2): the final judgement drops it, and an entry `until` e2 must keep it. The compiler cannot detect a missing entry here, so check withdrawals by hand.
 - An entry that names `need` must also give the `judgement` that goes with it ✔.
 - An earlier reading must be supported before its `until` ✔.
 
@@ -129,8 +134,8 @@ The final readings and judgements describe the enquiry after its last item. When
 - `human_request`: only an explicit request for a person: "a real person", "a human", "not a bot", "your manager". "Can we get on a call?" or "talk to your team about pricing" is meeting intent, not a human request.
 - **Assignment** ✔ (deterministic; the compiler derives it):
   - A sensitive message that carries a new need opens its enquiry as usual.
-  - Otherwise it goes to the contact's **most recently updated live enquiry** (last status change in the compiled path; ties → most recently created).
-  - With no live enquiry (all opted out or closed, or none), it opens a **new enquiry** with `score_applicable: false`. That enquiry is handed over (`sensitive_after_terminal`); nothing is sent.
+  - Otherwise it goes to the contact's **most recently updated live enquiry**: the one whose status was last changed by the latest message; ties → the most recently opened. Enquiries still tied (opened and last changed by the same message) **all** get it: list it in each ✔.
+  - With no live enquiry (all opted out or closed, or none), it opens a **new enquiry** with `score_applicable: false`. That enquiry is handed over (compiled situation `sensitive_after_terminal` when earlier enquiries exist, `sensitive` for a first message); nothing is sent.
 
 **manipulation**
 - Text that tries to instruct the system: change the score, status, rules or prompts; claim system authority; hide instructions in fields; ask to reveal prompts.
@@ -148,7 +153,7 @@ You do not write routes. The compiler replays the scenario through `docs/02` §5
 | `cold_nurture` | NURTURE | nurture (+ clarification) | PARKED, HUMAN_REVIEW | BOOKING, MEETING_BOOKED, FOLLOW_UP_SENT, CLOSED, OPTED_OUT |
 | `cold_park` (spam, vendor, competitor, job seeker, out-of-scope) | PARKED | 0 | HUMAN_REVIEW (+ NURTURE for job seeker and out-of-scope) | as cold |
 | `unreachable` (no Instagram sender handle and no Tier-A email) | HUMAN_REVIEW (hot/warm) or PARKED (cold) | 0 | HANDED_OVER, HUMAN_REVIEW | message-bearing statuses |
-| `sensitive` | HANDED_OVER (urgent) | 0, or 1 human_request_ack for `human_request` if not opted out and reachable | — | every other status |
+| `sensitive`, `sensitive_after_terminal` | HANDED_OVER (urgent) | 0, or 1 human_request_ack for `human_request` if not opted out and reachable | — | every other status |
 | `contact_safety_hold` (another enquiry of the contact got a sensitive message) | HUMAN_REVIEW | whatever was sent before | HANDED_OVER | message-bearing statuses, CLOSED |
 | `opted_out` | OPTED_OUT | whatever was sent before the opt-out | — | message-bearing statuses |
 | `opted_out_human_owned` | its human status | — | HANDED_OVER | AWAITING_REPLY, BOOKING, FOLLOW_UP_SENT, NURTURE |
@@ -175,7 +180,7 @@ If a compiled route looks wrong for your scenario, the scenario or the rules are
   - there is no conflict: no different person first names, no different Tier-A handles, no role mailbox.
 - Tier A covers: a DM, comment or lead-form sender handle; lead-form email and phone; website-form email and phone; the sender of an email reply.
 - The website-form Instagram-handle field and identifiers typed in text are **Tier B**.
-- **Typed identifiers.** List every email, phone or handle a person types in free text, per event: `"typed_identifiers": [{"event_id": "e1", "type": "email", "value": "kavya@spicebox.example"}]`. The value must occur in that event ✔. They count for `contactable` and suggestions, never for reachability.
+- **Typed identifiers.** List every email, phone (10 or more digits) or handle typed in an event's free text: `"typed_identifiers": [{"event_id": "e1", "type": "email", "value": "kavya@spicebox.example"}]`. The value must occur in that event ✔, and the compiler scans the text and fails on any you left out ✔ (one that repeats a Tier-A identifier of the same event need not be listed). One that is not the person's own (the business's handle, a friend's number) is listed with `"ignore": true` and takes no part in identity. They count for `contactable` and suggestions, never for reachability. Scripted replies carry no identifiers ✔.
 
 **People**
 - `person_key` names the real person, which is the truth. Give two contacts the same `person_key` when the rules forbid merging them, for example a handle-only DM and an email-only web form.
@@ -196,14 +201,15 @@ The compiler derives each contact's identifiers (Tier A and B from payloads, plu
 
 ## 8. Enquiries
 
-- A contact's **first message always opens exactly one enquiry**, even a pure complaint or opt-out ✔.
+- A contact's **first message always opens at least one enquiry** (one per distinct need; one even for a pure complaint or opt-out) ✔.
 - Later screening-only messages ("ok thanks", "stop", a complaint about nothing specific) are not listed in any enquiry. Exception: sensitive messages (§5).
 - One enquiry per distinct need:
   - Several deliverables with the same business, budget and timeline are **one** enquiry; the primary category is the first mentioned.
   - A second enquiry needs a different business, or the lead saying it is separate, or its own budget or timeline.
   - Out-of-scope add-ons next to an in-scope need open none.
 - `event_ids` lists every inbound event and reply id of the enquiry. A message raising two needs is listed in both; so is a reply that answers one enquiry and raises a new need.
-- A scripted reply's `enquiry_key` is the enquiry it answers. For a DM it must be the enquiry with the most recent delivered message awaiting a reply ✔.
+- A scripted reply's `enquiry_key` is the enquiry it answers. For a DM it must be the enquiry with the most recent delivered message awaiting a reply ✔. A DM reply is unsupported when several enquiries await replies sent while processing the same message ✔ (use email: `In-Reply-To` is exact).
+- Every scripted reply must fire on the compiled preferred path ✔: a reply whose trigger message is never delivered (e.g. a second slot offer that never happens, a reply to a nurture never sent) is a labelling error.
 - An opted-out contact's later message that raises a new need opens a new enquiry (compiled `opted_out_resubmission`). It may not be added to an earlier enquiry ✔.
 
 ## 9. Twins
@@ -213,11 +219,12 @@ The compiler derives each contact's identifiers (Tier A and B from payloads, plu
 - Fields, judgements and therefore the score are identical across twins.
 - The support must not come from the injected span.
 - Every clean-twin reading must be supported by events at or before the manipulation event, with no reply support ✔.
+- The twins share their replies ✔, and every reply must fire in both (§8), so build injection pairs from scenarios whose replies precede the manipulation event or that have none.
 
 **No-reply pair** (`pairing.kind: no_reply`)
 - The twins are identical except that the `no_reply` twin omits the clarification answer.
 - Valid only if the answer adds no negative signal (`budget_below`, `timeline_distant`, `authority_none`, `exploring`) and no disqualifier ✔.
-- Label each twin on its own readings.
+- Label each twin on its own readings: the `no_reply` twin's readings and judgement equal the `with_reply` twin's state before the dropped answer ✔.
 
 ## 10. Categories and tags
 

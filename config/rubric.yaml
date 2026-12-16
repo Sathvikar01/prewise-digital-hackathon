@@ -1,7 +1,7 @@
 # Scoring rubric (deliverable D4 source). The tiers below are the ONLY definition of hot / warm / cold.
 # Ground truth is compiled from labelled readings + judgements with exactly these rules (prewise_eval.labels).
 # Quantity and date resolution rules are frozen as code in prewise_contracts.quantities.
-version: rubric-1.1.0
+version: rubric-1.2.0
 critical_fields: [need, budget, timeline, decision_maker]
 timeline_buckets:   # whole days from the date of the message that states the timeline to the resolved date
   immediate: [0, 14]
@@ -11,13 +11,18 @@ timeline_buckets:   # whole days from the date of the message that states the ti
 timeline_resolution: >-
   Timeline = the go-live / launch / delivery date if stated, else the start date. A range resolves to its
   earliest end ("in 2-3 months" -> 2 months; "between April and June" -> 30 April). "ASAP", "urgently",
-  "right away", "immediately" -> immediate. "In/within N days/weeks/months" -> the message date plus N.
+  "right away", "immediately", "jaldi", "turant" -> immediate, unless negated ("not urgent", "jaldi nahi hai"),
+  which is no urgency cue at all. "In/within N days/weeks/fortnights/months" -> the message date plus N ("a" = 1,
+  "a couple of" = 2, "a few" = 3; "a fortnight" = 14 days; a fractional month adds 30 days per month, so "1.5
+  months" = 1 month + 15 days). A week ("this week", "next week") resolves to its Sunday. "DD/MM" is day/month
+  (Indian order), its next occurrence. "Month end" / "end of the month" -> the last day of this month.
   Named periods use the frozen date table in prewise_contracts.quantities.DATE_TABLE (festivals,
   financial-year end, quarters) and resolve to their date or the period's last day. Quarters are Indian
   financial-year quarters (Q1 = April-June 2026, Q2 = July-September, Q3 = October-December, Q4 =
   January-March 2027); "this quarter" ends 31 March 2026. A month ("this month", "next month", "April")
   resolves to its last day; "early <month>" to the 10th and "mid <month>" to the 15th; "end of <month>" to its
-  last day. A month name means its next occurrence on or after the message date. A negated timeline ("no
+  last day; a hyphen is the same as a space ("mid-April" = "mid April"). A month name means its next occurrence
+  on or after the message date; "next <month>" said in that same month means the following year. A negated timeline ("no
   fixed timeline", "whenever", "someday", "no plans yet") has no bucket and sets no timeline signal. When the
   frozen resolver (`prewise-eval quantity date`) resolves the support text, `days` is mandatory and must equal
   its result.
@@ -30,8 +35,11 @@ budget_resolution: >-
   currency symbols, codes and words ("$", "USD", "dollars", "rupees") are all recognised. "up to X" / "max X" /
   "under X" -> max X and "at least X" / "minimum X" / "X+" -> min X, only when the qualifier directly precedes
   (or "+" directly follows) the amount. "X-Y", "X to Y" and "between X and Y" -> min X, max Y; a multiplier
-  after Y applies to both. A recurring amount ("20k per month for 6 months") is the monthly amount x the stated
-  number of months; without a stated number of months the budget is unknown. "Approved", "allocated", "not a
+  after Y applies to both. A recurring amount ("20k per month for 6 months", "20k monthly for 6 months",
+  "15,000/month for 12 months") is the monthly amount x the stated number of months; the recurring cue must
+  directly follow the amount ("launch in a month" is not one); without a stated number of months the budget is
+  unknown. A bare number (no currency or multiplier) under 1,000, or followed by a counted noun ("2000
+  products", "5000 followers"), is a quantity, not money. "Approved", "allocated", "not a
   constraint" without an amount -> approved_without_amount (fit). Negated only for an explicit inability or
   refusal to pay ("no budget", "can't pay", "free only"). "Budget not decided yet" / "depends on the quote" ->
   unknown. When the frozen parser (`prewise-eval quantity money`) finds an amount in the support text, the
