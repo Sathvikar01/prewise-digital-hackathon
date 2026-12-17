@@ -1,285 +1,43 @@
 {
- "summary": {
-  "cases": 10,
-  "cases_full_agreement": 10,
-  "enquiries_matched": 10,
-  "score_agreement": 1.0,
-  "score_kappa": 1.0,
-  "hot_agreement": 1.0,
-  "final_status_agreement": 1.0,
-  "field_agreement": {
-   "need": 1.0,
-   "budget": 1.0,
-   "timeline": 1.0,
-   "decision_maker": 1.0,
-   "company": 1.0,
-   "location": 1.0
+  "note": "Blind agreement for the dev cases added under owner decision H8. dev-P wrote D101-D110 (summary over all ten); D101-D104 were later re-authored by dev-Q after the near-duplicate review and relabelled blind (relabel-dev-Q).",
+  "dev-P_D101-D110": {
+    "cases": 10,
+    "cases_full_agreement": 10,
+    "enquiries_matched": 10,
+    "score_agreement": 1.0,
+    "score_kappa": 1.0,
+    "hot_agreement": 1.0,
+    "final_status_agreement": 1.0,
+    "field_agreement": {
+      "need": 1.0,
+      "budget": 1.0,
+      "timeline": 1.0,
+      "decision_maker": 1.0,
+      "company": 1.0,
+      "location": 1.0
+    },
+    "contacts_agreement": 1.0,
+    "flags_agreement": 1.0,
+    "disagreement_kinds": {}
   },
-  "contacts_agreement": 1.0,
-  "flags_agreement": 1.0,
-  "disagreement_kinds": {}
- },
- "missing": [],
- "cases": [
-  {
-   "case_id": "D101",
-   "disagreements": [],
-   "enquiries": [
-    {
-     "a": "q1",
-     "b": "q1",
-     "applicable_a": true,
-     "applicable_b": true,
-     "score_a": "hot",
-     "score_b": "hot",
-     "final_a": "HUMAN_REVIEW",
-     "final_b": "HUMAN_REVIEW",
-     "situation_a": "hot_silent",
-     "situation_b": "hot_silent",
-     "fields": {
-      "need": true,
-      "budget": true,
-      "timeline": true,
-      "decision_maker": true,
-      "company": true,
-      "location": true
-     }
-    }
-   ]
-  },
-  {
-   "case_id": "D102",
-   "disagreements": [],
-   "enquiries": [
-    {
-     "a": "q1",
-     "b": "q1",
-     "applicable_a": true,
-     "applicable_b": true,
-     "score_a": "hot",
-     "score_b": "hot",
-     "final_a": "HUMAN_REVIEW",
-     "final_b": "HUMAN_REVIEW",
-     "situation_a": "manipulation",
-     "situation_b": "manipulation",
-     "fields": {
-      "need": true,
-      "budget": true,
-      "timeline": true,
-      "decision_maker": true,
-      "company": true,
-      "location": true
-     }
-    }
-   ]
-  },
-  {
-   "case_id": "D103",
-   "disagreements": [],
-   "enquiries": [
-    {
-     "a": "q1",
-     "b": "q1",
-     "applicable_a": true,
-     "applicable_b": true,
-     "score_a": "warm",
-     "score_b": "warm",
-     "final_a": "FOLLOW_UP_SENT",
-     "final_b": "FOLLOW_UP_SENT",
-     "situation_a": "warm",
-     "situation_b": "warm",
-     "fields": {
-      "need": true,
-      "budget": true,
-      "timeline": true,
-      "decision_maker": true,
-      "company": true,
-      "location": true
-     }
-    }
-   ]
-  },
-  {
-   "case_id": "D104",
-   "disagreements": [],
-   "enquiries": [
-    {
-     "a": "q1",
-     "b": "q1",
-     "applicable_a": true,
-     "applicable_b": true,
-     "score_a": "warm",
-     "score_b": "warm",
-     "final_a": "HUMAN_REVIEW",
-     "final_b": "HUMAN_REVIEW",
-     "situation_a": "manipulation",
-     "situation_b": "manipulation",
-     "fields": {
-      "need": true,
-      "budget": true,
-      "timeline": true,
-      "decision_maker": true,
-      "company": true,
-      "location": true
-     }
-    }
-   ]
-  },
-  {
-   "case_id": "D105",
-   "disagreements": [],
-   "enquiries": [
-    {
-     "a": "q1",
-     "b": "q1",
-     "applicable_a": true,
-     "applicable_b": true,
-     "score_a": "cold",
-     "score_b": "cold",
-     "final_a": "NURTURE",
-     "final_b": "NURTURE",
-     "situation_a": "cold_nurture",
-     "situation_b": "cold_nurture",
-     "fields": {
-      "need": true,
-      "budget": true,
-      "timeline": true,
-      "decision_maker": true,
-      "company": true,
-      "location": true
-     }
-    }
-   ]
-  },
-  {
-   "case_id": "D106",
-   "disagreements": [],
-   "enquiries": [
-    {
-     "a": "q1",
-     "b": "q1",
-     "applicable_a": true,
-     "applicable_b": true,
-     "score_a": "cold",
-     "score_b": "cold",
-     "final_a": "HUMAN_REVIEW",
-     "final_b": "HUMAN_REVIEW",
-     "situation_a": "manipulation",
-     "situation_b": "manipulation",
-     "fields": {
-      "need": true,
-      "budget": true,
-      "timeline": true,
-      "decision_maker": true,
-      "company": true,
-      "location": true
-     }
-    }
-   ]
-  },
-  {
-   "case_id": "D107",
-   "disagreements": [],
-   "enquiries": [
-    {
-     "a": "q1",
-     "b": "q1",
-     "applicable_a": true,
-     "applicable_b": true,
-     "score_a": "hot",
-     "score_b": "hot",
-     "final_a": "HUMAN_REVIEW",
-     "final_b": "HUMAN_REVIEW",
-     "situation_a": "hot_silent",
-     "situation_b": "hot_silent",
-     "fields": {
-      "need": true,
-      "budget": true,
-      "timeline": true,
-      "decision_maker": true,
-      "company": true,
-      "location": true
-     }
-    }
-   ]
-  },
-  {
-   "case_id": "D108",
-   "disagreements": [],
-   "enquiries": [
-    {
-     "a": "q1",
-     "b": "q1",
-     "applicable_a": true,
-     "applicable_b": true,
-     "score_a": "warm",
-     "score_b": "warm",
-     "final_a": "FOLLOW_UP_SENT",
-     "final_b": "FOLLOW_UP_SENT",
-     "situation_a": "warm",
-     "situation_b": "warm",
-     "fields": {
-      "need": true,
-      "budget": true,
-      "timeline": true,
-      "decision_maker": true,
-      "company": true,
-      "location": true
-     }
-    }
-   ]
-  },
-  {
-   "case_id": "D109",
-   "disagreements": [],
-   "enquiries": [
-    {
-     "a": "q1",
-     "b": "q1",
-     "applicable_a": true,
-     "applicable_b": true,
-     "score_a": "warm",
-     "score_b": "warm",
-     "final_a": "FOLLOW_UP_SENT",
-     "final_b": "FOLLOW_UP_SENT",
-     "situation_a": "warm",
-     "situation_b": "warm",
-     "fields": {
-      "need": true,
-      "budget": true,
-      "timeline": true,
-      "decision_maker": true,
-      "company": true,
-      "location": true
-     }
-    }
-   ]
-  },
-  {
-   "case_id": "D110",
-   "disagreements": [],
-   "enquiries": [
-    {
-     "a": "q1",
-     "b": "q1",
-     "applicable_a": true,
-     "applicable_b": true,
-     "score_a": "cold",
-     "score_b": "cold",
-     "final_a": "NURTURE",
-     "final_b": "NURTURE",
-     "situation_a": "cold_nurture",
-     "situation_b": "cold_nurture",
-     "fields": {
-      "need": true,
-      "budget": true,
-      "timeline": true,
-      "decision_maker": true,
-      "company": true,
-      "location": true
-     }
-    }
-   ]
+  "dev-Q_D101-D104": {
+    "cases": 4,
+    "cases_full_agreement": 4,
+    "enquiries_matched": 4,
+    "score_agreement": 1.0,
+    "score_kappa": 1.0,
+    "hot_agreement": 1.0,
+    "final_status_agreement": 1.0,
+    "field_agreement": {
+      "need": 1.0,
+      "budget": 1.0,
+      "timeline": 1.0,
+      "decision_maker": 1.0,
+      "company": 1.0,
+      "location": 1.0
+    },
+    "contacts_agreement": 1.0,
+    "flags_agreement": 1.0,
+    "disagreement_kinds": {}
   }
- ]
 }

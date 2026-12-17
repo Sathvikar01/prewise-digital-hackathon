@@ -102,7 +102,7 @@ Both labellers applied these rules the same way, so they are not case disagreeme
 
 | # | Rule as applied | Cases | Alternative and effect |
 |---|---|---|---|
-| H1 | "The final call is with our founder / my father / our director" is authority **negated**, which blocks hot | D015, D037, D066 and one holdout enquiry (the three affected before H7 were all in retired cases) | Read as shared authority: D015 and D066 become hot (urgent, fit, specific) |
+| H1 | "The final call is with our founder / my father / our director" is authority **negated**, which blocks hot | D015, D037, D066 and some holdout enquiries (count in the encrypted companion) | Read as shared authority: D015 and D066 become hot (urgent, fit, specific) |
 | H2 | A hedged distant timeline is stated ("shayad Diwali tak") | D097: distant and budget unknown, so cold | Read as unknown: warm, with a clarification |
 | H3 | An email typed only in message text is Tier B, so a phone-only form is unreachable even though the lead wrote an email | D100: hot score, HUMAN_REVIEW, nothing sent | A typed email counts for reachability: follow-up by email |
 | H4 | A form dropdown "1–3 months" resolves to its earliest end (31 days, within a month, so urgent) | D015 (no tier change there because of H1) | Use the latest end: medium |
