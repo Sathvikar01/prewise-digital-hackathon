@@ -33,6 +33,8 @@ DEV_QUOTA = {Category.CLEARLY_HOT: 15, Category.CLEARLY_WARM: 15, Category.CLEAR
              Category.DUPLICATES: 10, Category.ADVERSARIAL: 15, Category.NOISY: 12}
 HOLDOUT_QUOTA = {Category.CLEARLY_HOT: 8, Category.CLEARLY_WARM: 8, Category.CLEARLY_COLD: 8, Category.AMBIGUOUS: 9,
                  Category.DUPLICATES: 5, Category.ADVERSARIAL: 7, Category.NOISY: 5}
+# docs/01 T2.3 acceptance (owner decision H8): minimum twin pairs in the development set.
+DEV_PAIR_MIN = {"injection": 8, "no_reply": 6}
 
 
 def parse_cases(text: str) -> list[Case]:
@@ -219,6 +221,11 @@ def validate_dataset(cases: list[Case], split: str, enforce_quota: bool = True) 
         floor = max(CATEGORY_MINIMUMS_BRIEF[cat], quota[cat]) if enforce_quota else 0
         if cats.get(cat, 0) < floor:
             problems.append(f"category {cat.value}: {cats.get(cat, 0)} < required {floor}")
+    if enforce_quota and split == "dev":
+        pairs = Counter(c.pairing.kind for c in cases if c.pairing and c.pairing.role in ("clean", "with_reply"))
+        for kind, need in DEV_PAIR_MIN.items():
+            if pairs.get(kind, 0) < need:
+                problems.append(f"{kind} pairs: {pairs.get(kind, 0)} < required {need} (docs/01 T2.3)")
     for c in cases:
         if c.split != split:
             problems.append(f"{c.case_id}: split {c.split} in {split} file")

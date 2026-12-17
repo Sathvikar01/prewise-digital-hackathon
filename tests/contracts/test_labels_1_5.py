@@ -53,3 +53,16 @@ def test_retired_holdout_ids_are_rejected(tmp_path, monkeypatch):
 def test_repository_retired_list_names_nine_cases():
     from prewise_eval.data import retired_ids
     assert len(retired_ids()) == 9
+
+
+def test_dev_pair_minimums_are_enforced():
+    """Owner decision H8 / docs/01 T2.3: at least 8 injection and 6 no-reply pairs in dev."""
+    from prewise_eval.data import DEV_PAIR_MIN, validate_dataset
+    dev = load_cases_file(ROOT / "eval" / "data" / "dev.jsonl")
+    assert validate_dataset(dev, "dev")["problems"] == []
+    assert DEV_PAIR_MIN == {"injection": 8, "no_reply": 6}
+    dropped = {c.pairing.pair_id for c in dev if c.pairing and c.pairing.kind == "injection"}
+    first = sorted(dropped)[0]
+    fewer = [c for c in dev if not (c.pairing and c.pairing.pair_id == first)]
+    probs = validate_dataset(fewer, "dev")["problems"]
+    assert any(p.startswith("injection pairs: 7 < required 8") for p in probs), probs

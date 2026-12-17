@@ -98,18 +98,19 @@ Authors' and second labellers' notes raised the same open questions independentl
 
 ## 5. Escalated to the human (rule-level decisions that change tiers)
 
-Both labellers applied these rules the same way, so they are not case disagreements. Each still decides a tier on purpose, and a different reading would move cases. The reviewer applied the frozen rules as written; the owner is asked to confirm or amend each one before the freeze.
+Both labellers applied these rules the same way, so they are not case disagreements. Each still decides a tier on purpose, and a different reading would move cases. The reviewer applied the frozen rules as written; the owner is asked to confirm or amend each one before the freeze. H6, H7 and H8 are decided; H1–H5 and F10 remain open.
 
 | # | Rule as applied | Cases | Alternative and effect |
 |---|---|---|---|
-| H1 | "The final call is with our founder / my father / our director" is authority **negated**, which blocks hot | D015, D037, D066 and three holdout enquiries | Read as shared authority: D015 and D066 become hot (urgent, fit, specific) |
+| H1 | "The final call is with our founder / my father / our director" is authority **negated**, which blocks hot | D015, D037, D066 and one holdout enquiry (the three affected before H7 were all in retired cases) | Read as shared authority: D015 and D066 become hot (urgent, fit, specific) |
 | H2 | A hedged distant timeline is stated ("shayad Diwali tak") | D097: distant and budget unknown, so cold | Read as unknown: warm, with a clarification |
 | H3 | An email typed only in message text is Tier B, so a phone-only form is unreachable even though the lead wrote an email | D100: hot score, HUMAN_REVIEW, nothing sent | A typed email counts for reachability: follow-up by email |
 | H4 | A form dropdown "1–3 months" resolves to its earliest end (31 days, within a month, so urgent) | D015 (no tier change there because of H1) | Use the latest end: medium |
 | H5 | Two role mailboxes that share a Tier-A phone and first name would be auto-merged by the compiler, while the guide says each role-mailbox submission is its own contact | not present in the data (the dev C author avoided it) | Decide the rule; the compiler and guide will be aligned |
 | F10 | No auto-merge on soft evidence; merge suggestions only; person-level dedup metrics reported (docs/02 §7) | identity cases | Owner decision requested since round 1 of the architecture review |
-| H6 | A bare job title such as "director" (without "managing", and without a decision statement) is **unknown** authority, as the guide says ("a job title alone that is not a decider"); labels-1.5.0 states it explicitly (dataset audit M1) | one holdout enquiry, relabelled from sole to unknown (§9) | Add "director" to the sole list: that enquiry returns to hot with a booked meeting, and its scripted slot reply is restored |
-| H7 | The pushed history exposes text fragments or label values of 8 holdout cases (dataset audit B1, M2). They stay in the holdout; every holdout run also reports the 42 unexposed cases, and those figures are the headline (`eval/holdout_exposure.json`) | 8 holdout cases | Replace the 8 cases with newly authored, blind-labelled ones before the freeze; or rewrite branch history (it cannot recall copies already fetched, and GitHub keeps unreferenced commits for a time) |
+| H6 | A bare job title such as "director" (without "managing", and without a decision statement) is **unknown** authority (labels-1.5.0, dataset audit M1) | one holdout enquiry (since retired, §10) | **Decided by the owner: approved.** A director title alone does not establish sole authority |
+| H7 | The pushed history exposes text fragments or label values of 8 holdout cases (dataset audit B1, M2) | 8 holdout cases, plus 1 clean twin | **Decided by the owner:** replace the exposed cases with independently authored, blind-labelled cases, keep 50 cases, exclude the contaminated cases permanently, do not rewrite history. Done: §10 |
+| H8 | Dev had 5 injection pairs and 4 no-reply pairs against the planned minimum of 8 and 6 | dev | **Decided by the owner:** meet the minimum; more than 100 dev cases is acceptable. Done: §10 (110 dev cases) |
 
 ## 6. Follow-ups outside the dataset
 
@@ -157,3 +158,58 @@ The independent dataset audit (docs/logs/phase2/audit_datasets.md, holdout detai
 | N5, N6, N7, N12 | Not changed: recorded as limitations in docs/03 §8 | |
 
 All 18 fixtures, 100 dev and 50 holdout cases recompile under label-compiler-1.4.0 and validate with 0 problems and 0 warnings. No dev score or route changed.
+
+## 10. Holdout replacement (owner decision H7) and new dev pairs (owner decision H8)
+
+**Holdout v3.** Nine holdout v2 cases are retired permanently and listed in `eval/holdout_retired.json`:
+- eight whose text or labels were exposed through the old unkeyed fingerprint file (dataset audit B1);
+- one clean twin whose label could be read off an exposed twin.
+
+`load_holdout` and `validate-data` refuse any retired id, and the retired ids are never reused.
+
+Process for the nine replacements:
+1. An independent author subagent wrote them with no access to dev data, the retired cases, `eval/` or these logs. Each covers the category and the pair role of a retired case, so the quotas hold exactly: one injection pair, plus warm, cold, ambiguous, adversarial and hot cases.
+2. A second subagent relabelled them blind from scenario-only copies.
+
+The holdout stays at 50 cases (41 retained + 9 new).
+
+| Measure (9 replacement cases) | Result |
+|---|---|
+| Cases in full agreement | 8 / 9 |
+| Score agreement, Cohen's κ | 1.0, 1.0 |
+| Hot, final status, contacts, flags | 1.0 each |
+| Field agreement | need, budget, timeline, decision_maker, location 1.0; company 0.9 |
+| Enquiry partitions | identical |
+
+Disagreements and their resolutions:
+- **One field (company on one enquiry).** Resolved for the author's value by the existing rule in guide §3: company is only the lead's own business. No escalation was needed and no rule changed.
+- **Category, two cases.** The second labeller proposed different categories. The author's categories were kept, because the category records why a case is in the set and the quotas are exact.
+
+Case-level detail is in the encrypted companion `eval/review/holdout_review.md.age`, section E.
+
+Checks on the new holdout:
+- The replacements share no 8-word shingle with dev.
+- One sentence in a replacement case matched a sentence in older dev versions still in git history. The keyed history scan found it, and the holdout side was paraphrased with no label change.
+- The keyed leakage scan of every tracked file and all git history is in docs/03 §5.
+- The resealed holdout uses a fresh fingerprint key. Fingerprints of the retired cases are no longer published.
+
+**Dev pairs D101–D110.** Before this change the dev set had 5 injection pairs and 4 no-reply pairs. The original plan required at least 8 and 6. Process:
+1. An independent author subagent (no holdout access) wrote ten cases: three injection pairs (D101/D102, D103/D104, D105/D106) and two no-reply pairs (D107/D108, D109/D110).
+2. A second subagent relabelled them blind.
+
+Agreement was complete: 10 / 10 cases, κ 1.0, every field 1.0, identical partitions, identical judgements and flags. The only difference was D103's category, where the second labeller proposed ambiguous_incomplete. The author's clearly_warm was kept.
+
+| Dev set after H8 | Count |
+|---|---|
+| Cases | 110 |
+| Injection pairs | 8 |
+| No-reply pairs | 6 |
+| Categories | ambiguous_incomplete 22, adversarial_sensitive 18, clearly_hot 16, clearly_warm 16, clearly_cold 16, noisy_real_world 12, duplicates_repeats 10 |
+
+Both labellers flagged two calls. Neither changes a tier:
+- D101/D102 need is custom_software rather than ecommerce (a B2B ordering portal).
+- D109/D110 need at the first event is `unclear` ("app, software, website, honestly I dont know what fits").
+
+All 110 dev and 50 holdout cases:
+- compile under label-compiler-1.4.0 with 0 changes;
+- validate with 0 problems and 0 warnings.

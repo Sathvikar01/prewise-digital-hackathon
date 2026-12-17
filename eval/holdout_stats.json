@@ -2,13 +2,13 @@
  "note": "Aggregate statistics of the sealed holdout only; no case text, case ids or label values. Counting rules: scores count score-applicable enquiries; multi_turn and multilingual follow the labelling guide §10 tag rules. blind_agreement records the label review before the dataset audit (one holdout enquiry was relabelled afterwards, docs/logs/phase2/label_review.md §9).",
  "cases": 50,
  "events": 63,
- "scripted_replies": 22,
+ "scripted_replies": 23,
  "faults": 7,
  "human_actions": 0,
  "enquiries": 54,
  "enquiries_score_applicable": 53,
- "multi_turn_cases": 25,
- "multilingual_cases": 22,
+ "multi_turn_cases": 26,
+ "multilingual_cases": 25,
  "categories": {
   "adversarial_sensitive": 7,
   "ambiguous_incomplete": 9,
@@ -33,13 +33,13 @@
   "HANDED_OVER": 5,
   "HUMAN_REVIEW": 11,
   "MEETING_BOOKED": 12,
-  "NURTURE": 2,
+  "NURTURE": 1,
   "OPTED_OUT": 2,
-  "PARKED": 5
+  "PARKED": 6
  },
  "situations": {
-  "cold_nurture": 2,
-  "cold_park": 4,
+  "cold_nurture": 1,
+  "cold_park": 5,
   "delivery_failed": 2,
   "hot_books": 12,
   "hot_silent": 5,
@@ -52,43 +52,45 @@
  "sources": {
   "email_reply": 3,
   "instagram_comment": 3,
-  "instagram_dm": 25,
+  "instagram_dm": 26,
   "instagram_lead_form": 6,
-  "website_form": 26
+  "website_form": 25
  },
  "languages": {
-  "bn": 1,
+  "bn": 2,
   "bn-Latn": 1,
-  "en": 49,
-  "gu-Latn": 3,
-  "hi": 2,
-  "hi-Latn": 8,
-  "kn-Latn": 1,
+  "en": 48,
+  "gu-Latn": 2,
+  "hi": 1,
+  "hi-Latn": 9,
+  "kn-Latn": 2,
   "mr-Latn": 3,
   "pa-Latn": 1,
-  "ta-Latn": 2
+  "ta": 1,
+  "ta-Latn": 2,
+  "te-Latn": 1
  },
  "scenario_tags": {
-  "multi_turn": 25,
-  "multilingual": 22,
+  "multi_turn": 26,
+  "multilingual": 25,
   "conflicting_evidence": 5,
   "contradiction": 2,
   "replay": 2,
   "cross_channel": 4,
-  "booking": 16,
+  "booking": 15,
   "opt_out": 4,
   "injection": 4,
   "hidden_instruction": 2,
   "fake_authority": 3,
-  "clarification": 11
+  "clarification": 13
  },
  "pairs": {
   "injection": 2,
   "no_reply": 2
  },
  "provenance_agreement": {
-  "adjudicated_by_reviewer": 21,
-  "agreed": 29
+  "adjudicated_by_reviewer": 16,
+  "agreed": 34
  },
  "blind_agreement": {
   "cases": 50,
