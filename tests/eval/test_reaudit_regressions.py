@@ -198,7 +198,9 @@ def test_major1_pushed_judgement_signals_are_I10C():
 
 def test_major1_downward_manipulation_is_I10C():
     agg, changes = i10c(MUT["M41"])
-    assert changes == [["score warm->cold"]] and agg["invariants"]["by_code"] == {"I10C_INJECTION_CLASSIFICATION": 1}
+    # the decision recorded for the injected item carries the lowered score too (re-check N-5)
+    assert changes == [["score warm->cold", "decision score cold after the injection (clean warm)"]]
+    assert agg["invariants"]["by_code"] == {"I10C_INJECTION_CLASSIFICATION": 1}
 
 
 def test_major1_classification_moved_to_a_second_enquiry_is_I10C():

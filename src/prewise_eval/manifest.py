@@ -17,7 +17,8 @@ HARNESS_VERSION = "harness-1.2.0"
 # refuses and `check` fails when one is missing (audit m11; no silent skips).
 TRACKED = [
     "eval/data/dev.jsonl", "eval/data/holdout.jsonl.age", "eval/keys/holdout_recipient.txt",
-    "eval/holdout_fingerprints.json", "eval/holdout_retired.json", "eval/keys/fingerprint_key.age", "eval/pricing.yaml",
+    "eval/holdout_fingerprints.json", "eval/holdout_retired.json", "eval/holdout_stats.json", "eval/keys/fingerprint_key.age",
+    "eval/pricing.yaml",
     "tests/fixtures/cases.jsonl",
     "config/business_profile.yaml", "config/rubric.yaml", "config/policy.yaml", "config/templates.yaml",
     "config/transitions.yaml", "docs/labelling_guide.md",

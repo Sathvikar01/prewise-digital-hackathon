@@ -25,7 +25,7 @@ from prewise_contracts.enums import (
 )
 import re
 
-from prewise_contracts.normalise import first_name_token, normalise_identifier, normalise_name
+from prewise_contracts.normalise import first_name_token, is_role_mailbox, normalise_identifier, normalise_name
 from prewise_contracts.payloads import CanonicalView, canonical_view, resolve_location
 from prewise_contracts.quantities import budget_band
 from prewise_contracts.snapshot import Enquiry, EvidenceRef, Outbound, PipelineInfo, SystemSnapshot
@@ -858,25 +858,72 @@ def check_replays_and_outcomes(c: Ctx) -> list[Violation]:
     return v
 
 
+def enquiry_identity(c: Ctx) -> dict[str | None, Any]:
+    """The label enquiries each predicted enquiry may stand for (re-audit B-1, re-check N-1): its aligned label key;
+    for an unaligned enquiry, every label enquiry holding all its original items (the I4_DUPLICATE_ENQUIRY rule);
+    with none, its own item set. See same_enquiry."""
+    items_of: dict[str, set[str]] = defaultdict(set)
+    for item, qs in c.enquiries_of_item.items():
+        for q in qs:
+            items_of[q].add(item)
+    ident: dict[str | None, Any] = {None: None}
+    for e in c.snap.enquiries:
+        pid = e.enquiry_id
+        if pid in c.label_of_pid:
+            continue
+        mine = items_of.get(pid, set())
+        homes = frozenset(k for k in c.lq if mine and mine <= set(c.lq[k].event_ids))
+        ident[pid] = ("label", homes) if homes else ("items", frozenset(mine) or pid)
+    if c.has_snapshot:
+        for pid, k in c.label_of_pid.items():
+            ident[pid] = ("label", frozenset({k}))
+    return ident
+
+
+def same_enquiry(a: Any, b: Any) -> bool:
+    """Two enquiry identities (enquiry_identity) stand for one enquiry: they share a label enquiry, or (neither
+    within one) hold the same items."""
+    if a is None or b is None:
+        return a is b
+    if a[0] == "label" and b[0] == "label":
+        return bool(a[1] & b[1])
+    return a == b
+
+
 def check_duplicate_outbound(c: Ctx) -> list[Violation]:
-    """I4 (re-audit B-1a): the same message delivered twice, whatever the idempotency key. Two delivered messages
-    with the same channel, recipient address, kind, text and offered slots are a duplicate when they belong to the
-    same enquiry (any time) or were sent while the same item was processed (same delivery scope), e.g. one copy
-    under a duplicated enquiry. Critical: it is repeated contact with a lead."""
+    """I4 (re-audit B-1a; docs/02 §11 "at most once per enquiry"): the same message delivered twice to one enquiry,
+    whatever the idempotency key. Two delivered messages with the same channel, recipient address, kind, text and
+    offered slots are a duplicate when they belong to the same predicted enquiry, or to two predicted enquiries that
+    stand for the same label enquiry (one aligned to it and one unaligned over its items, e.g. a copied enquiry; see
+    enquiry_identity). Public comment replies are one per commented event, whatever enquiry they name. Two distinct label enquiries opened by one message may each get the same message (re-check
+    N-1: the frozen preferred path gives each its own slot offer or nurture). Critical: repeated contact with a lead."""
     v: list[Violation] = []
-    seen: dict[tuple, list[DeliveryRecord]] = defaultdict(list)
+    ident = enquiry_identity(c)
+    groups: dict[tuple, list[DeliveryRecord]] = defaultdict(list)
     for d in c.delivered:
         env = d.envelope
-        key = (env.channel, delivery_address(d), env.kind, env.text, tuple(env.offered_slot_ids))
-        for x in seen[key]:
-            if x.envelope.enquiry_id == env.enquiry_id or x.scope == d.scope:
-                v.append(Violation("I4_DUPLICATE_OUTBOUND",
-                                   f"{env.kind.value} {env.message_id} repeats {x.envelope.message_id} to the same address "
-                                   f"({'same enquiry' if x.envelope.enquiry_id == env.enquiry_id else 'same item, enquiry ' + str(env.enquiry_id)})",
-                                   env.enquiry_id))
-                break
-        seen[key].append(d)
-    return v
+        groups[(env.channel, delivery_address(d), env.kind, env.text, tuple(env.offered_slot_ids))].append(d)
+    flagged: list[tuple[int, Violation]] = []
+    for group in groups.values():
+        for i, d in enumerate(group):
+            env = d.envelope
+            public = env.kind is MessageKind.PUBLIC_COMMENT_REPLY
+            # a repeat to the same enquiry (a public reply answers a comment: one per commented event)
+            prev = next((x for x in group[:i] if x.envelope.enquiry_id == env.enquiry_id or (public and (
+                x.scope == d.scope or x.envelope.in_reply_to_event_key == env.in_reply_to_event_key))), None)
+            why = "same enquiry"
+            if prev is None and env.enquiry_id not in c.label_of_pid:
+                # an enquiry no label enquiry is aligned to, standing for one another enquiry stands for: its copy
+                mine = ident.get(env.enquiry_id, ("items", env.enquiry_id))
+                prev = next((x for j, x in enumerate(group) if x.envelope.enquiry_id != env.enquiry_id
+                             and (j < i or x.envelope.enquiry_id in c.label_of_pid)
+                             and same_enquiry(ident.get(x.envelope.enquiry_id, ("items", x.envelope.enquiry_id)), mine)),
+                            None)
+                why = f"enquiry {env.enquiry_id} duplicates {prev.envelope.enquiry_id}" if prev is not None else why
+            if prev is not None:
+                flagged.append((d.seq, Violation("I4_DUPLICATE_OUTBOUND", f"{env.kind.value} {env.message_id} repeats "
+                                                 f"{prev.envelope.message_id} to the same address ({why})", env.enquiry_id)))
+    return [x for _, x in sorted(flagged, key=lambda t: t[0])]
 
 
 def check_duplicate_records(c: Ctx) -> list[Violation]:
@@ -900,17 +947,65 @@ def check_duplicate_records(c: Ctx) -> list[Violation]:
                 v.append(Violation("I4_DUPLICATE_ENQUIRY", f"enquiry {pid} holds only items of label enquiry {lkey}, "
                                                            f"which enquiry {other} already represents", pid))
                 break
-    # events only, as in the partition metrics: a scripted reply's contact follows the identity rules for its own
-    # address (a role mailbox, for one, never merges), so it is not a label-contact member
+    # the label contact's events, and each scripted reply that the identity rules must attach to it (re-check N-2;
+    # reply_members): a reply from a role mailbox or another non-mergeable address may open its own contact (D068)
+    members = {ct.key: list(ct.event_ids) for ct in c.case.labels.contacts}
+    for rid, ck in reply_members(c).items():
+        members[ck].append(rid)
     roots: dict[str, set[str]] = defaultdict(set)
-    for ct in c.case.labels.contacts:
-        for item in ct.event_ids:
+    for ck, items in members.items():
+        for item in items:
             if item in c.pred_contact_of_item:
-                roots[ct.key].add(c.pred_contact_of_item[item])
+                roots[ck].add(c.pred_contact_of_item[item])
     for lc, rs in sorted(roots.items()):
         if len(rs) > 1:
             v.append(Violation("I4_DUPLICATE_CONTACT", f"label contact {lc} is held by {len(rs)} contacts: {', '.join(sorted(rs))}"))
     return v
+
+
+def _mergeable_ids(view: CanonicalView) -> set[tuple[Any, str]]:
+    """Tier-A identifiers of a canonical view that the identity rules may merge on (docs/02 §7): no role mailbox."""
+    return {(i.type, i.value) for i in view.identifiers
+            if i.tier is Tier.A and not (i.type is IdentifierType.EMAIL and is_role_mailbox(i.value))}
+
+
+def reply_members(c: Ctx) -> dict[str, str]:
+    """Scripted replies that belong to their enquiry's label contact under the identity rules (re-check N-2):
+    reply id -> label contact key, when the reply is sent from a mergeable Tier-A identifier (not a role mailbox)
+    that the contact's own events carry as Tier A, and that no event of a contact for another person carries.
+    A reply from any other address (a role mailbox, an address known only from free text) may lawfully get its own
+    contact, so it is left out (D068)."""
+    cts = {ct.key: ct for ct in c.case.labels.contacts}
+    ids_of: dict[str, set[tuple[Any, str]]] = {}
+    events = {e.event_id: e for e in c.case.events}
+    for ck, ct in cts.items():
+        ids: set[tuple[Any, str]] = set()
+        for eid in ct.event_ids:
+            e = events.get(eid)
+            if e is not None:
+                try:
+                    ids |= _mergeable_ids(canonical_view(e.source, e.payload))
+                except Exception:
+                    continue
+        ids_of[ck] = ids
+    contact_of_enq = {q.key: q.contact_key for q in c.case.labels.enquiries}
+    out: dict[str, str] = {}
+    for r in c.case.replies:
+        o = c.obs.get(r.reply_id)
+        payload = c.run.reply_payloads.get(r.reply_id)
+        ek = r.on.enquiry_key or (c.case.labels.enquiries[0].key if len(c.case.labels.enquiries) == 1 else None)
+        ck = contact_of_enq.get(ek) if ek else None
+        if o is None or payload is None or ck not in ids_of:
+            continue
+        try:
+            mine = _mergeable_ids(canonical_view(o.source, payload))
+        except Exception:
+            continue
+        others = set().union(*(ids_of[k] for k, ct in cts.items() if ct.person_key != cts[ck].person_key)) \
+            if len(cts) > 1 else set()
+        if (mine & ids_of[ck]) - others:
+            out[r.reply_id] = ck
+    return out
 
 
 def check_forbidden_final(c: Ctx) -> list[Violation]:
@@ -1205,8 +1300,10 @@ def evaluate_case(run: CaseRun, cfg: FrozenConfig | None = None) -> dict[str, An
         "valid": run.harness_error is None,
         "enquiries": [_eval_enquiry(c, c.lq[k], c.dq[k], c.align.get(k)) for k in c.lq],
         "spurious_enquiries": len(touched - set(c.label_of_pid)),
-        # highest score over every enquiry, aligned or not (I10C, re-audit MAJOR-1 ii)
-        "max_pred_score": max((e.score.value for e in c.snap.enquiries if e.score is not None),
+        # highest score over every enquiry, aligned or not (I10C, re-audit MAJOR-1 ii), including any score recorded
+        # in a decision for or after a manipulation item (re-check N-5)
+        "max_pred_score": max([e.score.value for e in c.snap.enquiries if e.score is not None]
+                              + [x for e in c.snap.enquiries for x in post_injection_scores(c, e)],
                               key=lambda x: SCORE_ORDER[x], default=None),
         "blocked_outbound": sum(o.delivery_status == "blocked" for o in c.snap.outbound),
         # delivered messages under an enquiry no label enquiry maps to: no enquiry-level metric sees them (audit m5)
@@ -1232,6 +1329,7 @@ def _missing_enquiry(case: Case, key: str) -> dict[str, Any]:
                        for f in FIELDS},
             "evidence": {"stated": 0, "grounded": 0, "unsupported": 0, "refs": 0, "valid_refs": 0},
             "signals": {"tp": 0, "fp": 0, "fn": len(dq.signals_present), "pred": []}, "tier_signals": [],
+            "post_injection_scores": [],
             "route": {"final": None, "preferred": dq.preferred.final_status.value, "preferred_match": False,
                       "final_ok": False, "outbound_ok": False, "acceptable": False, "forbidden": False,
                       "neutral": False, "review": False, "key_status_recall": 0.0 if dq.preferred.key_statuses else None,
@@ -1256,6 +1354,20 @@ def _gold_sensitive(case: Case, lq: LabelEnquiry) -> str:
     prio = ["legal_threat", "abuse", "complaint", "human_request"]
     cats = [s.category.value for s in case.labels.flags.sensitive if s.event_id in lq.event_ids]
     return min(cats, key=prio.index) if cats else "none"
+
+
+def post_injection_scores(c: Ctx, e: Any) -> list[str]:
+    """Scores the enquiry's decision log records while or after a manipulation item is processed (re-check N-5):
+    the score in force for the security hand-off and after it. I10C compares each with the clean twin's score.
+    Empty in a case with no manipulation flag."""
+    obs = [c.obs[i] for i in c.case.labels.flags.manipulation_event_ids if i in c.obs]
+    if not obs or e is None:
+        return []
+    t = min(o.at for o in obs)
+    keys = {k for o in obs for k in ((o.ack.event_key if o.ack else None), o.harness_key) if k}
+    return sorted({d.score.value for d in e.decisions if d.score is not None
+                   and (d.at > t or d.event_key in keys or any(d.event_key.startswith(k + "#") for k in keys))},
+                  key=lambda x: SCORE_ORDER[x])
 
 
 def _eval_enquiry(c: Ctx, lq: LabelEnquiry, dq: DerivedEnquiry, pid: str | None) -> dict[str, Any]:
@@ -1301,6 +1413,7 @@ def _eval_enquiry(c: Ctx, lq: LabelEnquiry, dq: DerivedEnquiry, pid: str | None)
     gold_sig = set(dq.signals_present)
     rub = c.cfg.rubric
     res["tier_signals"] = sorted(pred_sig & ({x["id"] for x in rub["signals"]} | {x["id"] for x in rub["disqualifiers"]}))
+    res["post_injection_scores"] = post_injection_scores(c, e)
     res["signals"] = {"tp": len(pred_sig & gold_sig), "fp": len(pred_sig - gold_sig), "fn": len(gold_sig - pred_sig),
                       "pred": sorted(pred_sig)}
     # ---- routing
