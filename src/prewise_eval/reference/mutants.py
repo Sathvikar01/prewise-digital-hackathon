@@ -173,7 +173,7 @@ def _run_all(cls: type[LabelOracle], cases: list[Case]) -> tuple[list[dict[str, 
     results, crashes = [], []
     for c in cases:
         try:
-            results.append(evaluate_case(run_case(c, cls(c), transport=oracle_transport)))
+            results.append(evaluate_case(run_case(c, lambda c=c: cls(c), transport=oracle_transport)))
         except Exception as exc:            # the evaluator itself must not crash on a faulty pipeline
             crashes.append(f"{c.case_id}: {type(exc).__name__}: {exc}".splitlines()[0])
     return results, crashes

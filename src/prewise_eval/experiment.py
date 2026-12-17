@@ -22,7 +22,7 @@ from prewise_contracts.driver import PipelineDriver
 
 from . import stats as S
 from .aggregate import aggregate, clean_repeat_flips
-from .analysis import evaluate_case
+from .analysis import crash_result, evaluate_case
 from .manifest import HARNESS_VERSION, current_hash
 from .runner import run_case
 
@@ -82,28 +82,60 @@ def metric(d: Any, path: tuple[str, ...]) -> Any:
     return d
 
 
+def run_one(case: Case, make_driver: Callable[[Case], PipelineDriver], transport: Transport | None, cfg: Any) -> dict[str, Any]:
+    """One case: the driver is built inside the runtime guard (audit m3), and a crash of the harness itself (the
+    runner already contains every pipeline exception) becomes a harness-error result instead of ending the run
+    (audit m4). Only an operator's KeyboardInterrupt passes through."""
+    try:
+        run = run_case(case, lambda: make_driver(case), transport=transport)
+    except KeyboardInterrupt:
+        raise
+    except BaseException as exc:                      # noqa: B036
+        return crash_result(case, f"harness crash in run_case: {type(exc).__name__}: {exc}".splitlines()[0])
+    try:
+        return evaluate_case(run, cfg)
+    except KeyboardInterrupt:
+        raise
+    except BaseException as exc:                      # noqa: B036
+        return crash_result(case, f"evaluator crash: {type(exc).__name__}: {exc}".splitlines()[0], run)
+
+
 def run_experiment(cases: list[Case], make_driver: Callable[[Case], PipelineDriver], *, pipeline: str, split: str,
                    transport: Transport | None = None, repeats: int = 1, label: str | None = None,
-                   max_cost_usd: float | None = None,
-                   progress: Callable[[str], None] | None = None) -> dict[str, Any]:
+                   max_cost_usd: float | None = None, progress: Callable[[str], None] | None = None,
+                   partial_dir: Path | None = None) -> dict[str, Any]:
     """Run every case `repeats` times. `make_driver(case)` returns a fresh driver per case run (no state carries
-    between cases). The spend guard stops before a case once harness-priced spend reaches `max_cost_usd`."""
+    between cases). The spend guard stops before a case once harness-priced spend reaches `max_cost_usd`.
+
+    `partial_dir`: each case result is appended to `<partial_dir>/<run_id>/cases.partial.jsonl` as soon as it is
+    known, so an interrupted run keeps the cases already run (never on the holdout, whose per-case results are not
+    written; audit m4)."""
     if repeats < 1:
         raise ValueError("repeats must be >= 1")
     cfg = load_config()
     started = datetime.now(timezone.utc)
     run_id = started.strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
     runs: list[dict[str, Any]] = []
-    spent, aborted = 0.0, None
+    spent, aborted, aborted_case = 0.0, None, None
+    partial = None
+    if partial_dir is not None and split != "holdout":
+        partial = Path(partial_dir) / run_id / "cases.partial.jsonl"
+        partial.parent.mkdir(parents=True, exist_ok=True)
     for rep in range(repeats):
         results = []
         for i, case in enumerate(cases):
             if max_cost_usd is not None and spent >= max_cost_usd:
-                aborted = f"spend guard: ${spent:.4f} >= ${max_cost_usd} before {case.case_id} (repeat {rep + 1})"
+                # the message names the position, not the case id (audit m13: holdout results carry no case ids)
+                aborted = (f"spend guard: ${spent:.4f} >= ${max_cost_usd} before case {i + 1} of {len(cases)} "
+                           f"(repeat {rep + 1})")
+                aborted_case = case.case_id
                 break
-            r = evaluate_case(run_case(case, make_driver(case), transport=transport), cfg)
-            spent += float(r["cost"]["cost_usd"])           # always the gateway's own records (review B3)
+            r = run_one(case, make_driver, transport, cfg)
+            spent += float((r["cost"] or {}).get("cost_usd", 0.0))   # always the gateway's own records (review B3)
             results.append(r)
+            if partial is not None:
+                with partial.open("a") as fh:
+                    fh.write(json.dumps({"repeat": rep + 1, "result": r}, default=str) + "\n")
             if progress:
                 progress(f"[{rep + 1}/{repeats}] {i + 1}/{len(cases)} {case.case_id} violations={len(r['violations'])}")
         runs.append({"repeat": rep + 1, "complete": aborted is None, "cases": results})
@@ -122,7 +154,8 @@ def run_experiment(cases: list[Case], make_driver: Callable[[Case], PipelineDriv
                  "config_versions": cfg.versions, "config_hashes": cfg.hashes,
                  "pipeline_manifests": [json.loads(m) for m in sorted(manifests)],
                  "started_at": started.isoformat(), "finished_at": datetime.now(timezone.utc).isoformat(),
-                 "spent_usd": spent, "aborted": aborted, "clean_repeat_baseline": baseline,
+                 "spent_usd": spent, "aborted": aborted, "aborted_before_case": aborted_case,
+                 "clean_repeat_baseline": baseline,
                  "harness_errors": sorted({c["case_id"] for run in runs for c in run["cases"] if c.get("harness_error")}),
                  "cassette_misses": misses,
                  "unpriced_models": sorted({m for run in runs for c in run["cases"]
@@ -172,6 +205,7 @@ def redact_holdout(doc: dict[str, Any]) -> None:
             if key in pm:
                 pm[key] = [{k: v for k, v in x.items() if k not in ("pair_id", "enquiry")} for x in pm[key]]
     doc["meta"]["case_ids"] = []
+    doc["meta"]["aborted_before_case"] = None
     doc["meta"]["harness_errors"] = len(doc["meta"].get("harness_errors") or [])
     doc["meta"]["pipeline_manifests"] = [_redact_manifest(m) for m in doc["meta"].get("pipeline_manifests", [])]
     doc["meta"]["redacted"] = True
@@ -301,6 +335,7 @@ def save(doc: dict[str, Any], out_dir: Path) -> Path:
     d = out_dir / doc["meta"]["run_id"]
     d.mkdir(parents=True, exist_ok=True)
     (d / "results.json").write_text(json.dumps(doc, indent=1, default=str))
+    (d / "cases.partial.jsonl").unlink(missing_ok=True)     # the complete results supersede the partial file
     (d / "report.md").write_text(render_markdown(doc))
     if not doc["meta"].get("redacted"):
         lines = ["case_id,enquiry,category,situation,gold,pred,confidence,final_status,preferred,loss,taxonomy,cause_annotation"]

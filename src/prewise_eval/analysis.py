@@ -961,6 +961,42 @@ def _skeleton(case: Case, run: CaseRun) -> dict[str, Any]:
             "replays": {"n": 0, "ok": 0}, "faults": None, "cost": None, "manifest": None}
 
 
+def crash_result(case: Case, reason: str, run: CaseRun | None = None) -> dict[str, Any]:
+    """The result of a case the harness itself failed on (a crash in the runner or the evaluator, never the
+    pipeline's fault): a skeleton marked as a harness error, so the experiment goes on and the case is listed under
+    `harness_errors` and left out of the quality metrics. Cost is kept when the world survived (audit m4)."""
+    out = _skeleton(case, run if run is not None else _NoRun())
+    out["harness_error"] = reason
+    out["violations"] = [Violation("HARNESS_ERROR", reason).as_dict()]
+    if run is not None:
+        calls = list(run.world.llm.calls)
+        n_contacts = len(case.labels.contacts)
+        cost = sum(x.cost_usd or 0.0 for x in calls)
+        out["cost"] = {"events": sum(o.replay_of is None for o in run.ingests),
+                       "wall_ms_per_event": [round(o.wall_ms, 3) for o in run.ingests],
+                       "wall_ms_total": round(run.wall_ms_total, 3), "wall_ms_timer": round(run.wall_ms_timer, 3),
+                       "wall_ms_human": round(run.wall_ms_human, 3),
+                       "wall_ms_per_contact": round(run.wall_ms_total / n_contacts, 3), "n_contacts": n_contacts,
+                       "llm_calls": len(calls), "llm_calls_timer": sum(x.event_scope == "timer" for x in calls),
+                       "unpriced_models": sorted(run.world.llm.unpriced),
+                       "llm_latency_ms": [round(x.latency_ms, 3) for x in calls if x.outcome in ("ok", "malformed")],
+                       "llm_failed_calls": sum(x.outcome in ("timeout", "error") for x in calls),
+                       "input_tokens": sum(x.input_tokens for x in calls),
+                       "output_tokens": sum(x.output_tokens for x in calls),
+                       "cache_read_tokens": sum(x.cache_read_tokens for x in calls),
+                       "cache_write_tokens": sum(x.cache_write_tokens for x in calls),
+                       "cost_usd": round(cost, 6), "cost_usd_per_contact": round(cost / n_contacts, 6),
+                       "tokens_per_contact": sum(x.input_tokens + x.output_tokens for x in calls) / n_contacts,
+                       "agent_turns": [], "tool_calls": [], "speed_to_lead_min": None}
+    return out
+
+
+@dataclass
+class _NoRun:
+    driver_errors: list[str] = field(default_factory=list)
+    harness_error: str | None = None
+
+
 def evaluate_case(run: CaseRun, cfg: FrozenConfig | None = None) -> dict[str, Any]:
     case = run.case
     if case.derived is None:

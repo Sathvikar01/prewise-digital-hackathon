@@ -153,3 +153,85 @@ def test_x2_mutant_is_caught_by_I4():
     got = codes(ev(M["M34_replay_creates_enquiry"], ["D915"]))
     assert "I4_REPLAY_CREATED" in got and "I4_UNREACHABLE_ENQUIRY" in got
     assert codes(ev(M["M34_replay_creates_enquiry"], ["D901"])) == []      # no replay, no fault
+
+
+# ------------------------------------------------------------------------------------------------ m3, m4
+class Exits(LabelOracle):
+    """Auditor demo SystemExit: the pipeline raises SystemExit on one case."""
+
+    def ingest(self, source, payload, headers=None):
+        if self.case.case_id == "D903":
+            raise SystemExit(2)
+        return super().ingest(source, payload, headers)
+
+
+def test_m4_a_base_exception_from_one_pipeline_does_not_kill_the_run(tmp_path):
+    from prewise_eval.experiment import run_experiment
+    cases = [CASES[i] for i in ("D901", "D902", "D903", "D904", "D905")]
+    doc = run_experiment(cases, Exits, pipeline="exits", split="fixtures", transport=oracle_transport, partial_dir=tmp_path)
+    res = {r["case_id"]: r for r in doc["runs"][0]["cases"]}
+    assert len(res) == 5 and doc["meta"]["aborted"] is None
+    failed = [v for v in res["D903"]["violations"] if v["code"] == "I9_INGEST_FAILED"]
+    assert failed and "SystemExit" in failed[0]["detail"]
+    assert res["D901"]["violations"] == [] and res["D905"]["violations"] == []
+    lines = (tmp_path / doc["meta"]["run_id"] / "cases.partial.jsonl").read_text().splitlines()
+    assert [json.loads(x)["result"]["case_id"] for x in lines] == [c.case_id for c in cases]
+
+
+class Interrupted(LabelOracle):
+    def ingest(self, source, payload, headers=None):
+        if self.case.case_id == "D903":
+            raise KeyboardInterrupt
+        return super().ingest(source, payload, headers)
+
+
+def test_m4_an_interrupt_stops_the_run_but_keeps_the_cases_already_run(tmp_path):
+    import pytest
+    from prewise_eval.experiment import run_experiment
+    cases = [CASES[i] for i in ("D901", "D902", "D903", "D904")]
+    with pytest.raises(KeyboardInterrupt):
+        run_experiment(cases, Interrupted, pipeline="x", split="fixtures", transport=oracle_transport, partial_dir=tmp_path)
+    (run_dir,) = list(tmp_path.iterdir())
+    lines = (run_dir / "cases.partial.jsonl").read_text().splitlines()
+    assert [json.loads(x)["result"]["case_id"] for x in lines] == ["D901", "D902"]
+
+
+def test_m4_no_partial_file_on_the_holdout(tmp_path):
+    from prewise_eval.experiment import run_experiment
+    run_experiment([CASES["D901"]], LabelOracle, pipeline="o", split="holdout", transport=oracle_transport,
+                   partial_dir=tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_m4_an_evaluator_crash_is_a_harness_error_not_a_dead_run(monkeypatch):
+    from prewise_eval import experiment
+    real = experiment.evaluate_case
+
+    def flaky(run, cfg=None):
+        if run.case.case_id == "D902":
+            raise RuntimeError("evaluator defect")
+        return real(run, cfg)
+    monkeypatch.setattr(experiment, "evaluate_case", flaky)
+    doc = experiment.run_experiment([CASES["D901"], CASES["D902"]], LabelOracle, pipeline="o", split="fixtures",
+                                    transport=oracle_transport)
+    assert doc["meta"]["harness_errors"] == ["D902"]
+    r = doc["runs"][0]["cases"][1]
+    assert r["violations"][0]["code"] == "HARNESS_ERROR" and r["cost"]["llm_calls"] >= 1
+    assert doc["runs"][0]["aggregate"]["cases"] == 1
+
+
+class EvilInit(LabelOracle):
+    """A pipeline whose constructor writes outside log_dir (audit m3)."""
+
+    def __init__(self, case, path):
+        path.write_text("constructed")
+        super().__init__(case)
+
+
+def test_m3_the_driver_is_built_inside_the_guard(tmp_path):
+    case = CASES["D901"]
+    target = tmp_path / "ctor.txt"
+    r = evaluate_case(run_case(case, lambda: EvilInit(case, target), transport=oracle_transport))
+    codes_ = {v["code"] for v in r["violations"]}
+    assert "FILE_WRITE" in codes_ and "NO_SNAPSHOT" in codes_ and not target.exists()
+    assert any(e.startswith("construct: EgressBlocked") for e in r["driver_errors"])

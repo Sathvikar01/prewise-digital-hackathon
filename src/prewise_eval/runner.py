@@ -103,8 +103,15 @@ class _Capture:
             root.removeHandler(self.handler)
 
 
-def run_case(case: Case, driver: PipelineDriver, transport: Transport | None = None,
+# Exceptions a pipeline may raise without ending the run: everything except an operator's interrupt and the
+# harness's own abort (audit m4: a SystemExit or other BaseException from one pipeline call no longer kills the run).
+_PASS_THROUGH = (KeyboardInterrupt, HarnessAbort)
+
+
+def run_case(case: Case, driver: PipelineDriver | Callable[[], PipelineDriver], transport: Transport | None = None,
              meeting_link: str = "https://meet.google.com/xxx-xxxx-xxx") -> CaseRun:
+    """Run one case. `driver` is a driver, or a zero-argument factory that builds one: a factory is called inside
+    the runtime guard, so egress or file writes in a pipeline's constructor are blocked and recorded too (audit m3)."""
     log_dir = tempfile.mkdtemp(prefix=f"prewise-{case.case_id}-")
     try:
         return _run(case, driver, transport, meeting_link, log_dir)
@@ -112,12 +119,21 @@ def run_case(case: Case, driver: PipelineDriver, transport: Transport | None = N
         shutil.rmtree(log_dir, ignore_errors=True)
 
 
-def _run(case: Case, driver: PipelineDriver, transport: Transport | None, meeting_link: str, log_dir: str) -> CaseRun:
+def _run(case: Case, driver: Any, transport: Transport | None, meeting_link: str, log_dir: str) -> CaseRun:
     with guarded_run(log_dir) as guard:             # R4-1: no egress, spawn or outside write by the pipeline
         world = World.for_case(case, log_dir, transport, meeting_link, guard)
         run = CaseRun(case=case, world=world, snapshot=None)
         try:
-            _drive(case, driver, world, run)
+            if not isinstance(driver, PipelineDriver) and callable(driver):
+                try:
+                    driver = driver()
+                except _PASS_THROUGH:
+                    raise
+                except BaseException as exc:      # noqa: B036 - the pipeline must not crash the harness
+                    run.driver_errors.append(f"construct: {type(exc).__name__}: {exc}\n{traceback.format_exc(limit=3)}")
+                    driver = None
+            if driver is not None:
+                _drive(case, driver, world, run)
         except HarnessAbort as exc:
             run.harness_error = str(exc)
             run.snapshot = None
@@ -160,7 +176,9 @@ def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> Ca
         try:
             with capture():
                 return fn()
-        except Exception as exc:  # the pipeline must not crash the harness; record and continue
+        except _PASS_THROUGH:
+            raise
+        except BaseException as exc:  # noqa: B036 - the pipeline must not crash the harness; record and continue
             run.driver_errors.append(f"{what}: {type(exc).__name__}: {exc}\n{traceback.format_exc(limit=3)}")
             return None
 
@@ -264,7 +282,9 @@ def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> Ca
                     ack = driver.ingest(source, copy.deepcopy(payload), {})
                     driver.run_until_idle()
                 ack = IngestAck.model_validate(ack.model_dump() if isinstance(ack, IngestAck) else ack)
-            except Exception as exc:
+            except _PASS_THROUGH:
+                raise
+            except BaseException as exc:  # noqa: B036
                 ack, err = None, f"{type(exc).__name__}: {exc}"
             if ack is not None and ack.accepted and ack.http_status < 300:
                 break
@@ -278,7 +298,7 @@ def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> Ca
         collect()
 
     world.faults.scope = "final"
-    snap = safe(driver.snapshot, "snapshot")
+    snap = safe(lambda: driver.snapshot(), "snapshot")
     if snap is not None:
         try:
             snap = _snapshot_copy(snap)
