@@ -29,8 +29,7 @@ def main() -> int:
     from prewise.tools import tool_specs
     s = load_settings()
     cfg = load_config()
-    sp = prompts.system_prompt(cfg) if prompts.system_prompt.__code__.co_argcount == 1 \
-        else prompts.system_prompt(cfg, s.prompt_version)
+    sp = prompts.system_prompt_for(cfg, s.prompt_version)
     out = Path(a.out) / s.prompt_version
     out.mkdir(parents=True, exist_ok=True)
     tools = [{"name": t.name, "description": t.description, "strict": t.strict, "input_schema": t.schema}
