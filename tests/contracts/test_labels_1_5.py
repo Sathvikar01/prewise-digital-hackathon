@@ -33,3 +33,23 @@ def test_multi_turn_needs_two_messages_from_one_contact():
     assert not rule_tags(cases["D064"])["multi_turn"]      # one DM
     assert not rule_tags(cases["D020"])["multi_turn"]      # two contacts, one message each
     assert rule_tags(cases["D019"])["multilingual"]        # Hinglish counts
+
+
+def test_retired_holdout_ids_are_rejected(tmp_path, monkeypatch):
+    """Owner decision H7: retired (contaminated) holdout ids never re-enter protected evaluation."""
+    import json
+    from prewise_eval import data
+    from prewise_eval.data import validate_dataset
+    retired = tmp_path / "retired.json"
+    retired.write_text(json.dumps({"version": 2, "cases": {"H901": ["label_in_history"]}}))
+    monkeypatch.setattr(data, "RETIRED", retired)
+    fx = load_cases_file(ROOT / "tests" / "fixtures" / "cases.jsonl")[0]
+    case = fx.model_copy(update={"case_id": "H901", "split": "holdout"})
+    probs = validate_dataset([case], "holdout", enforce_quota=False)["problems"]
+    assert any("retired holdout case id" in p for p in probs)
+    assert data.retired_ids() == {"H901"}
+
+
+def test_repository_retired_list_names_nine_cases():
+    from prewise_eval.data import retired_ids
+    assert len(retired_ids()) == 9

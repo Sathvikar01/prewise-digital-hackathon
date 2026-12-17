@@ -266,6 +266,13 @@ def cmd_leakage(a: argparse.Namespace) -> int:
                "comparison was skipped; the other checks ran")
         print(("FAIL: " if a.require_key else "::warning::") + msg, file=sys.stderr)
     findings = scan([Path(p) for p in a.paths] if a.paths else None, key=key, require_key=a.require_key)
+    if a.history:
+        from .leakage import scan_history
+        if key is None:
+            raise SystemExit("--history needs the fingerprint key ($PREWISE_FP_KEY or --fp-key-identity)")
+        blobs, hist = scan_history(key)
+        print(f"history: {blobs} text blobs scanned", file=sys.stderr)
+        findings += hist
     if a.against_dev and a.holdout_plaintext:
         for x, y, j in overlap(load_cases_file(a.against_dev), load_cases_file(a.holdout_plaintext)):
             findings.append(f"near-duplicate across splits: {x} ~ {y} (Jaccard {j})")
@@ -371,6 +378,7 @@ def build_parser() -> argparse.ArgumentParser:
     lk.add_argument("--holdout-plaintext")
     lk.add_argument("--fp-key-identity", help="age identity file; decrypts eval/keys/fingerprint_key.age")
     lk.add_argument("--require-key", action="store_true", help="a missing fingerprint key is a finding")
+    lk.add_argument("--history", action="store_true", help="also scan every blob in git history (needs the key)")
     lk.set_defaults(fn=cmd_leakage)
     sl = sub.add_parser("strip-labels", help="scenario-only copy of cases for blind relabelling")
     sl.add_argument("src")

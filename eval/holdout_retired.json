@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "note": "Holdout cases permanently excluded from protected evaluation (owner decision H7). Their text fragments or label values can be recovered from pushed git history (dataset audit B1: unkeyed fingerprints; M2: label values in docs and a script, both at 9dd28cc..b17e366). The clean twin of a retired injected twin is retired with it, because an injected twin's label carries its clean twin's score. They were replaced by newly authored, blind-labelled cases; these ids are never reused and validate-data and load_holdout reject them.",
+  "cases": {
+    "H005": ["label_in_history"],
+    "H010": ["label_in_history"],
+    "H016": ["fingerprint_inversion", "label_in_history"],
+    "H022": ["fingerprint_inversion"],
+    "H028": ["twin_of_exposed"],
+    "H035": ["label_in_history"],
+    "H040": ["fingerprint_inversion", "label_in_history"],
+    "H041": ["fingerprint_inversion", "label_in_history"],
+    "H044": ["fingerprint_inversion", "label_in_history"]
+  }
+}

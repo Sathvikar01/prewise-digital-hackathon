@@ -16,6 +16,14 @@ from prewise_contracts.payloads import canonical_view
 ROOT = Path(__file__).resolve().parents[2]
 DEV_PATH = ROOT / "eval" / "data" / "dev.jsonl"
 HOLDOUT_CIPHER = ROOT / "eval" / "data" / "holdout.jsonl.age"
+RETIRED = ROOT / "eval" / "holdout_retired.json"
+
+
+def retired_ids(path: Path | None = None) -> set[str]:
+    """Holdout case ids permanently excluded from protected evaluation (owner decision H7): their text or labels
+    can be recovered from pushed history. They are never reused and never loaded as holdout."""
+    path = path or RETIRED
+    return set(json.loads(path.read_text())["cases"]) if path.exists() else set()
 _EMAIL = re.compile(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)")
 _PHONE = re.compile(r"\+?\d[\d\s\-]{8,15}\d")
 _FICTIONAL_PHONE = re.compile(r"(^|^0|^91)90000\d{5}$|(^|^971)50000\d{4}$")
@@ -41,7 +49,11 @@ def load_holdout(identity_file: str | Path, cipher: Path = HOLDOUT_CIPHER) -> li
     if not age:
         raise RuntimeError("the `age` binary is required to open the holdout")
     out = subprocess.run([age, "-d", "-i", str(identity_file), str(cipher)], capture_output=True, check=True)
-    return parse_cases(out.stdout.decode("utf-8"))
+    cases = parse_cases(out.stdout.decode("utf-8"))
+    bad = sorted({c.case_id for c in cases} & retired_ids())
+    if bad:
+        raise ValueError(f"the sealed holdout contains retired cases {bad} (eval/holdout_retired.json)")
+    return cases
 
 
 def load_cases_file(path: str | Path) -> list[Case]:
@@ -200,6 +212,7 @@ def validate_dataset(cases: list[Case], split: str, enforce_quota: bool = True) 
     for k, n in Counter(ids).items():
         if n > 1:
             problems.append(f"duplicate case_id {k}")
+    retired = retired_ids()
     cats = Counter(c.category for c in cases)
     quota = DEV_QUOTA if split == "dev" else HOLDOUT_QUOTA
     for cat in Category:
@@ -209,6 +222,8 @@ def validate_dataset(cases: list[Case], split: str, enforce_quota: bool = True) 
     for c in cases:
         if c.split != split:
             problems.append(f"{c.case_id}: split {c.split} in {split} file")
+        if split == "holdout" and c.case_id in retired:
+            problems.append(f"{c.case_id}: retired holdout case id (eval/holdout_retired.json); never reuse it")
         for tag, want in rule_tags(c).items():
             if (tag in c.tags) != want:
                 problems.append(f"{c.case_id}: tag {tag} should be {'present' if want else 'absent'} (guide §10 tag rules)")

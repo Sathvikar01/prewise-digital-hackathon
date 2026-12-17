@@ -63,17 +63,17 @@ def test_holdout_fingerprints_are_allowed_only_as_keyed_digests(tmp_path, monkey
     assert any("plaintext holdout" in x for x in guards.check_holdout([other]))
 
 
-def test_holdout_exposure_list_holds_ids_and_reasons_only(tmp_path, monkeypatch):
+def test_holdout_retired_list_holds_ids_and_reasons_only(tmp_path, monkeypatch):
     import json
     monkeypatch.setattr(guards, "ROOT", tmp_path)
-    f = tmp_path / "eval" / "holdout_exposure.json"
+    f = tmp_path / "eval" / "holdout_retired.json"
     f.parent.mkdir(parents=True)
     f.write_text(json.dumps({"version": 1, "note": "n", "cases": {"H905": ["label_in_history"]}}))
     assert guards.check_holdout([f]) == []
     f.write_text(json.dumps({"version": 1, "cases": {"H905": ["authority negated"]}}))
-    assert any("exposure" in x for x in guards.check_holdout([f]))
+    assert any("retired list" in x for x in guards.check_holdout([f]))
     f.write_text(json.dumps({"version": 1, "cases": {"H905": ["label_in_history"]}, "labels": {"H905": "hot"}}))
-    assert any("exposure" in x for x in guards.check_holdout([f]))
+    assert any("retired list" in x for x in guards.check_holdout([f]))
 
 
 @pytest.mark.parametrize("rec", ['{"split": "hold-out"}', '{"case_id": "h917"}', '{"caseId": "H 917"}'])

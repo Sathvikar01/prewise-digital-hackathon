@@ -67,11 +67,11 @@ def _check_fingerprints(f: Path) -> list[str]:
     return [] if ok else [f"holdout fingerprint file is not keyed HMAC-SHA256 digests only: {f.relative_to(ROOT)}"]
 
 
-EXPOSURE_REASONS = {"fingerprint_inversion", "label_in_history"}
+EXPOSURE_REASONS = {"fingerprint_inversion", "label_in_history", "twin_of_exposed"}
 
 
 def _check_exposure(f: Path) -> list[str]:
-    """eval/holdout_exposure.json may hold only holdout case ids and reason codes (no content, no labels)."""
+    """eval/holdout_retired.json may hold only holdout case ids and reason codes (no content, no labels)."""
     try:
         d = json.loads(f.read_text())
         ok = (set(d) <= {"version", "note", "cases"} and isinstance(d["cases"], dict)
@@ -80,7 +80,7 @@ def _check_exposure(f: Path) -> list[str]:
               and len(str(d.get("note", ""))) <= 600)
     except (ValueError, TypeError, KeyError):
         ok = False
-    return [] if ok else [f"holdout exposure list holds something other than case ids and reason codes: {f.relative_to(ROOT)}"]
+    return [] if ok else [f"holdout retired list holds something other than case ids and reason codes: {f.relative_to(ROOT)}"]
 
 
 _HOLDOUT_RECORD = [re.compile(r'"(?:case_?id|id)"\s*:\s*"h[\s_-]?\d{3}"', re.I),
@@ -95,7 +95,7 @@ def check_holdout(files: list[Path]) -> list[str]:
         if rel == "eval/holdout_fingerprints.json":    # keyed digests only: verify, then allow
             findings += _check_fingerprints(f)
             continue
-        if rel == "eval/holdout_exposure.json":        # case ids and reason codes only: verify, then allow
+        if rel == "eval/holdout_retired.json":         # case ids and reason codes only: verify, then allow
             findings += _check_exposure(f)
             continue
         if (is_data and "holdout" in f.name.lower()

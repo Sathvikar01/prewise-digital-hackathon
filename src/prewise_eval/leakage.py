@@ -151,6 +151,49 @@ def tracked_files(root: Path = ROOT) -> list[Path]:
     return [root / p for p in out.split("\0") if p]
 
 
+def history_blobs(root: Path = ROOT) -> list[tuple[str, str, bytes]]:
+    """Every blob reachable from any ref (all branches, tags, and the HEADs of all worktrees): (blob id, a path it
+    had, content). For the controlled pre-freeze verification: holdout text must not appear anywhere in history."""
+    lst = subprocess.run(["git", "rev-list", "--all", "--objects"], cwd=root, capture_output=True, check=True,
+                         text=True).stdout.splitlines()
+    out = []
+    for line in lst:
+        oid, _, path = line.partition(" ")
+        if not path:
+            continue
+        kind = subprocess.run(["git", "cat-file", "-t", oid], cwd=root, capture_output=True, text=True).stdout.strip()
+        if kind == "blob":
+            out.append((oid, path, subprocess.run(["git", "cat-file", "blob", oid], cwd=root, capture_output=True,
+                                                  check=True).stdout))
+    return out
+
+
+def scan_history(key: bytes, fingerprint_file: Path = FINGERPRINTS, root: Path = ROOT) -> tuple[int, list[str]]:
+    """(blobs scanned, findings) over all of git history, with the fingerprint key. Ciphertext and the fingerprint
+    files themselves are skipped; binary blobs are skipped."""
+    d = json.loads(fingerprint_file.read_text())
+    if d.get("scheme") != SCHEME or not hmac.compare_digest(key_check(key), d.get("key_check", "")):
+        raise ValueError("fingerprint key does not match a keyed fingerprint file")
+    fps = set(d["fingerprints"])
+    blobs, findings = 0, []
+    for oid, path, raw in history_blobs(root):
+        if path.endswith(".age") or path.endswith("holdout_fingerprints.json"):
+            continue
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        blobs += 1
+        if _SECRET.search(text):
+            findings.append(f"history {oid[:10]} {path}: contains an age secret key")
+        if any(_HOLDOUT_LINE.search(line) for line in text.splitlines() if line.lstrip().startswith("{")):
+            findings.append(f"history {oid[:10]} {path}: contains plaintext holdout records")
+        hits = len(keyed_shingles(text, key) & fps)
+        if hits:
+            findings.append(f"history {oid[:10]} {path}: {hits} shingles match holdout text")
+    return blobs, findings
+
+
 def scan(paths: list[Path] | None = None, fingerprint_file: Path = FINGERPRINTS,
          cipher: Path = HOLDOUT_CIPHER, min_hits: int = 1, key: bytes | None = None,
          require_key: bool = False) -> list[str]:
