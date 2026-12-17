@@ -146,6 +146,24 @@ _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file_
 # gold data a pipeline must not read during a run (re-audit minor 2): the evaluation data, review and key folders
 # and the test fixtures; files registered with protect_reads() (the cases file of a run) are added
 _PROTECTED_ROOTS = (os.path.join(_REPO, "eval") + os.sep, os.path.join(_REPO, "tests", "fixtures") + os.sep)
+_PROTECTED_DIRS = frozenset(r.rstrip(os.sep) for r in _PROTECTED_ROOTS)
+
+
+def _inodes(extra: tuple[str, ...]) -> frozenset[tuple[int, int]]:
+    """(device, inode) of every file under the protected roots and of the registered files, taken when a run
+    begins, so another name for one of them (a hard link) is recognised."""
+    out = set()
+    paths = list(extra)
+    for root in _PROTECTED_DIRS:
+        for d, _dirs, files in os.walk(root):
+            paths += [os.path.join(d, f) for f in files]
+    for p in paths:
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        out.add((st.st_dev, st.st_ino))
+    return frozenset(out)
 
 
 def _is_harness(filename: str) -> bool:
@@ -175,17 +193,29 @@ class _Run:
         self.attempts: list[EgressAttempt] = []
         self.allowed = threading.local()
         self.protected_files = frozenset(protected)
-        self.tokens = ("eval", "fixtures") + tuple(os.path.basename(p) for p in protected)
+        self.inodes = _inodes(protected)
 
     def protected(self, path: Any) -> bool:
-        if isinstance(path, bytes):
-            path = os.fsdecode(path)
+        """A read of the gold data: judged on the resolved path (relative to the current directory, symlinks and
+        `..` resolved; re-check N-3) and, for a hard link or another name of the same file, on the file's identity.
+        A relative path is also resolved against the repository root (a `dir_fd` open from there)."""
         if isinstance(path, os.PathLike):
             path = os.fspath(path)
-        if not isinstance(path, str) or not any(t in path for t in self.tokens):
-            return False                              # cheap pre-filter: imports open many files
-        p = os.path.realpath(path)
-        return p in self.protected_files or p.startswith(_PROTECTED_ROOTS)
+        if isinstance(path, bytes):
+            path = os.fsdecode(path)
+        if not isinstance(path, str):
+            return False
+        cands = [os.path.realpath(path)]
+        if not os.path.isabs(path):
+            cands.append(os.path.realpath(os.path.join(_REPO, path)))
+        for p in cands:
+            if p in self.protected_files or p.startswith(_PROTECTED_ROOTS) or p in _PROTECTED_DIRS:
+                return True
+        try:
+            st = os.stat(cands[0])
+        except OSError:
+            return False
+        return (st.st_dev, st.st_ino) in self.inodes
 
     def inside(self, path: Any) -> bool:
         if isinstance(path, int):                   # an already-open descriptor: no new file is named

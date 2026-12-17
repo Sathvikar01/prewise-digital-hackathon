@@ -15,7 +15,10 @@ production code, and the runtime guard blocks the audited routes).
 from __future__ import annotations
 
 import copy
+import os
+import sys
 import time
+from collections.abc import Generator
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -40,16 +43,50 @@ IST = ZoneInfo("Asia/Kolkata")
 T = TypeVar("T")
 
 
+_HARNESS_DIRS = tuple(os.path.realpath(d) + os.sep for d in (
+    os.path.dirname(os.path.realpath(__file__)),
+    os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "prewise_contracts")))
+
+
+def _append_counter(append_code: Any, harness_dirs: tuple[str, ...]) -> Generator[int, Any, None]:
+    """Counts a ledger's genuine appends (re-check N-4). Ledger._append sends each record here; it counts only when
+    the sender is Ledger._append itself (its code object, taken when the ledger was made) called from harness code
+    (the world's own methods, which the ports call). Anything else that sends (pipeline code, or a replacement
+    `_append`) only reads the count. Its state lives in this generator's frame, which pipeline code cannot reach
+    (frame access is blocked), so the runner's witness compares the ledger's length with this count and reports a
+    record appended any other way (`_items.append` through a closure walk) as LEDGER_TAMPERED."""
+    n, known = 0, {}
+    while True:
+        msg = yield n
+        if msg is None:                     # a read of the count
+            continue
+        f = sys._getframe(1)
+        g = f.f_back if f is not None else None
+        if f is not None and f.f_code is append_code and g is not None:
+            name = g.f_code.co_filename
+            if name not in known:
+                known[name] = os.path.realpath(name).startswith(harness_dirs)
+            if known[name]:
+                n += 1
+
+
 class Ledger(Sequence, Generic[T]):
     """Append-only record list: readable like a sequence, but with no clear/pop/insert/item assignment."""
 
-    __slots__ = ("_items",)
+    __slots__ = ("_items", "_sink")
 
     def __init__(self) -> None:
         self._items: list[T] = []
+        self._sink = _append_counter(Ledger._append.__code__, _HARNESS_DIRS)
+        next(self._sink)
 
     def _append(self, item: T) -> None:
         self._items.append(item)
+        self._sink.send((item,))
+
+    def _appends(self) -> int:
+        """Genuine appends so far (see _append_counter); the runner reads its own reference to the counter."""
+        return self._sink.send(None)
 
     def __getitem__(self, i):  # type: ignore[override]
         r = self._items[i]

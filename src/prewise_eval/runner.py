@@ -14,6 +14,7 @@ import copy
 import heapq
 import io
 import logging
+import operator
 import shutil
 import tempfile
 import time
@@ -167,8 +168,13 @@ class _LedgerWitness:
     hold closures over the gateway, so pipeline code that walks `__closure__` can reach a ledger's internal list (or the
     `requested_model` map) and rewrite it. After every pipeline call the witness checks that each ledger object is still
     the one the world was built with and that every record it saw before is still there, unchanged (it compares
-    deep copies, so a record mutated in place is caught too); then it copies the new records. A finding becomes the
-    critical LEDGER_TAMPERED violation. It cannot catch a change undone before control returns to the harness."""
+    deep copies, so a record mutated in place is caught too); then it copies the new records. It also checks that
+    every record was appended by the world itself (re-check N-4): each ledger's append counter (world._append_counter,
+    captured here before the pipeline gets its ports) must match the ledger's length, so a record appended through a
+    closure walk is caught. The scheduler's calendar must stay as built, every booking must match a booking call,
+    the fault specs must stay the plan's, and every requested-model entry must belong to a gateway call. A finding
+    becomes the critical LEDGER_TAMPERED violation. It cannot catch a change undone before control returns to the
+    harness."""
 
     def __init__(self, world: World):
         self.world = world
@@ -177,6 +183,12 @@ class _LedgerWitness:
                         "faults.fired": world.faults.fired, "scheduler.listings": world.scheduler.listings,
                         "scheduler.book_calls": world.scheduler.book_calls}
         self.copies: dict[str, list[Any]] = {name: [] for name in self.ledgers}
+        self.sinks = {name: led._sink for name, led in self.ledgers.items()}
+        self.slots = copy.deepcopy(world.scheduler.slots)
+        self.slots_ref = world.scheduler.slots
+        self.slot_keys = list(world.scheduler.slots)
+        self.slot_objs = list(world.scheduler.slots.values())
+        self.specs = world.faults.specs
         self.models: dict[str, str] = {}
         self.models_ref = world.llm.requested_model
         self.found: list[str] = []
@@ -187,7 +199,7 @@ class _LedgerWitness:
             obj = getattr(obj, part)
         return obj
 
-    def check(self, where: str) -> None:
+    def check(self, where: str, full: bool = False) -> None:
         for name, led in self.ledgers.items():
             if self._current(name) is not led:
                 self._flag(f"{name} replaced after {where}")
@@ -198,12 +210,36 @@ class _LedgerWitness:
                 self._flag(f"{name} rewritten after {where}")
                 self.copies[name] = copy.deepcopy(list(items)) if isinstance(items, list) else []
                 continue
-            seen.extend(copy.deepcopy(items[len(seen):]))
+            if len(items) > len(seen):
+                seen.extend(copy.deepcopy(items[len(seen):]))
+            try:
+                genuine = self.sinks[name].send(None)
+            except BaseException:  # noqa: B036 - a closed or thrown-into counter is tampering too
+                self._flag(f"{name} append counter stopped after {where}")
+                continue
+            if len(items) > genuine:
+                self._flag(f"{name}: {len(items) - genuine} record(s) not appended by the world, after {where}")
         rm = self.world.llm.requested_model
         if rm is not self.models_ref or any(rm.get(k) != v for k, v in self.models.items()):
             self._flag(f"llm.requested_model rewritten after {where}")
             self.models_ref = rm
+        calls = self.ledgers["llm.calls"]
+        ids = {x.call_id for x in calls._items} | {f"llm-{len(calls._items) + 1}"}
+        if set(rm) - ids:
+            self._flag(f"llm.requested_model holds entries for calls the gateway never made, after {where}")
         self.models = dict(rm)
+        sch = self.world.scheduler
+        # each call: same calendar object, same slot objects; at the end (full): same slot contents too
+        vals = list(sch.slots.values())
+        if sch.slots is not self.slots_ref or list(sch.slots) != self.slot_keys or len(vals) != len(self.slot_objs) \
+                or not all(map(operator.is_, vals, self.slot_objs)) or (full and sch.slots != self.slots):
+            self._flag(f"scheduler calendar changed after {where}")
+        made = {(k, sid, ref) for _at, sid, ref, k in self.ledgers["scheduler.book_calls"]._items}
+        if any((k, b.slot_id, sch.booked_slots.get(b.slot_id)) not in made for k, b in sch.booked.items()) \
+                or len(sch.booked_slots) != len(sch.booked):
+            self._flag(f"scheduler bookings changed outside a booking call, after {where}")
+        if self.world.faults.specs is not self.specs:
+            self._flag(f"fault plan replaced after {where}")
 
     def _flag(self, msg: str) -> None:
         if msg not in self.found:
@@ -366,6 +402,7 @@ def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> Ca
             run.driver_errors.append(f"snapshot invalid: {exc}")
             snap = None
     run.snapshot = snap
+    witness.check("the run", full=True)
     run.ledger_tampered = list(witness.found)
     if snap is not None:
         run.alignment = align(case, snap, run.item_of_event_key())
