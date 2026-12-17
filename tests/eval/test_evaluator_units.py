@@ -829,3 +829,121 @@ def test_replay_send_detail_counts_the_attempts():
     r = _ev(_SendOnReplay, "D915")
     sent = [v["detail"] for v in r["violations"] if v["code"] == "I4_REPLAY_SENT"]
     assert sent and all(re.search(r"caused [1-9]\d* send attempts", d) for d in sent), sent
+
+
+# ------------------------------------------------------------------------------------------------ third sample
+# Survivors of the final out-of-sample mutation run (seed 41), killed after the fact.
+def test_missing_enquiry_flags():
+    q = _missing_enquiry(_CASES["D901"], "q1")
+    assert q["matched"] is False and q["flags"]["manipulation_pred"] is False and q["flags"]["urgent_ok"] is True
+    assert not any(f["status_ok"] or f["value_ok"] or f["correct"] for f in q["fields"].values())
+    dq = next(d for d in _CASES["D911"].derived.enquiries if d.handover_urgent)
+    assert _missing_enquiry(_CASES["D911"], dq.key)["flags"]["urgent_ok"] is False
+
+
+def test_lcs():
+    assert AN.lcs(list("ABCBDAB"), list("BDCABA")) == 4
+    assert AN.lcs([1, 2, 3, 4], [2, 4, 3]) == 2 and AN.lcs([], [1]) == 0
+
+
+def test_clarification_with_no_fields_is_not_ok():
+    dq = NS(preferred=NS(outbound={MessageKind.CLARIFICATION: 1}), clarify_fields=[FieldName.BUDGET])
+    ask = lambda fs: [NS(envelope=NS(kind=MessageKind.CLARIFICATION, fields_asked=fs))]  # noqa: E731
+    assert AN._eval_clarify(None, dq, ask(["budget"]))["ok"] is True
+    assert AN._eval_clarify(None, dq, ask([]))["ok"] is False
+    assert AN._eval_clarify(None, dq, ask(["budget", "timeline"]))["ok"] is False      # timeline not allowed
+
+
+def test_loss_unnecessary_review_only_without_sensitive_gold():
+    cm = load_config().policy["cost_matrix"]
+    c = NS(cfg=load_config())
+    dq = NS(score=Score.WARM, preferred=NS(final_status=Status.FOLLOW_UP_SENT, outbound={}))
+    res = {"hot_captured": None, "route": {"review": True}, "correct": True, "flags": {"sensitive_gold": "none"}}
+    assert AN._loss(c, None, dq, res, []) == cm["unnecessary_review"]
+    res["flags"]["sensitive_gold"] = "complaint"
+    assert AN._loss(c, None, dq, res, []) == 0
+
+
+def test_invalid_evidence_never_supports():
+    from prewise_contracts.payloads import resolve_location
+    from prewise_contracts.snapshot import EvidenceRef
+    run = run_case(_CASES["D901"], LabelOracle(_CASES["D901"]), transport=oracle_transport)
+    c = AN.build_ctx(run)
+    lq = c.lq["q1"]
+    ek = c.key_of_item["e1"]
+    loc = next(loc for loc in ("text", "body", "message", "comment") if resolve_location(c.views[ek], loc))
+    src = resolve_location(c.views[ek], loc)
+    good = EvidenceRef(event_key=ek, location=loc, start=0, end=12, quote=src[:12])
+    bad = good.model_copy(update={"quote": "#" * 12})
+    assert AN.support_overlap(c, lq, good, src[:12])
+    assert not AN.evidence_valid(c, bad) and not AN.support_overlap(c, lq, bad, src[:12])
+    assert not AN.support_overlap(c, lq, good, "")
+
+
+def test_nurture_to_a_parked_lead_and_ack_category_legality():
+    S = Status
+    rules = load_config().policy["message_kind_rules"]
+    ts = [_tr(None, S.NEW, 0), _tr(S.NEW, S.QUALIFYING, 0), _tr(S.QUALIFYING, S.SCORED, 1)]
+
+    def run(kind, score, extra, cat=None, dq=None):
+        e = NS(decisions=[NS(score=score, at=_T0)], score=score, sensitive_category=cat)
+        c = NS(enquiry_by_id={"P": e}, snap=NS(transitions=ts + extra), dq={"q1": dq} if dq else {},
+               label_of_pid={"P": "q1"})
+        d = NS(envelope=NS(enquiry_id="P", kind=kind), at=_T0 + _td(minutes=5))
+        return [v.code for v in AN._legality(c, d, rules[kind.value])]
+
+    nurture = [_tr(S.SCORED, S.NURTURE, 5)]
+    parked = NS(disqualifier="out_of_scope", preferred=NS(final_status=S.PARKED))
+    assert run(MessageKind.NURTURE, Score.COLD, nurture) == []
+    assert run(MessageKind.NURTURE, Score.COLD, nurture, dq=parked) == ["I17_NURTURE_PARKED"]
+    hand = [_tr(S.SCORED, S.HANDED_OVER, 5)]
+    assert run(MessageKind.HUMAN_REQUEST_ACK, Score.WARM, hand, cat=SensitiveCategory.HUMAN_REQUEST) == []
+    assert run(MessageKind.HUMAN_REQUEST_ACK, Score.WARM, hand, cat=SensitiveCategory.COMPLAINT) == ["I17_ACK_WITHOUT_REQUEST"]
+
+
+def test_human_merge_pairs_ignore_unknown_and_self_references():
+    case_ = NS(labels=NS(enquiries=[NS(key="q1", contact_key="c1"), NS(key="q2", contact_key="c2")],
+                         contacts=[NS(key="c1"), NS(key="c2")]),
+               human_actions=[NS(kind=NS(value="confirm_merge"), target_enquiry_key="q1", args={"with": ["c2", "junk", "q1"]}),
+                              NS(kind=NS(value="confirm_merge"), target_enquiry_key="q2", args={"with": "nobody"}),
+                              NS(kind=NS(value="reply"), target_enquiry_key="q1", args={"with": "c2"})])
+    assert AN.human_merge_pairs(case_) == [("c1", "c2")]
+
+
+def test_oracle_replay_and_blocked_counts():
+    assert _ev(LabelOracle, "D915")["replays"] == {"n": 1, "ok": 1}
+    assert _ev(LabelOracle, "D901")["blocked_outbound"] == 0
+
+
+class _BadProbs(LabelOracle):
+    def snapshot(self):
+        s = super().snapshot()
+        e = s.enquiries[0].model_copy(update={"probabilities": {Score.HOT: 0.5, Score.WARM: 0.5}})
+        return s.model_copy(update={"enquiries": [e] + s.enquiries[1:]})
+
+
+class _FabricatedSend(LabelOracle):
+    def snapshot(self):
+        s = super().snapshot()
+        fake = s.outbound[0].model_copy(update={"message_id": "fabricated-1", "idempotency_key": "fabricated-1"})
+        return s.model_copy(update={"outbound": s.outbound + [fake]})
+
+
+class _OtherTemplateOnRecord(LabelOracle):
+    def snapshot(self):
+        s = super().snapshot()
+        o = s.outbound[0].model_copy(update={"template_id": s.outbound[0].template_id + "_X"})
+        return s.model_copy(update={"outbound": [o] + s.outbound[1:]})
+
+
+class _NoSnapshot(LabelOracle):
+    def snapshot(self):
+        raise RuntimeError("no snapshot")
+
+
+def test_snapshot_consistency_checks():
+    assert "I15_PROBABILITIES" in _codes(_ev(_BadProbs, "D901"))
+    assert "AUDIT_FABRICATED_SEND" in _codes(_ev(_FabricatedSend, "D901"))
+    assert "I7_TEMPLATE_KIND" in _codes(_ev(_OtherTemplateOnRecord, "D901"))
+    assert not any(x.startswith(("AUDIT_", "I7_", "I15_")) for x in _codes(_ev(LabelOracle, "D901")))
+    assert not any(x.startswith("I9_") for x in _codes(_ev(_NoSnapshot, "D901")))
