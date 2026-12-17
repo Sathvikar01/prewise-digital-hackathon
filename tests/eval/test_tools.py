@@ -116,3 +116,20 @@ def test_strip_removes_every_judgement_and_agreement_is_perfect_on_itself(tmp_pa
     assert cli.main(["label-agreement", str(FIXTURES), str(FIXTURES), "--out", str(tmp_path / "a.json")]) == 0
     rep = json.loads((tmp_path / "a.json").read_text())
     assert rep["summary"]["score_kappa"] == 1.0 and rep["summary"]["cases_full_agreement"] == len(RAW)
+
+
+def test_manifest_detects_a_changed_tracked_file(tmp_path, monkeypatch):
+    from prewise_eval import manifest
+    f = tmp_path / "labels.jsonl"
+    f.write_text("v1\n")
+    monkeypatch.setattr(manifest, "MANIFEST", tmp_path / "MANIFEST.json")
+    monkeypatch.setattr(manifest, "TRACKED", [str(f)])
+    first = manifest.write("initial")
+    assert manifest.check() == (True, [])
+    f.write_text("v2\n")
+    ok, diffs = manifest.check()
+    assert not ok and diffs == [f"file {f}"]
+    second = manifest.write("amendment: relabel")
+    assert second["manifest_hash"] != first["manifest_hash"]
+    assert second["history"][-1]["manifest_hash"] == first["manifest_hash"]
+    assert second["history"][-1]["note"] == "amendment: relabel"

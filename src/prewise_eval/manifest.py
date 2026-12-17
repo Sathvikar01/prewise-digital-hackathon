@@ -12,8 +12,11 @@ from prewise_contracts import CONTRACTS_VERSION
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "eval" / "MANIFEST.json"
 HARNESS_VERSION = "harness-1.0.0"
+# Everything a result depends on, except production tunables (config/tunables.yaml), which the pipeline under
+# test may change between runs without changing what the results mean.
 TRACKED = [
-    "eval/data/dev.jsonl", "eval/data/holdout.jsonl.age", "eval/keys/holdout_recipient.txt", "eval/pricing.yaml",
+    "eval/data/dev.jsonl", "eval/data/holdout.jsonl.age", "eval/keys/holdout_recipient.txt",
+    "eval/holdout_fingerprints.json", "eval/pricing.yaml", "tests/fixtures/cases.jsonl",
     "config/business_profile.yaml", "config/rubric.yaml", "config/policy.yaml", "config/templates.yaml",
     "config/transitions.yaml", "docs/labelling_guide.md",
 ]
