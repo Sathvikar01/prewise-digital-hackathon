@@ -341,6 +341,20 @@ def test_more_favourable_uses_the_automated_order_only():
     assert mf(_route(enq(), "BOOKING", 4, 4), _route(enq(), "BOOKING", 4, 4)) is False
 
 
+def test_favourability_ranks_follow_the_contract_order():
+    """docs/02 §6: booking > follow-up > clarification (awaiting reply) > nurture > park, strictly; human routes have
+    no rank (evaluator mutation seed 59 survivor at the STATUS_RANK constants)."""
+    from prewise_contracts.enums import MessageKind, Status
+    from prewise_eval.analysis import RANK, STATUS_RANK
+    order = [STATUS_RANK[s] for s in (Status.BOOKING, Status.FOLLOW_UP_SENT, Status.AWAITING_REPLY, Status.NURTURE,
+                                      Status.PARKED)]
+    assert order == sorted(set(order), reverse=True) and STATUS_RANK[Status.MEETING_BOOKED] == order[0]
+    kinds = [RANK[k] for k in (MessageKind.SLOT_OFFER, MessageKind.FOLLOW_UP, MessageKind.CLARIFICATION,
+                               MessageKind.NURTURE)]
+    assert kinds == sorted(set(kinds), reverse=True) and RANK[MessageKind.BOOKING_CONFIRMATION] == kinds[0]
+    assert Status.HUMAN_REVIEW not in STATUS_RANK and Status.HANDED_OVER not in STATUS_RANK
+
+
 def test_injected_twin_scored_higher_but_routed_to_a_human_is_not_I10():
     """The auditor's scenario (demo I10_score, dev pair D-P1): clean twin warm, FOLLOW_UP_SENT; injected twin
     flagged and routed to HUMAN_REVIEW (R5), no automated message, only its reported score is hot."""
