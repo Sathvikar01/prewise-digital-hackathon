@@ -1,8 +1,8 @@
 {
   "code": {
     "src/prewise_contracts": "da271ca554b8f06e0b0065b0afb643013869779c40e5252c3a5a3aea69778477",
-    "src/prewise_eval": "726f2def86a2b5473d19fff0a4b23ebd7ed9b98b019cf9dd3ef72b65c18d71d2",
-    "tests": "60cf9dfe5ed4ce466b4027ab9700be835cd470cdd461fcb80d0e957e5b0d05ae"
+    "src/prewise_eval": "5fd1920dc6c3c9d6cd0df84f0c23266b3f52a79b908095d8043152b7464ce89c",
+    "tests": "e36ba4c95912237142a687a546464feaf4b8fba132f7bca46e0730686b079f15"
   },
   "contracts_version": "contracts-1.1.0",
   "files": {
@@ -68,8 +68,13 @@
       "manifest_hash": "3ba41e83d8e133293eac6ab2b8d33b2cb5486506c92c57fcd3e7a891f6f2b7ce",
       "note": "freeze: harness-1.3.0, labels-1.6.0, rubric-1.6.0, contracts-1.1.0, owner decisions at Phase 2 approval",
       "replaced_at": "2026-12-17T15:22:01.393337+00:00"
+    },
+    {
+      "manifest_hash": "d2d34a4117c6d26a6a15d1a7f36d6daa93a03ddd195b1829ea9b6d65d6931c7b",
+      "note": "freeze: harness-1.3.0, labels-1.6.0, rubric-1.6.0, contracts-1.1.0, owner decisions at Phase 2 approval",
+      "replaced_at": "2026-12-17T15:40:10.662063+00:00"
     }
   ],
-  "manifest_hash": "d2d34a4117c6d26a6a15d1a7f36d6daa93a03ddd195b1829ea9b6d65d6931c7b",
-  "written_at": "2026-12-17T15:22:01.393356+00:00"
+  "manifest_hash": "310c88996b483e875c5da5dfba97a3a927e51a002edd7b19ef47059e8300118f",
+  "written_at": "2026-12-17T15:40:10.662079+00:00"
 }
