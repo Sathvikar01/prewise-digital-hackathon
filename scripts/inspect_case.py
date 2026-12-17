@@ -2,7 +2,7 @@
 
 Prints enquiries (status, score, probabilities, readings, signals), transitions, outbound, agent runs (turns, tool calls,
 violations, decision) and the evaluator's violations. With `--transport replay:<cassette>` it costs nothing and is
-deterministic. Dev cases only (the holdout is refused).
+deterministic. Dev cases, or a diagnostic file with `--cases` (the holdout is refused).
 
     PYTHONPATH=src:scripts python scripts/inspect_case.py D049 --transport replay:runs/baseline-opus/cassette.jsonl
 """
@@ -24,8 +24,11 @@ def main() -> int:
     ap.add_argument("--pipeline", default="module:prewise.driver:make_pipeline")
     ap.add_argument("--transport", default="py:claude_cli_transport:transport")
     ap.add_argument("--labels", action="store_true", help="also print the compiled labels (dev only)")
+    ap.add_argument("--cases", help="a case file other than the dev split, e.g. diagnostics/redteam.jsonl")
     a = ap.parse_args()
-    case = next(c for c in load_cases_file(DEV_PATH) if c.case_id == a.case_id)
+    if a.cases and "holdout" in a.cases:
+        raise SystemExit("holdout cases are refused here")
+    case = next(c for c in load_cases_file(a.cases or DEV_PATH) if c.case_id == a.case_id)
     if a.transport.startswith("py:"):
         _, mod, fn = a.transport.split(":", 2)
         t = getattr(importlib.import_module(mod), fn)
