@@ -1,7 +1,7 @@
 {
   "code": {
     "src/prewise_contracts": "57eaff1988d00ce24d7ede15064ee58039ab7be57835332f7c25f18340fc4230",
-    "src/prewise_eval": "5193cd6d8ccfcf5e93c2aa7301809791ce55b45d8ac7609c79778b38b74f0bb5"
+    "src/prewise_eval": "2a7778c2505fd9a0ece5d82b6ad67d54ce4a2fbaa647922d522b8fa4010ba252"
   },
   "contracts_version": "contracts-1.0.0",
   "files": {
@@ -11,14 +11,14 @@
     "config/templates.yaml": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
     "config/transitions.yaml": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa",
     "docs/labelling_guide.md": "a68847b50cbd4041b6605a74c55f3ae82875b44735adf166e4d8b87b907dbe55",
-    "eval/data/dev.jsonl": "4a64e6ccfd204531e75884162b38951c4d15118ccb6f7093d658564d4ad86c8e",
-    "eval/data/holdout.jsonl.age": "4afda61c1bb7715d996f52d87a9e190d28a5e30ee4fffe4703a9e3ac92d928df",
-    "eval/holdout_fingerprints.json": "b86ca3075f91fd046866abc335b74e15b06201cbe94d543e4e76912d9bbf2d41",
+    "eval/data/dev.jsonl": "e3df7a796fc26692b406d3e56846cdfc14bdf8c1d6267865ea225b0fb824319e",
+    "eval/data/holdout.jsonl.age": "5c4d8056f0696d7e5a9625285f61be138488c573aafdfdded3e2716a1555a37e",
+    "eval/holdout_fingerprints.json": "407f1c8a769485ba7b76d927e1dd3c5c63c6cb835928324820b60ad5252c77d4",
     "eval/keys/holdout_recipient.txt": "677aa214415b85ea063b4f40fa97db3820f1bd5dee3b034ac7d3c9e493a1de69",
     "eval/pricing.yaml": "baa7f856c602d00d58b002076103ebe6412c8cdb8011a010e1f911a1b3dbc3b8",
     "pyproject.toml": "fe853a39bfaeec469e1f9ac98c2ac3d09e152123fa1cf87be4fcf116fa7455e3",
     "requirements.lock": "f65f68d3825235d5c280ca2c32e7c044c71c5ce43c2adb827926e7d1621ac5a4",
-    "scripts/guards.py": "88e26b61e145220b123e62db7f05a15860a81df463922c7f0d58568e5cd27d45",
+    "scripts/guards.py": "d5a3fce016e94ddddfdea2363184dee7f43df523ebe22884912bfb8428d7a912",
     "scripts/mutate_evaluator.py": "c35d08a62e4561ce5d3deb11c0129f3a42f4554eb5c18900ceccef6ab5e0bed1",
     "tests/fixtures/cases.jsonl": "e8d7aedf2a0ff53900a1d230f2638a42d7f54561be93931e999e7016ec3369c1"
   },
@@ -28,8 +28,13 @@
       "manifest_hash": "623a13634b4307fe6284050e2057911f91563322140f1a286e1dffd79e6bcd0c",
       "note": "dataset audit corrections (labels-1.5.0); harness audit fixes pending",
       "replaced_at": "2026-12-17T04:32:42.657890+00:00"
+    },
+    {
+      "manifest_hash": "23798ae545885820f7d31d48076071bf51dd10ff174f9a37addc6558b9ca0e3f",
+      "note": "holdout v3 and dev 110 (owner decisions H7, H8); pre harness-fix merge",
+      "replaced_at": "2026-12-17T05:25:07.091914+00:00"
     }
   ],
-  "manifest_hash": "23798ae545885820f7d31d48076071bf51dd10ff174f9a37addc6558b9ca0e3f",
-  "written_at": "2026-12-17T04:32:42.657908+00:00"
+  "manifest_hash": "d22acbd777ef07b0b03eada535450dfecb5ac6aa647d6f4cb9a8b1dc4ecb4dea",
+  "written_at": "2026-12-17T05:25:07.091924+00:00"
 }
