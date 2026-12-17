@@ -203,6 +203,17 @@ def test_m4_no_partial_file_on_the_holdout(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_m13_spend_guard_abort_names_no_case_id_on_the_holdout():
+    from prewise_eval.experiment import run_experiment
+    cases = [CASES["D901"], CASES["D902"]]
+    dev = run_experiment(cases, LabelOracle, pipeline="o", split="fixtures", transport=oracle_transport, max_cost_usd=0.0)
+    assert dev["meta"]["aborted"].startswith("spend guard") and "case 1 of 2" in dev["meta"]["aborted"]
+    assert "D901" not in dev["meta"]["aborted"] and dev["meta"]["aborted_before_case"] == "D901"
+    held = run_experiment(cases, LabelOracle, pipeline="o", split="holdout", transport=oracle_transport, max_cost_usd=0.0)
+    assert held["meta"]["aborted"] and held["meta"]["aborted_before_case"] is None
+    assert "D90" not in json.dumps(held["meta"], default=str)
+
+
 def test_m4_an_evaluator_crash_is_a_harness_error_not_a_dead_run(monkeypatch):
     from prewise_eval import experiment
     real = experiment.evaluate_case
