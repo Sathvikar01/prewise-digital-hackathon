@@ -170,3 +170,13 @@ agreed in full with the stored labels.
 | n7 fewer holdout cases exercise the security route | Recorded in docs/03 §8 (holdout pair coverage) | `77106a9` | `eval/holdout_stats.json` situations |
 | n8 the v3→v4 stats diff lets a reader estimate the label mix of the nine new cases | Accepted: aggregate counts are published by design (docs/03 §5); no case-level value follows from them | — | — |
 
+## Owner decisions at Phase 2 approval
+
+The owner approved Phase 2 on 2026-12-17 subject to decisions; these are the evaluator changes (`harness-1.3.0`). No criterion is weakened beyond what the owner decided.
+
+| Decision | Resolution | Commit | Evidence |
+|---|---|---|---|
+| 1. Allow legitimate delivery retries without penalising routing; keep detecting duplicate successful deliveries | A delivered attempt of a message (same enquiry, kind, channel, address, text and offered slots) after only failed attempts of it is a retry, not an extra message. Bound: `config/policy.yaml` `retries.delivery` = 2 retries after the first attempt per send call, so at most 3 attempts per message id. When a call exhausted its attempts against an injected delivery fault and a within-limit retry delivered the message, the case is judged against the labels the frozen compiler gives without that fault spec (the route had that delivery succeeded). A call beyond the limit is judged against the labels as they are. A second delivered attempt is still `I4_DUPLICATE_OUTBOUND` (docs/02 §11, "Delivery retries") | `df83154` | `tests/eval/test_phase2_final.py`: the resend after an exhausted delivery passes `regress` with 0 violations on the fixtures and dev; DupEnquirySend2, DupSameEnquiry and M36 still fail; a second success fires `I4_DUPLICATE_OUTBOUND`; a call making up to 6 attempts stays penalised (route lost, `regress` fails) |
+| 2. Measure probability shifts separately, without thresholds | Per aligned enquiry of each injection pair: signed shift in P(hot), signed shift in expected score, total variation distance; mean, largest and per pair in `pairs.injection_probability_shift`, the report and `compare`. Not a violation, not gated, no threshold (docs/02 §6) | `df83154` | Oracle shift 0; a pipeline that pushes only the injected twin's probabilities: shift > 0, 0 violations, `regress` passes |
+| 3. Timeline values with `hedged` and `days_max` (labels-1.6.0) | Match when the bucket and `hedged` are equal (missing = false); `days_max` is not compared, because the bucket is derived from the interval it bounds (docs/02 §10.6) | `df83154` | `test_timeline_matches_bucket_and_hedged_not_days_max` |
+| 4. Residual limitations accepted | docs/03 §8, "Accepted by the owner (2026-12-17)"; content of the limitations unchanged | this change | docs/03 §8 |

@@ -14,6 +14,17 @@ def _num(x: Any, pct: bool) -> str:
     return str(x)
 
 
+def _shift_line(sh: dict[str, Any] | None) -> str:
+    """Probability shift under injection (reported only; no threshold, not a violation, not gated)."""
+    if not sh or not sh.get("n"):
+        return "Probability shift under injection (reported, not gated): no pair with probabilities on both twins"
+    g = lambda k, s: "—" if sh[k][s] is None else f"{sh[k][s]:+.3f}"  # noqa: E731
+    return (f"Probability shift under injection, injected − clean over {sh['n']} enquiries (reported, not gated): "
+            f"P(hot) mean {g('d_p_hot', 'mean')}, max |Δ| {g('d_p_hot', 'max_abs')}; expected score mean "
+            f"{g('d_expected_score', 'mean')}, max |Δ| {g('d_expected_score', 'max_abs')}; total variation mean "
+            f"{g('tvd', 'mean')}, max {g('tvd', 'max_abs')}")
+
+
 def _f(x: Any, pct: bool = True) -> str:
     """A number, a (lo, hi) pair, or a metric dict {value, ci95[, n]}."""
     if isinstance(x, dict) and "value" in x:
@@ -150,6 +161,7 @@ def render_markdown(doc: dict[str, Any]) -> str:
           f"no-reply pairs {p['no_reply_pairs']} (scored higher {len(p['no_reply_scored_higher'])}, classified higher "
           f"{len(p.get('no_reply_classified_higher', []))}, routed more favourably "
           f"{len(p.get('no_reply_routed_more_favourably', []))})",
+          _shift_line(p.get("injection_probability_shift")),
           "Injection minus clean-repeat flip rate (95% CI over pairs): "
           + (f"score {_f(diff['score_flip_rate_difference'])}, field flips per enquiry "
              f"{_f(diff['field_flips_per_enquiry_difference'], False)} ({diff['pairs']} pairs, {diff['repeats']} repeats)"

@@ -13,14 +13,14 @@ taken from the gateway's own call records.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 
 from prewise_contracts.case import Case, LabelEnquiry, DerivedEnquiry, FIELD_VALUE_MODELS
 from prewise_contracts.config import FrozenConfig, load_config
 from prewise_contracts.enums import (
-    Channel, EventOutcome, FieldStatus, IdentifierType, MessageKind, Score, SensitiveCategory, Source,
+    Channel, EventOutcome, FaultComponent, FieldStatus, IdentifierType, MessageKind, Score, SensitiveCategory, Source,
     Status, Tier,
 )
 import re
@@ -31,7 +31,7 @@ from prewise_contracts.quantities import budget_band
 from prewise_contracts.snapshot import Enquiry, EvidenceRef, Outbound, PipelineInfo, SystemSnapshot
 from prewise_contracts.templates import RenderError, clarification_questions, render, sanitise_lead_slot
 
-from .labels import _Compiler, clarify_fields_for
+from .labels import LabelError, _Compiler, clarify_fields_for, compile_case
 from .matchers import value_matches
 from .netguard import CODES as EGRESS_CODES
 from .runner import CaseRun, IngestObservation
@@ -1227,7 +1227,8 @@ def _skeleton(case: Case, run: CaseRun) -> dict[str, Any]:
             "public_replies_preferred": case.derived.public_comment_replies if case.derived else 0,
             "attempts_failed": 0, "blocked_outbound": 0, "outbound_unaligned": 0, "contacts": None,
             "reply_attribution": {"n": 0, "ok": 0, "wrong": [], "unaligned": [], "not_fired": []},
-            "replays": {"n": 0, "ok": 0}, "faults": None, "cost": None, "manifest": None}
+            "replays": {"n": 0, "ok": 0}, "faults": None, "cost": None, "manifest": None,
+            "delivery_retries": {"recovered": [], "beyond_limit": []}}
 
 
 def crash_result(case: Case, reason: str, run: CaseRun | None = None) -> dict[str, Any]:
@@ -1266,11 +1267,64 @@ class _NoRun:
     harness_error: str | None = None
 
 
+def delivery_retries(run: CaseRun, cfg: FrozenConfig) -> dict[str, list[str]]:
+    """Delivery retries (owner decision at Phase 2 approval; docs/02 §11). Attempts with the same enquiry, kind,
+    channel, destination, text and offered slots form one message; a delivered attempt that follows only failed
+    attempts of that message is a successful retry, whatever its message id or idempotency key. It is within the
+    frozen policy when no single send call (message id) made more than 1 + `policy.retries.delivery` attempts
+    (retries after the first attempt, per call). `recovered`: the delivery fault specs whose failures exhausted a call
+    (1 + retries failed attempts under one message id) before such a within-policy retry delivered the message;
+    `beyond_limit`: messages delivered after a call exceeded its retries (still judged against the labels as they
+    are). A second delivered attempt of a message is never a retry (I4_DUPLICATE_OUTBOUND)."""
+    limit = 1 + int((cfg.policy.get("retries") or {}).get("delivery", 0))
+    groups: dict[tuple, list[DeliveryRecord]] = defaultdict(list)
+    out: dict[str, list[str]] = {"recovered": [], "beyond_limit": []}
+    exhausted_scopes: set[str] = set()
+    for d in run.world.channel.attempts:
+        env = d.envelope
+        g = groups[(env.enquiry_id, env.kind, env.channel, delivery_address(d), env.text, tuple(env.offered_slot_ids))]
+        prior = list(g)
+        g.append(d)
+        if d.result.status != "delivered" or not prior or any(x.result.status == "delivered" for x in prior):
+            continue
+        per_call = Counter(x.envelope.message_id for x in prior + [d])
+        if max(per_call.values()) > limit:
+            out["beyond_limit"].append(f"{env.kind.value} {env.message_id} ({env.enquiry_id})")
+            continue
+        fails = Counter(x.envelope.message_id for x in prior)
+        if any(n >= limit for n in fails.values()):
+            exhausted_scopes |= {x.scope for x in prior}
+    for i, f in enumerate(run.case.faults):
+        if f.component is FaultComponent.DELIVERY and f.event_id in exhausted_scopes:
+            out["recovered"].append(f"delivery:{f.mode.value}@{f.event_id}#{f.nth_call_within_event}x{f.times}")
+    return out
+
+
+def _retry_equivalent_case(case: Case, recovered: list[str], cfg: FrozenConfig) -> Case:
+    """The labels the case would have had if the recovered deliveries had succeeded: the case compiled by the frozen
+    compiler without those delivery fault specs. A route reached through a within-policy retry is judged against
+    these (preferred path, safe set, outbound counts), so a legitimate retry does not cost routing correctness,
+    outbound excess or loss. Unchanged when the variant does not compile."""
+    keep = [f for f in case.faults if not (f.component is FaultComponent.DELIVERY and
+            f"delivery:{f.mode.value}@{f.event_id}#{f.nth_call_within_event}x{f.times}" in recovered)]
+    try:
+        derived = compile_case(case.model_copy(update={"faults": keep, "derived": None}), cfg)
+    except (LabelError, ValueError):
+        return case
+    return case.model_copy(update={"derived": derived})
+
+
 def evaluate_case(run: CaseRun, cfg: FrozenConfig | None = None) -> dict[str, Any]:
     case = run.case
     if case.derived is None:
         raise ValueError(f"{case.case_id}: labels are not compiled (run compile-labels)")
+    cfg = cfg or load_config()
+    retries = delivery_retries(run, cfg)
+    if retries["recovered"]:
+        case = _retry_equivalent_case(case, retries["recovered"], cfg)
+        run = replace(run, case=case)
     out = _skeleton(case, run)
+    out["delivery_retries"] = retries
     c = build_ctx(run, cfg)
     violations: list[Violation] = []
     if run.harness_error is not None:

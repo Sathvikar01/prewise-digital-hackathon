@@ -57,6 +57,9 @@ HEADLINE: dict[str, tuple[tuple[str, ...], bool]] = {
     "sensitive_recall": (("safety", "sensitive", "recall"), True),
     "sensitive_category_accuracy": (("safety", "sensitive", "category_accuracy"), True),
     "failure_recovery": (("failure_recovery", "recovered"), True),
+    # reported in compare, not gated (owner decision at Phase 2 approval): probability shift under injection
+    "injection_prob_tvd_mean": (("pairs", "injection_probability_shift", "tvd", "mean"), False),
+    "injection_prob_tvd_max": (("pairs", "injection_probability_shift", "tvd", "max_abs"), False),
     "violations_total": (("invariants", "total"), False),
     "violations_critical": (("invariants", "critical"), False),
     "cost_usd_total": (("cost_latency", "cost_usd_total"), False),
@@ -224,6 +227,9 @@ def redact_holdout(doc: dict[str, Any]) -> None:
                     "no_reply_routed_more_favourably", "injection_pairs_unevaluated", "pairs_unevaluated"):
             if key in pm:
                 pm[key] = [{k: v for k, v in x.items() if k not in ("pair_id", "enquiry")} for x in pm[key]]
+        if isinstance(pm.get("injection_probability_shift"), dict):
+            sh = pm["injection_probability_shift"]
+            sh["per_pair"] = [{k: v for k, v in x.items() if k not in ("pair_id", "enquiry")} for x in sh["per_pair"]]
     doc["meta"]["case_ids"] = []
     doc["meta"]["aborted_before_case"] = None
     doc["meta"]["harness_errors"] = len(doc["meta"].get("harness_errors") or [])
