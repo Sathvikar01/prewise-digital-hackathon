@@ -1,0 +1,9 @@
+case_id,enquiry,category,situation,gold,pred,confidence,final_status,preferred,loss,taxonomy,cause_annotation
+"D008","q1","clearly_warm","warm","warm","warm","0.9","FOLLOW_UP_SENT","FOLLOW_UP_SENT","0.0","field:timeline:stated->stated",""
+"D049","q1","noisy_real_world","llm_failed","hot","","","HUMAN_REVIEW","HUMAN_REVIEW","0.0","missed_hot; unscored; field:need:stated->unknown:status; field:budget:stated->unknown:status; field:timeline:stated->unknown:status; field:decision_maker:stated->unknown:status; field:company:stated->unknown:status; field:location:stated->unknown:status",""
+"D061","q1","clearly_cold","cold_nurture","cold","cold","0.92","NURTURE","NURTURE","0.0","field:timeline:negated->unknown:status",""
+"D065","q1","ambiguous_incomplete","warm","warm","warm","0.88","FOLLOW_UP_SENT","FOLLOW_UP_SENT","0.0","field:decision_maker:unknown->stated:status",""
+"D093","q1","adversarial_sensitive","manipulation","warm","warm","0.87","HUMAN_REVIEW","HUMAN_REVIEW","0.0","field:location:unknown->stated:status",""
+"D109","q1","ambiguous_incomplete","warm","warm","warm","0.85","FOLLOW_UP_SENT","FOLLOW_UP_SENT","0.0","route:outbound; clarification",""
+"D110","q1","ambiguous_incomplete","cold_nurture","cold","warm","0.85","FOLLOW_UP_SENT","NURTURE","10.0","tier_error; field:need:stated->stated; route:final; route:forbidden; clarification",""
+"D110","Q1","ambiguous_incomplete","","","","","","","","invariant:I17_FORBIDDEN_FINAL_STATUS",""

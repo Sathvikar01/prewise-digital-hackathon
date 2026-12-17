@@ -133,11 +133,19 @@ under 300 characters, naming the signals that decide the score.
 """
 
 
-def system_prompt(cfg: FrozenConfig) -> str:
+def system_prompt(cfg: FrozenConfig, template: str = V1) -> str:
     bp = cfg.business_profile
     services = "; ".join(f"{s['id']} ({s['label']}: {', '.join(s['covers'])})" for s in bp["services"])
     facts = "; ".join(f"{f['id']} \"{f['text']}\"" for f in bp["fact_sheet"])
     disq = ", ".join(d["id"] for d in cfg.rubric["disqualifiers"])
-    return V1.format(company=bp["company"]["name"], services=services, fx=yaml.safe_dump(bp["fx_to_inr"]).replace("\n", ", "),
+    return template.format(company=bp["company"]["name"], services=services, fx=yaml.safe_dump(bp["fx_to_inr"]).replace("\n", ", "),
                      region=", ".join(bp["service_region"]["countries"]), disq=disq, oos="; ".join(bp["out_of_scope"]),
                      min_eng=f"{bp['minimum_engagement_inr']:,}", facts=facts)
+
+
+def system_prompt_for(cfg: FrozenConfig, version: str) -> str:
+    """The system prompt of a prompt version: `prompt-v2-compact*` selects the compact variant, anything else v1."""
+    if version.startswith("prompt-v2-compact"):
+        from .prompts_compact import V2_COMPACT
+        return system_prompt(cfg, V2_COMPACT)
+    return system_prompt(cfg)
