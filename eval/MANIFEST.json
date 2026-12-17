@@ -2,7 +2,7 @@
   "code": {
     "src/prewise_contracts": "7e66eca6fcad08e9ddd9d6d9e8fafd84f1b511ade1b77a6f7b7fa4f89f923fd3",
     "src/prewise_eval": "c9322daa47ca15a037d41aa8b23e56c6f004d63ba543bebe266dd28698492abd",
-    "tests": "b9343dac97bee9db3c0de1c381d40227bf75e2a3aea9abf25d79eb83582bb304"
+    "tests": "0972916ab34b3cf5bc8d23f1157c8c80bf091374b421ee5538e763f1f337a3df"
   },
   "contracts_version": "contracts-1.0.0",
   "files": {
@@ -53,8 +53,13 @@
       "manifest_hash": "110383791f8d968300e4b5b61950c64a301b9a0d69e381184f5eabc4ed23b24c",
       "note": "freeze candidate 3: harness-1.2.0 with re-check fixes, holdout v4, dev 110; holdout_stats.json pinned",
       "replaced_at": "2026-12-17T07:45:28.566101+00:00"
+    },
+    {
+      "manifest_hash": "0ed7461c346713deccf405189348b11e5e0cf56f496eecef6a2964340784452f",
+      "note": "freeze candidate 3: harness-1.2.0 with re-check fixes and seed-131 survivor tests, holdout v4, dev 110",
+      "replaced_at": "2026-12-17T08:18:10.406860+00:00"
     }
   ],
-  "manifest_hash": "0ed7461c346713deccf405189348b11e5e0cf56f496eecef6a2964340784452f",
-  "written_at": "2026-12-17T07:45:28.566117+00:00"
+  "manifest_hash": "9bd4b5f022f14fb43d1472ccbd8c477770e4d3ee2b87340f36dcaeac38f5e976",
+  "written_at": "2026-12-17T08:18:10.406875+00:00"
 }
