@@ -19,6 +19,7 @@ class Settings:
     tau: float = 0.60
     theta_hot: float = 0.25
     retries: dict = field(default_factory=dict)
+    db_path: str | None = None          # opt-in SQLite CRM store (store.py); None keeps the CRM in memory only
 
 
 def load_settings() -> Settings:
@@ -34,4 +35,5 @@ def load_settings() -> Settings:
         tau=float(tun["confidence_tau"]),
         theta_hot=float(tun["possible_hot_theta"]),
         retries=dict(pol["retries"]),
+        db_path=os.environ.get("PREWISE_DB_PATH") or None,
     )

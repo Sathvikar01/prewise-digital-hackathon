@@ -104,6 +104,7 @@ def check_enquiry(ctx: VerifyContext, k: int, e: EnquiryDecision, manip_spans: s
     p = f"enquiries[{k}]"
     _spans_ok(ctx, e.spans, f"{p}.spans", out)
     r = e.readings
+    fixes: dict[str, dict[str, Any]] = {}        # values the verifier asks for below (frozen resolvers)
     for name in ("need", "budget", "timeline", "decision_maker", "company", "location"):
         f = getattr(r, name)
         fp = f"{p}.readings.{name}"
@@ -127,6 +128,7 @@ def check_enquiry(ctx: VerifyContext, k: int, e: EnquiryDecision, manip_spans: s
         if b.spans and not b.approved_without_amount:
             parsed = parse_budget(_text(ctx, b.spans, b.quote), cfg=ctx.cfg)
             if parsed is not None and not _money_eq(parsed, (b.min_inr, b.max_inr)):
+                fixes["budget"] = {"min_inr": parsed[0], "max_inr": parsed[1]}
                 out.append(V("BUDGET_RESOLVER_MISMATCH", f"{p}.readings.budget",
                              f"the frozen money parser reads min_inr={parsed[0]}, max_inr={parsed[1]} from the cited "
                              f"text; use those values, or set `quote` to the exact budget phrase if the span holds "
@@ -149,6 +151,7 @@ def check_enquiry(ctx: VerifyContext, k: int, e: EnquiryDecision, manip_spans: s
                     want = bucket_for_interval((d - on).days, None).value
                     days = ((d - on).days, None)
             if want is not None and want != t.bucket:
+                fixes["timeline"] = {"bucket": want, "days": days[0], "days_max": days[1]}
                 out.append(V("TIMELINE_RESOLVER_MISMATCH", f"{p}.readings.timeline",
                              f"the frozen date resolver reads days={days[0]}"
                              + (f", days_max={days[1]}" if days[1] is not None else "")
@@ -179,6 +182,8 @@ def check_enquiry(ctx: VerifyContext, k: int, e: EnquiryDecision, manip_spans: s
     if getattr(pr, e.score) < max(pr.hot, pr.warm, pr.cold) - 1e-9:
         out.append(V("SCORE_NOT_MOST_PROBABLE", f"{p}.score", f"score {e.score} but the most probable class is {top}"))
     rd = reading_dicts(r)
+    for name, v in fixes.items():                # judge the score on the values this submit is asked to use, so a
+        rd[name]["value"] = {**rd[name]["value"], **v}   # quantity error is not reported again as a score error
     jd = j.model_dump()
     sig = rubric.signals(rd, jd, ctx.contactable, ctx.cfg)
     want = rubric.tier(sig, j.disqualifier)
