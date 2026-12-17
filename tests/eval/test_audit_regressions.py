@@ -399,3 +399,50 @@ def test_m11_ci_fails_when_the_manifest_or_the_dev_set_is_missing():
     assert 'test -f eval/MANIFEST.json || { echo "eval/MANIFEST.json is missing"; exit 1; }' in ci
     assert 'test -f eval/data/dev.jsonl || { echo "eval/data/dev.jsonl is missing"; exit 1; }' in ci
     assert "if [ -f" not in ci
+
+
+# ------------------------------------------------------------------------------------------------ holdout exposure
+def test_exposure_loader(tmp_path):
+    import pytest
+    from prewise_eval.experiment import load_holdout_exposure
+    assert load_holdout_exposure(tmp_path / "absent.json") is None
+    f = tmp_path / "exp.json"
+    f.write_text(json.dumps({"version": 1, "note": "n", "cases": {"H005": ["label_in_history"], "H007": []}}))
+    assert load_holdout_exposure(f) == frozenset({"H005", "H007"})
+    f.write_text(json.dumps({"version": 2, "cases": {}}))
+    with pytest.raises(ValueError):
+        load_holdout_exposure(f)
+    f.write_text(json.dumps({"version": 1, "cases": {"H005": "label"}}))
+    with pytest.raises(ValueError):
+        load_holdout_exposure(f)
+
+
+def test_exposure_subset_on_a_holdout_run_is_computed_and_redacted(tmp_path):
+    """Synthetic exposure list over the fixtures, run as if they were the holdout (no real holdout data)."""
+    from prewise_eval.experiment import run_experiment, save
+    cases = [CASES[i] for i in ("D901", "D902", "D903", "D904", "D905", "D906")]
+    exposed = {"D902", "D905", "X999"}                      # an id not in the run is ignored
+    doc = run_experiment(cases, M["M01_hot_to_warm"], pipeline="m01", split="holdout", transport=oracle_transport,
+                         repeats=2, exposure=exposed)
+    assert doc["meta"]["exposure"] == {"listed": 3, "exposed_in_run": 2, "unexposed_in_run": 4}
+    for r in doc["runs"]:
+        assert r["aggregate"]["cases"] == 6 and r["aggregate_unexposed"]["cases"] == 4
+        for agg in (r["aggregate"], r["aggregate_unexposed"]):           # same redaction on both
+            assert agg["failures"] == [] and agg["classification"]["missed_hot"] == []
+            assert agg["invariants"]["cases_by_code"] == {}
+        assert r["cases"] == []
+    assert doc["summary_unexposed"]["metrics"]["hot_recall"]["n"] == 2
+    assert doc["summary_unexposed"]["stability"]["unstable"] == []
+    # without the exposed cases the figures can differ from all cases
+    plain = run_experiment(cases, M["M01_hot_to_warm"], pipeline="m01", split="fixtures", transport=oracle_transport,
+                           exposure=exposed)
+    unexp = run_experiment([c for c in cases if c.case_id not in exposed], M["M01_hot_to_warm"], pipeline="m01",
+                           split="fixtures", transport=oracle_transport)
+    for k in ("accuracy", "hot_recall"):
+        assert plain["runs"][0]["aggregate_unexposed"]["classification"][k]["value"] == \
+            unexp["runs"][0]["aggregate"]["classification"][k]["value"]
+    md = (save(doc, tmp_path) / "report.md").read_text()
+    assert "## All 6 cases vs the 4 unexposed cases" in md and "| metric | all 6 | unexposed 4 |" in md
+    assert "D902" not in md and "D905" not in md
+    assert "aggregate_unexposed" not in run_experiment(cases[:1], LabelOracle, pipeline="o", split="holdout",
+                                                       transport=oracle_transport)["runs"][0]

@@ -144,20 +144,26 @@ def _transport(spec: str, record: str | None):
 
 
 def cmd_run(a: argparse.Namespace) -> int:
-    from .experiment import run_experiment, save
+    from .experiment import load_holdout_exposure, run_experiment, save
     if a.record and a.split == "holdout":   # I16: a cassette holds full request bodies, i.e. lead text in plaintext
         raise SystemExit("--record is refused on the holdout: a cassette would write holdout plaintext to disk (I16)")
+    # holdout cases whose content or labels may be known: results are also reported without them (none if no file)
+    exposure = load_holdout_exposure() if a.split == "holdout" else None
     cases = _load_cases(a)
     split = a.split or ("fixtures" if not a.cases else "custom")
     doc = run_experiment(cases, _driver_factory(a.pipeline), pipeline=a.pipeline, split=split,
                          transport=_transport(a.transport, a.record), repeats=a.repeats, label=a.label,
                          max_cost_usd=a.max_cost, progress=(lambda m: print(m, file=sys.stderr)) if a.verbose else None,
-                         partial_dir=Path(a.out))
+                         partial_dir=Path(a.out), exposure=exposure)
     d = save(doc, Path(a.out))
     s = doc["summary"]["metrics"]
-    print(json.dumps({"run_dir": str(d), "aborted": doc["meta"]["aborted"], "spent_usd": doc["meta"]["spent_usd"],
-                      **{k: s[k]["mean"] for k in ("hot_recall", "accuracy", "route_preferred", "violations_critical")}},
-                     indent=2, default=str))
+    keys = ("hot_recall", "accuracy", "route_preferred", "violations_critical")
+    out = {"run_dir": str(d), "aborted": doc["meta"]["aborted"], "spent_usd": doc["meta"]["spent_usd"],
+           **{k: s[k]["mean"] for k in keys}}
+    if doc.get("summary_unexposed") is not None:
+        out["unexposed"] = {"cases": doc["meta"]["exposure"]["unexposed_in_run"],
+                            **{k: doc["summary_unexposed"]["metrics"][k]["mean"] for k in keys}}
+    print(json.dumps(out, indent=2, default=str))
     return 0
 
 
