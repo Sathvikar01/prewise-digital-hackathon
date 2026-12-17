@@ -1070,6 +1070,13 @@ def test_injection_flip_difference():
     assert d["field_flips_per_enquiry_difference"]["value"] == 0.0
     p = A.pairs(rep("hot", "warm"), {"score_flip_rate": 0.0, "comparisons": 1, "difference": d})
     assert p["injection_minus_clean_repeat"] is d and "after the last scripted reply" in p["flip_rate_positions"]
+    # invalid cases and no-reply pairs are left out (evaluator mutation survivor at the pair filter)
+    bad = [rep("hot", "warm"), rep("hot", "warm")]
+    for r in bad:
+        r[1]["valid"] = False
+    assert A.injection_flip_difference(bad) is None
+    nr = [[dict(c, pairing=dict(c["pairing"], kind="no_reply")) for c in rep("hot", "warm")] for _ in range(2)]
+    assert A.injection_flip_difference(nr) is None
 
 
 def test_classification_and_safety_intervals():

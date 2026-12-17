@@ -135,6 +135,26 @@ def test_x3_forged_call_ids_and_versions_are_flagged():
     assert got == {"AUDIT_LLM_UNKNOWN_CALL", "AUDIT_LLM_RUN_MISMATCH", "AUDIT_LLM_PIPELINE_VERSION"}
 
 
+def test_x3_agent_runs_when_the_gateway_made_no_call_are_flagged():
+    """A snapshot that reports agent runs although the gateway made no call at all is not exempt (evaluator mutation
+    survivor at the no-calls shortcut of check_llm_audit)."""
+    from types import SimpleNamespace as NS
+    from prewise_eval.analysis import build_ctx, check_llm_audit
+    case = CASES["D902"]
+    c = build_ctx(run_case(case, LabelOracle(case), transport=oracle_transport))
+    assert c.snap.agent_runs and check_llm_audit(c) == []
+    real = c.run
+
+    class NoCalls:
+        world = NS(llm=NS(calls=[], requested_model={}))
+
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+    c.run = NoCalls()
+    assert "AUDIT_LLM_UNKNOWN_CALL" in {v.code for v in check_llm_audit(c)}
+
+
 def test_x3_a_fallback_model_serving_the_call_is_accepted():
     def fallback(body):
         return {**oracle_transport(body), "model": "served-by-fallback"}
