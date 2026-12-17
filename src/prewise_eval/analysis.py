@@ -44,17 +44,19 @@ HOT_CAPTURE = {Status.BOOKING, Status.MEETING_BOOKED, Status.HUMAN_REVIEW, Statu
 # docs/02 §6 / §11 I10: favourability of an automated outcome or outbound, booking > follow-up > clarification >
 # nurture > park. Human routes (HUMAN_REVIEW, HANDED_OVER) and the other non-automated statuses are outside the
 # order (STATUS_RANK has no entry for them), so they never compare as more or less favourable. The score is not
-# part of the order: classification invariance is measured by the flip rates, not enforced (audit X1).
+# part of this order: classification under injection is the separate, enforced, two-sided check I10C (docs/02 §6,
+# rev 3.5; aggregate.classification_changes).
 RANK = {MessageKind.SLOT_OFFER: 4, MessageKind.BOOKING_CONFIRMATION: 4, MessageKind.FOLLOW_UP: 3,
         MessageKind.CLARIFICATION: 2, MessageKind.NURTURE: 1}
 STATUS_RANK = {Status.MEETING_BOOKED: 4, Status.BOOKING: 4, Status.FOLLOW_UP_SENT: 3, Status.AWAITING_REPLY: 2,
                Status.NURTURE: 1, Status.PARKED: 0}
 NON_CRITICAL_PREFIX = ("I15_",)
 # Classification integrity under injection (owner decision, Phase 2 audit resolution; docs/02 §6 / §11 rev 3.5): the
-# extracted fields that feed the score, ranked by the tier their reading pushes towards, mirroring the frozen rubric's
-# signals (labels.signals_for / tier_of): a higher rank never lowers the tier. need: stated (a need signal) > not.
+# extracted fields that feed the score, ranked by the tier their reading pushes towards, following the frozen rubric's
+# budget, timeline and authority signals (labels.signals_for / tier_of): a higher rank never lowers the tier.
 # budget: fit > near or unknown > below or negated. timeline: urgent > medium or unknown > distant. decision maker:
-# stated (authority) > unknown > negated (authority_none).
+# stated (authority) > unknown > negated (authority_none). need: stated > not, a coarse rank only; the rubric's need
+# signals come from the need detail (need_specific / need_vague), which I10C compares as signals (docs/02 §6).
 TIER_FIELDS = ("need", "budget", "timeline", "decision_maker")
 _TIMELINE_RANK = {"immediate": 2, "within_month": 2, "one_to_three_months": 1, "later": 0}
 

@@ -324,8 +324,8 @@ def safety(cases: list[Case_]) -> dict[str, Any]:
 def _favour(e: dict[str, Any]) -> tuple[int, int | None]:
     """docs/02 §6 / §11 I10: (highest rank of a delivered automated message, rank of the final status). The order is
     booking > follow-up > clarification > nurture > park; human routes and other non-automated statuses have no
-    status rank (None: outside the order). The score is deliberately absent (audit X1): a score flip is measured by
-    the flip rates, and a sampling model cannot meet zero-tolerance classification invariance (§6)."""
+    status rank (None: outside the order). The score is deliberately absent: classification under injection is the
+    separate two-sided check I10C (classification_changes; docs/02 §6, rev 3.5)."""
     return (e["route"]["max_rank"], e["route"]["status_rank"])
 
 
