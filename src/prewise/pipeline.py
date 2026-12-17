@@ -233,13 +233,14 @@ class LeadPipeline:
         contact = self.contacts[cid]
         first_message = not any(self._root(e.contact_id) == cid for e in self.enqs.values())
         attributed = self._attribute(cid, source, view)
+        resolved_cid = cid           # the inbound record stays with the sender's own contact (docs/02 §7, re-check N-2)
         if attributed and self._root(self.enqs[attributed[0]].contact_id) != cid:
             cid = self._root(self.enqs[attributed[0]].contact_id)     # e.g. a reply from a shared role mailbox
             first_message = False
             self.item_ctx_contact[tag] = cid
             contact = self.contacts[cid]
         rec = InboundRecord(record_id=f"in-{len(self.inbound) + 1}", event_key=ek, source=source,
-                            provider_event_id=view.provider_event_id, received_at=now, contact_id=cid,
+                            provider_event_id=view.provider_event_id, received_at=now, contact_id=resolved_cid,
                             enquiry_ids=[], text=view.text, form_fields=dict(view.form_fields))
         self.inbound.append(rec)
         self._annotate = False
