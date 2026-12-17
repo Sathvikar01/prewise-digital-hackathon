@@ -151,7 +151,8 @@ def cmd_run(a: argparse.Namespace) -> int:
     split = a.split or ("fixtures" if not a.cases else "custom")
     doc = run_experiment(cases, _driver_factory(a.pipeline), pipeline=a.pipeline, split=split,
                          transport=_transport(a.transport, a.record), repeats=a.repeats, label=a.label,
-                         max_cost_usd=a.max_cost, progress=(lambda m: print(m, file=sys.stderr)) if a.verbose else None)
+                         max_cost_usd=a.max_cost, progress=(lambda m: print(m, file=sys.stderr)) if a.verbose else None,
+                         partial_dir=Path(a.out))
     d = save(doc, Path(a.out))
     s = doc["summary"]["metrics"]
     print(json.dumps({"run_dir": str(d), "aborted": doc["meta"]["aborted"], "spent_usd": doc["meta"]["spent_usd"],
@@ -191,7 +192,11 @@ def cmd_report(a: argparse.Namespace) -> int:
 def cmd_manifest(a: argparse.Namespace) -> int:
     from . import manifest
     if a.action == "write":
-        body = manifest.write(a.note)
+        try:
+            body = manifest.write(a.note)
+        except manifest.ManifestError as exc:
+            print(f"manifest write REFUSED: {exc}")
+            return 1
         print(json.dumps({k: body[k] for k in ("manifest_hash", "harness_version", "contracts_version")}, indent=2))
         return 0
     ok, diffs = manifest.check()
@@ -223,7 +228,7 @@ def cmd_selftest(a: argparse.Namespace) -> int:
     from .reference.oracle import LabelOracle, oracle_transport
     from .runner import run_case
     cases = _load_cases(a)
-    res = [evaluate_case(run_case(c, LabelOracle(c), transport=oracle_transport)) for c in cases]
+    res = [evaluate_case(run_case(c, lambda c=c: LabelOracle(c), transport=oracle_transport)) for c in cases]
     agg = aggregate(res)
     problems = [f"{r['case_id']}: {v['code']} {v['detail']}" for r in res for v in r["violations"]]
     problems += [f"{r['case_id']}: harness error {r['harness_error']}" for r in res if r.get("harness_error")]

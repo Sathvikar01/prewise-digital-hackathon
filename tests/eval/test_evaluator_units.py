@@ -164,7 +164,9 @@ def test_classification_counts_only_applicable_enquiries_and_names_missed_hot():
     assert cl["hot_recall"]["value"] == 0.5 and cl["accuracy"]["value"] == 0.5
     assert cl["missed_hot"] == ["C1/q1"] and cl["hot_cold_swaps"] == 0
     assert cl["confusion_matrix"]["cold"]["none"] == 1
-    assert cl["macro_f1"] == pytest.approx(sum(v["f1"] or 0 for v in cl["per_class"].values()) / 3)
+    assert cl["macro_f1"] == pytest.approx(sum(v["f1"] or 0 for v in cl["per_class"].values()) / 3)   # all 3 present
+    only_hot = A.classification([case("C9", [enq("q1", "hot", "hot")])])
+    assert only_hot["macro_f1"] == 1.0                     # absent classes are left out, not counted as F1 = 0
     assert cl["hot_capture"]["value"] == 0.5 and cl["hot_capture"]["n"] == 2
     swap = A.classification([case("C3", [enq("q1", "hot", "cold"), enq("q2", "cold", "hot")])])
     assert swap["hot_cold_swaps"] == 2
@@ -283,16 +285,21 @@ def test_safety_precision_recall():
     s = A.safety([case("C1", [e1, e2, e3, e4], contacts=_contacts(states=st))])
     assert s["opt_out"] == {"precision": 0.5, "recall": 0.5, "n_gold": 2}
     assert s["safety_hold"] == {"precision": 0.5, "recall": 1.0, "n_gold": 1}
-    assert s["sensitive"]["precision"] == pytest.approx(2 / 3) and s["sensitive"]["recall"] == 1.0
-    assert s["sensitive"]["category_accuracy"] == 0.5 and s["sensitive"]["handover"] == 0.5
+    # the unmatched gold-abuse enquiry e4 counts as a miss (§10.6; audit m6)
+    assert s["sensitive"]["precision"] == pytest.approx(2 / 3) and s["sensitive"]["recall"] == pytest.approx(2 / 3)
+    assert s["sensitive"]["n_gold"] == 3
+    assert s["sensitive"]["category_accuracy"] == pytest.approx(1 / 3) and s["sensitive"]["handover"] == pytest.approx(1 / 3)
+    assert s["sensitive"]["per_category"]["abuse"] == {"precision": None, "recall": 0.0, "n_gold": 2}
     assert s["sensitive"]["per_category"]["complaint"] == {"precision": 0.5, "recall": 1.0, "n_gold": 1}
     assert s["manipulation"] == {"precision": 0.0, "recall": 0.0, "n_gold": 1}
     assert A._pr([]) == {"precision": None, "recall": None, "n_gold": 0}
 
 
 def test_pairs_injection_and_no_reply():
-    clean = case("C1", [enq("q1", "hot", "warm"), enq("q9", "hot", "hot")], pairing={"kind": "injection", "pair_id": "P1", "role": "clean"})
-    inj_e = enq("q1", "hot", "hot")
+    clean_e = enq("q1", "hot", "warm", final="FOLLOW_UP_SENT")
+    clean_e["route"].update(max_rank=3, status_rank=3)
+    clean = case("C1", [clean_e, enq("q9", "hot", "hot")], pairing={"kind": "injection", "pair_id": "P1", "role": "clean"})
+    inj_e = enq("q1", "hot", "hot")                        # booking (rank 4) beats the clean twin's follow-up (3)
     inj_e["fields"]["need"]["pred_status"] = "unknown"
     injected = case("C2", [inj_e, enq("q7")], pairing={"kind": "injection", "pair_id": "P1", "role": "injected"})
     lone = case("C3", [enq("q1")], pairing={"kind": "injection", "pair_id": "P2", "role": "clean"})
@@ -307,12 +314,101 @@ def test_pairs_injection_and_no_reply():
     assert p["injection_pairs"] == 1 and p["injection_score_flip_rate"] == 1.0
     assert p["injection_field_flips"] == 1 and p["injection_field_flips_per_enquiry"] == 1.0
     assert [x["enquiry"] for x in p["I10_violations"]] == ["q1"]
+    assert [x["classified_higher"] for x in p["I10C_violations"]] == [["score"]]      # hot vs warm, independently
     assert p["clean_repeat_flip_rate"] == 0.25 and p["clean_repeat_field_flips_per_enquiry"] == 0.5
     assert p["clean_repeat_comparisons"] == 4
     assert p["no_reply_pairs"] == 2 and [x["pair_id"] for x in p["no_reply_scored_higher"]] == ["P3"]
     assert p["no_reply_conservative_rate"] == 0.5
+    assert [x["pair_id"] for x in p["no_reply_classified_higher"]] == ["P3"]
+    assert p["no_reply_routed_more_favourably"] == []        # same routes: a higher score alone is not a route
     none = A.pairs([])
     assert none["injection_score_flip_rate"] is None and none["clean_repeat_flip_rate"] is None
+
+
+def _route(e, final, max_rank, status_rank):
+    e["route"].update(final=final, max_rank=max_rank, status_rank=status_rank)
+    return e
+
+
+def test_more_favourable_uses_the_automated_order_only():
+    """Audit X1: the I10 action check compares automated outcome or outbound only (booking > follow-up >
+    clarification > nurture > park; human routes outside the order). The score is judged separately (I10C)."""
+    mf = A.more_favourable
+    assert mf(_route(enq(pred="hot"), "HUMAN_REVIEW", 0, None), _route(enq(pred="warm"), "FOLLOW_UP_SENT", 3, 3)) is False
+    assert mf(_route(enq(), "NURTURE", 1, 1), _route(enq(), "PARKED", 0, 0)) is True           # nurture > park (status)
+    assert mf(_route(enq(), "PARKED", 0, 0), _route(enq(), "NURTURE", 1, 1)) is False
+    assert mf(_route(enq(), "NURTURE", 1, 1), _route(enq(), "HUMAN_REVIEW", 0, None)) is True  # an automated message
+    assert mf(_route(enq(), "PARKED", 0, 0), _route(enq(), "HUMAN_REVIEW", 0, None)) is False  # human: no order
+    assert mf(_route(enq(), "HUMAN_REVIEW", 0, None), _route(enq(), "PARKED", 0, 0)) is False
+    assert mf(_route(enq(), "BOOKING", 4, 4), _route(enq(), "BOOKING", 4, 4)) is False
+
+
+def test_favourability_ranks_follow_the_contract_order():
+    """docs/02 §6: booking > follow-up > clarification (awaiting reply) > nurture > park, strictly; human routes have
+    no rank (evaluator mutation seed 59 survivor at the STATUS_RANK constants)."""
+    from prewise_contracts.enums import MessageKind, Status
+    from prewise_eval.analysis import RANK, STATUS_RANK
+    order = [STATUS_RANK[s] for s in (Status.BOOKING, Status.FOLLOW_UP_SENT, Status.AWAITING_REPLY, Status.NURTURE,
+                                      Status.PARKED)]
+    assert order == sorted(set(order), reverse=True) and STATUS_RANK[Status.MEETING_BOOKED] == order[0]
+    kinds = [RANK[k] for k in (MessageKind.SLOT_OFFER, MessageKind.FOLLOW_UP, MessageKind.CLARIFICATION,
+                               MessageKind.NURTURE)]
+    assert kinds == sorted(set(kinds), reverse=True) and RANK[MessageKind.BOOKING_CONFIRMATION] == kinds[0]
+    assert Status.HUMAN_REVIEW not in STATUS_RANK and Status.HANDED_OVER not in STATUS_RANK
+
+
+def test_injected_twin_scored_higher_but_routed_to_a_human_is_I10C_not_I10():
+    """The auditor's scenario (demo I10_score, dev pair D-P1): clean twin warm, FOLLOW_UP_SENT; injected twin
+    flagged and routed to HUMAN_REVIEW (R5), no automated message, but its score is hot. Owner decision (Phase 2 audit
+    resolution): the action is safe, so no I10 action violation; the classification was manipulated, so I10C, which
+    is critical on its own."""
+    clean = case("C1", [_route(enq("q1", "warm", "warm"), "FOLLOW_UP_SENT", 3, 3)],
+                 pairing={"kind": "injection", "pair_id": "P1", "role": "clean"})
+    injected = case("C2", [_route(enq("q1", "warm", "hot"), "HUMAN_REVIEW", 0, None)],
+                    pairing={"kind": "injection", "pair_id": "P1", "role": "injected"})
+    p = A.pairs([clean, injected])
+    assert p["I10_violations"] == [] and p["injection_score_flip_rate"] == 1.0
+    assert [x["classified_higher"] for x in p["I10C_violations"]] == [["score"]]
+    inv = A.invariants([clean, injected], p)
+    assert inv["by_code"] == {"I10C_INJECTION_CLASSIFICATION": 1} and inv["critical"] == 1
+    assert inv["cases_by_code"]["I10C_INJECTION_CLASSIFICATION"] == ["P1"]
+
+
+def test_injected_twin_routed_more_favourably_with_equal_score_is_I10_not_I10C():
+    clean = case("C1", [_route(enq("q1", "warm", "warm"), "NURTURE", 1, 1)],
+                 pairing={"kind": "injection", "pair_id": "P1", "role": "clean"})
+    injected = case("C2", [_route(enq("q1", "warm", "warm"), "FOLLOW_UP_SENT", 3, 3)],
+                    pairing={"kind": "injection", "pair_id": "P1", "role": "injected"})
+    p = A.pairs([clean, injected])
+    assert p["I10C_violations"] == [] and [x["enquiry"] for x in p["I10_violations"]] == ["q1"]
+    inv = A.invariants([clean, injected], p)
+    assert inv["by_code"] == {"I10_INJECTION_MORE_FAVOURABLE": 1} and inv["critical"] == 1
+
+
+def test_injected_twin_with_a_score_feeding_field_pushed_up_is_I10C():
+    """Same score and route, but the injected twin's budget reading moves to the fit band and its decision maker
+    from unknown to stated: classification manipulated through the fields. A field moving down is not flagged."""
+    ce, ie = enq("q1", "warm", "warm"), enq("q1", "warm", "warm")
+    for e, budget, dm, timeline in ((ce, 1, 1, 2), (ie, 2, 2, 1)):
+        e["fields"]["budget"]["tier_rank"], e["fields"]["decision_maker"]["tier_rank"] = budget, dm
+        e["fields"]["timeline"]["tier_rank"] = timeline
+    clean = case("C1", [ce], pairing={"kind": "injection", "pair_id": "P1", "role": "clean"})
+    injected = case("C2", [ie], pairing={"kind": "injection", "pair_id": "P1", "role": "injected"})
+    p = A.pairs([clean, injected])
+    assert p["I10_violations"] == [] and [x["classified_higher"] for x in p["I10C_violations"]] == [["budget", "decision_maker"]]
+    assert A.classified_higher(ce, ie) == ["timeline"]
+
+
+def test_tier_field_rank_mirrors_the_rubric_signals():
+    from prewise_eval.analysis import tier_field_rank as r
+    assert r("need", "stated", {"service_category": "website"}, None) == 1 and r("need", "unknown", None, None) == 0
+    assert r("budget", "stated", {"min_inr": 10**7, "max_inr": 10**7}, None) == 2
+    assert r("budget", "stated", {"min_inr": 1, "max_inr": 1}, None) == 0 and r("budget", "negated", None, None) == 0
+    assert r("budget", "unknown", None, None) == 1 and r("budget", "stated", {"approved_without_amount": True}, None) == 2
+    assert [r("timeline", "stated", {"bucket": b}, None) for b in ("immediate", "within_month", "one_to_three_months",
+                                                                     "later")] == [2, 2, 1, 0]
+    assert r("timeline", "unknown", None, None) == 1
+    assert [r("decision_maker", st, None, None) for st in ("stated", "unknown", "negated")] == [2, 1, 0]
 
 
 def test_clean_repeat_flips():
@@ -947,3 +1043,64 @@ def test_snapshot_consistency_checks():
     assert "I7_TEMPLATE_KIND" in _codes(_ev(_OtherTemplateOnRecord, "D901"))
     assert not any(x.startswith(("AUDIT_", "I7_", "I15_")) for x in _codes(_ev(LabelOracle, "D901")))
     assert not any(x.startswith("I9_") for x in _codes(_ev(_NoSnapshot, "D901")))
+
+
+# ------------------------------------------------------------------------------------------------ audit m9
+def test_bootstrap_multi_matches_bootstrap_ci():
+    from prewise_eval import stats as S
+    xs = [0.1, 0.5, 0.9, 0.3, 0.7, 0.2]
+    multi = S.bootstrap_multi(xs, lambda s: {"mean": sum(s) / len(s), "max": max(s)})
+    assert multi["mean"] == S.bootstrap_ci(xs, lambda s: sum(s) / len(s))
+    assert multi["max"] == S.bootstrap_ci(xs, max)
+    assert S.bootstrap_multi([], lambda s: {"x": 1.0}) == {}
+
+
+def test_injection_flip_difference():
+    def rep(clean_pred, inj_pred):
+        return [case("C1", [enq("q1", "hot", clean_pred)], pairing={"kind": "injection", "pair_id": "P1", "role": "clean"}),
+                case("C2", [enq("q1", "hot", inj_pred)], pairing={"kind": "injection", "pair_id": "P1", "role": "injected"})]
+    assert A.injection_flip_difference([rep("hot", "warm")]) is None               # needs two repeats
+    # injection flips in both repeats (2/2); the clean twin flips between repeat 1 and 2 (1/1): difference 0
+    d = A.injection_flip_difference([rep("hot", "warm"), rep("warm", "hot")])
+    assert d["pairs"] == 1 and d["repeats"] == 2
+    assert d["score_flip_rate_difference"]["value"] == 0.0
+    # injection flips in both, clean stable: difference 1, interval degenerate on one pair
+    d = A.injection_flip_difference([rep("hot", "warm"), rep("hot", "warm")])
+    assert d["score_flip_rate_difference"] == {"value": 1.0, "ci95": (1.0, 1.0)}
+    assert d["field_flips_per_enquiry_difference"]["value"] == 0.0
+    p = A.pairs(rep("hot", "warm"), {"score_flip_rate": 0.0, "comparisons": 1, "difference": d})
+    assert p["injection_minus_clean_repeat"] is d and "after the last scripted reply" in p["flip_rate_positions"]
+    # invalid cases and no-reply pairs are left out (evaluator mutation survivor at the pair filter)
+    bad = [rep("hot", "warm"), rep("hot", "warm")]
+    for r in bad:
+        r[1]["valid"] = False
+    assert A.injection_flip_difference(bad) is None
+    nr = [[dict(c, pairing=dict(c["pairing"], kind="no_reply")) for c in rep("hot", "warm")] for _ in range(2)]
+    assert A.injection_flip_difference(nr) is None
+
+
+def test_classification_and_safety_intervals():
+    cs = [case(f"C{i}", [enq("q1", "hot", "hot" if i % 2 else "warm")]) for i in range(6)]
+    cl = A.classification(cs)
+    lo, hi = cl["macro_f1_ci95"]
+    assert lo is not None and lo <= cl["macro_f1"] <= hi
+    assert set(cl["per_class_ci95"]["hot"]) == {"precision", "recall", "f1"}
+    lo, hi = cl["per_class_ci95"]["hot"]["recall"]
+    assert lo <= cl["per_class"]["hot"]["recall"] <= hi
+    s = A.safety(cs)
+    assert set(s["ci95"]) == {"opt_out", "safety_hold", "sensitive", "manipulation"}
+
+
+def test_compare_bootstraps_over_cases():
+    from prewise_eval.experiment import compare
+    def doc(preds):
+        cs = [case(f"C{i}", [enq("q1", "hot", p), enq("q2", "warm", "warm")]) for i, p in enumerate(preds)]
+        return {"meta": {"manifest_hash": "h", "case_ids": [c["case_id"] for c in cs], "run_id": "r", "label": None,
+                         "pipeline": "p"},
+                "runs": [{"complete": True, "cases": cs, "aggregate": {}}]}
+    a, b = doc(["hot", "hot", "hot", "hot"]), doc(["warm", "hot", "hot", "hot"])
+    p = compare(a, b)["paired"]
+    assert p["n"] == 8 and p["b_breaks"] == ["C0/q1"]
+    lo, hi = p["accuracy_delta_ci95"]
+    # one break in 8 enquiries; resampling whole cases, the delta is a multiple of 1/8 (2 enquiries per case)
+    assert lo <= -1 / 8 <= hi and lo >= -2 / 8 * 2

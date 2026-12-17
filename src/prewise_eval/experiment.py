@@ -21,8 +21,8 @@ from prewise_contracts.config import load_config
 from prewise_contracts.driver import PipelineDriver
 
 from . import stats as S
-from .aggregate import aggregate, clean_repeat_flips
-from .analysis import evaluate_case
+from .aggregate import aggregate, clean_repeat_flips, injection_flip_difference
+from .analysis import crash_result, evaluate_case
 from .manifest import HARNESS_VERSION, current_hash
 from .runner import run_case
 
@@ -44,6 +44,8 @@ HEADLINE: dict[str, tuple[tuple[str, ...], bool]] = {
     "loss_per_case": (("routing", "loss_per_case"), False),
     "clarification_correct": (("routing", "clarification"), True),
     "booking_correct": (("routing", "booking"), True),
+    "public_reply_correct": (("outbound", "public_reply_correct"), True),
+    "outbound_excess": (("outbound", "excess"), False),
     "multi_turn_fully_correct": (("multi_turn", "cases_fully_correct"), True),
     "brier": (("calibration", "brier"), False),
     "ece": (("calibration", "ece"), False),
@@ -82,47 +84,93 @@ def metric(d: Any, path: tuple[str, ...]) -> Any:
     return d
 
 
+def cases_hash(cases: list[Case]) -> str:
+    """SHA-256 over the cases' full content in run order (scenario, labels and compiled labels): `compare` and
+    `regress` refuse runs whose case content differs even when the ids agree (audit m11). It reveals no text."""
+    h = hashlib.sha256()
+    for c in cases:
+        h.update(hashlib.sha256(json.dumps(c.model_dump(mode="json"), sort_keys=True, ensure_ascii=False).encode()).digest())
+    return h.hexdigest()
+
+
+def run_one(case: Case, make_driver: Callable[[Case], PipelineDriver], transport: Transport | None, cfg: Any) -> dict[str, Any]:
+    """One case: the driver is built inside the runtime guard (audit m3), and a crash of the harness itself (the
+    runner already contains every pipeline exception) becomes a harness-error result instead of ending the run
+    (audit m4). Only an operator's KeyboardInterrupt passes through."""
+    try:
+        run = run_case(case, lambda: make_driver(case), transport=transport)
+    except KeyboardInterrupt:
+        raise
+    except BaseException as exc:                      # noqa: B036
+        return crash_result(case, f"harness crash in run_case: {type(exc).__name__}: {exc}".splitlines()[0])
+    try:
+        return evaluate_case(run, cfg)
+    except KeyboardInterrupt:
+        raise
+    except BaseException as exc:                      # noqa: B036
+        return crash_result(case, f"evaluator crash: {type(exc).__name__}: {exc}".splitlines()[0], run)
+
+
 def run_experiment(cases: list[Case], make_driver: Callable[[Case], PipelineDriver], *, pipeline: str, split: str,
                    transport: Transport | None = None, repeats: int = 1, label: str | None = None,
-                   max_cost_usd: float | None = None,
-                   progress: Callable[[str], None] | None = None) -> dict[str, Any]:
+                   max_cost_usd: float | None = None, progress: Callable[[str], None] | None = None,
+                   partial_dir: Path | None = None) -> dict[str, Any]:
     """Run every case `repeats` times. `make_driver(case)` returns a fresh driver per case run (no state carries
-    between cases). The spend guard stops before a case once harness-priced spend reaches `max_cost_usd`."""
+    between cases). The spend guard stops before a case once harness-priced spend reaches `max_cost_usd`.
+
+    `partial_dir`: each case result is appended to `<partial_dir>/<run_id>/cases.partial.jsonl` as soon as it is
+    known, so an interrupted run keeps the cases already run (never on the holdout, whose per-case results are not
+    written; audit m4)."""
     if repeats < 1:
         raise ValueError("repeats must be >= 1")
     cfg = load_config()
     started = datetime.now(timezone.utc)
     run_id = started.strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
     runs: list[dict[str, Any]] = []
-    spent, aborted = 0.0, None
+    spent, aborted, aborted_case = 0.0, None, None
+    partial = None
+    if partial_dir is not None and split != "holdout":
+        partial = Path(partial_dir) / run_id / "cases.partial.jsonl"
+        partial.parent.mkdir(parents=True, exist_ok=True)
     for rep in range(repeats):
         results = []
         for i, case in enumerate(cases):
             if max_cost_usd is not None and spent >= max_cost_usd:
-                aborted = f"spend guard: ${spent:.4f} >= ${max_cost_usd} before {case.case_id} (repeat {rep + 1})"
+                # the message names the position, not the case id (audit m13: holdout results carry no case ids)
+                aborted = (f"spend guard: ${spent:.4f} >= ${max_cost_usd} before case {i + 1} of {len(cases)} "
+                           f"(repeat {rep + 1})")
+                aborted_case = case.case_id
                 break
-            r = evaluate_case(run_case(case, make_driver(case), transport=transport), cfg)
-            spent += float(r["cost"]["cost_usd"])           # always the gateway's own records (review B3)
+            r = run_one(case, make_driver, transport, cfg)
+            spent += float((r["cost"] or {}).get("cost_usd", 0.0))   # always the gateway's own records (review B3)
             results.append(r)
+            if partial is not None:
+                with partial.open("a") as fh:
+                    fh.write(json.dumps({"repeat": rep + 1, "result": r}, default=str) + "\n")
             if progress:
                 progress(f"[{rep + 1}/{repeats}] {i + 1}/{len(cases)} {case.case_id} violations={len(r['violations'])}")
         runs.append({"repeat": rep + 1, "complete": aborted is None, "cases": results})
         if aborted:
             break
     # §10.6 clean-repeat baseline for the injection flip rates (needs >= 2 complete repeats)
-    baseline = clean_repeat_flips([r["cases"] for r in runs if r["complete"]])
+    complete = [r["cases"] for r in runs if r["complete"]]
+    baseline = clean_repeat_flips(complete)
+    if baseline is not None:
+        baseline["difference"] = injection_flip_difference(complete)     # §6 difference with its interval (m9)
     for r in runs:
         r["aggregate"] = aggregate(r["cases"], baseline)
     manifests = {json.dumps(r.get("manifest") or {}, sort_keys=True, default=str) for run in runs for r in run["cases"]}
     misses = getattr(transport, "misses", None)
     doc = {
         "meta": {"run_id": run_id, "label": label, "pipeline": pipeline, "split": split, "n_cases": len(cases),
-                 "case_ids": [c.case_id for c in cases], "repeats_requested": repeats, "repeats": len(runs),
+                 "case_ids": [c.case_id for c in cases], "cases_sha256": cases_hash(cases),
+                 "repeats_requested": repeats, "repeats": len(runs),
                  "manifest_hash": current_hash(), "harness_version": HARNESS_VERSION,
                  "config_versions": cfg.versions, "config_hashes": cfg.hashes,
                  "pipeline_manifests": [json.loads(m) for m in sorted(manifests)],
                  "started_at": started.isoformat(), "finished_at": datetime.now(timezone.utc).isoformat(),
-                 "spent_usd": spent, "aborted": aborted, "clean_repeat_baseline": baseline,
+                 "spent_usd": spent, "aborted": aborted, "aborted_before_case": aborted_case,
+                 "clean_repeat_baseline": baseline,
                  "harness_errors": sorted({c["case_id"] for run in runs for c in run["cases"] if c.get("harness_error")}),
                  "cassette_misses": misses,
                  "unpriced_models": sorted({m for run in runs for c in run["cases"]
@@ -168,10 +216,12 @@ def redact_holdout(doc: dict[str, Any]) -> None:
             if key in agg.get(sec, {}):
                 agg[sec][key] = type(agg[sec][key])()
         pm = agg.get("pairs", {})
-        for key in ("I10_violations", "no_reply_scored_higher"):
+        for key in ("I10_violations", "I10C_violations", "no_reply_scored_higher", "no_reply_classified_higher",
+                    "no_reply_routed_more_favourably"):
             if key in pm:
                 pm[key] = [{k: v for k, v in x.items() if k not in ("pair_id", "enquiry")} for x in pm[key]]
     doc["meta"]["case_ids"] = []
+    doc["meta"]["aborted_before_case"] = None
     doc["meta"]["harness_errors"] = len(doc["meta"].get("harness_errors") or [])
     doc["meta"]["pipeline_manifests"] = [_redact_manifest(m) for m in doc["meta"].get("pipeline_manifests", [])]
     doc["meta"]["redacted"] = True
@@ -216,6 +266,10 @@ def compare(a: dict[str, Any], b: dict[str, Any], allow_manifest_mismatch: bool 
         raise ValueError("runs were produced under different manifests (I12); re-run both under the same manifest")
     if a["meta"]["case_ids"] != b["meta"]["case_ids"]:
         raise ValueError("runs cover different cases; a paired comparison needs identical case sets")
+    ha, hb = a["meta"].get("cases_sha256"), b["meta"].get("cases_sha256")
+    if ha != hb:
+        raise ValueError("runs cover cases with different content (cases_sha256 differs, or one run does not record "
+                         "it); a paired comparison needs identical cases")
     rows = {}
     for name, (path, hib) in HEADLINE.items():
         ma = _mean([metric(r["aggregate"], path) for r in a["runs"] if r["complete"]])
@@ -227,15 +281,22 @@ def compare(a: dict[str, Any], b: dict[str, Any], allow_manifest_mismatch: bool 
     keys = sorted(k for k in ca if k in cb and ca[k]["applicable"])
     b_fixes = [k for k in keys if not ca[k]["correct"] and cb[k]["correct"]]
     b_breaks = [k for k in keys if ca[k]["correct"] and not cb[k]["correct"]]
-    diffs = [float(cb[k]["correct"]) - float(ca[k]["correct"]) for k in keys]
+    # paired differences, resampled by CASE (the bootstrap unit everywhere else; audit m9): the enquiries of one case
+    # stay together
+    def by_case(ks: list[str], f: Callable[[str], float]) -> list[list[float]]:
+        g: dict[str, list[float]] = defaultdict(list)
+        for k in ks:
+            g[k.split("/", 1)[0]].append(f(k))
+        return [g[c] for c in sorted(g)]
+    diffs = by_case(keys, lambda k: float(cb[k]["correct"]) - float(ca[k]["correct"]))
     hot = [k for k in keys if ca[k]["gold_score"] == "hot"]
-    hot_diffs = [float(cb[k]["pred_score"] == "hot") - float(ca[k]["pred_score"] == "hot") for k in hot]
+    hot_diffs = by_case(hot, lambda k: float(cb[k]["pred_score"] == "hot") - float(ca[k]["pred_score"] == "hot"))
     ra = {f"{c['case_id']}/{e['key']}": e["route"]["preferred_match"] for c in a["runs"][0]["cases"] for e in c["enquiries"]}
     rb = {f"{c['case_id']}/{e['key']}": e["route"]["preferred_match"] for c in b["runs"][0]["cases"] for e in c["enquiries"]}
     rkeys = sorted(set(ra) & set(rb))
     route_breaks = [k for k in rkeys if ra[k] and not rb[k]]
     route_fixes = [k for k in rkeys if not ra[k] and rb[k]]
-    mean = lambda xs: sum(xs) / len(xs)  # noqa: E731
+    mean = lambda gs: S.safe_div(sum(x for g in gs for x in g), sum(len(g) for g in gs))  # noqa: E731
     return {
         "a": {"run_id": a["meta"]["run_id"], "label": a["meta"]["label"], "pipeline": a["meta"]["pipeline"]},
         "b": {"run_id": b["meta"]["run_id"], "label": b["meta"]["label"], "pipeline": b["meta"]["pipeline"]},
@@ -301,6 +362,7 @@ def save(doc: dict[str, Any], out_dir: Path) -> Path:
     d = out_dir / doc["meta"]["run_id"]
     d.mkdir(parents=True, exist_ok=True)
     (d / "results.json").write_text(json.dumps(doc, indent=1, default=str))
+    (d / "cases.partial.jsonl").unlink(missing_ok=True)     # the complete results supersede the partial file
     (d / "report.md").write_text(render_markdown(doc))
     if not doc["meta"].get("redacted"):
         lines = ["case_id,enquiry,category,situation,gold,pred,confidence,final_status,preferred,loss,taxonomy,cause_annotation"]

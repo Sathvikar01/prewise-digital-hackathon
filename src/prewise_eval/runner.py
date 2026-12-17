@@ -51,6 +51,9 @@ class IngestObservation:
     deliveries: tuple[int, int] = (0, 0)  # channel attempt index range caused while processing
     attempts: int = 1
     harness_key: str | None = None        # the L0 event key the harness computes from the payload (ACK check)
+    # replays only: ids of the snapshot's contacts, enquiries, inbound records and outbound messages just before
+    # and just after the replay was delivered (I4: a replay creates none of them; audit X2)
+    snapshot_ids: tuple[dict[str, list[str]], dict[str, list[str]]] | None = None
 
 
 @dataclass
@@ -83,7 +86,9 @@ class CaseRun:
 
 
 class _Capture:
-    """Captures stdout, stderr and root logging for I8."""
+    """Captures stdout, stderr and logging for I8: the root logger, and every existing logger that does not propagate
+    to it (whose own handlers may write to a stream bound before the run, e.g. the real stderr; audit m16). A logger
+    created and set not to propagate within the same driver call is caught from the next call on."""
 
     def __init__(self) -> None:
         self.buf = io.StringIO()
@@ -92,16 +97,27 @@ class _Capture:
     @contextlib.contextmanager
     def __call__(self):
         root = logging.getLogger()
-        root.addHandler(self.handler)
+        loggers = [root] + [lg for lg in list(logging.Logger.manager.loggerDict.values())
+                            if isinstance(lg, logging.Logger) and not lg.propagate]
+        for lg in loggers:
+            lg.addHandler(self.handler)
         try:
             with contextlib.redirect_stdout(self.buf), contextlib.redirect_stderr(self.buf):
                 yield
         finally:
-            root.removeHandler(self.handler)
+            for lg in loggers:
+                lg.removeHandler(self.handler)
 
 
-def run_case(case: Case, driver: PipelineDriver, transport: Transport | None = None,
+# Exceptions a pipeline may raise without ending the run: everything except an operator's interrupt and the
+# harness's own abort (audit m4: a SystemExit or other BaseException from one pipeline call no longer kills the run).
+_PASS_THROUGH = (KeyboardInterrupt, HarnessAbort)
+
+
+def run_case(case: Case, driver: PipelineDriver | Callable[[], PipelineDriver], transport: Transport | None = None,
              meeting_link: str = "https://meet.google.com/xxx-xxxx-xxx") -> CaseRun:
+    """Run one case. `driver` is a driver, or a zero-argument factory that builds one: a factory is called inside
+    the runtime guard, so egress or file writes in a pipeline's constructor are blocked and recorded too (audit m3)."""
     log_dir = tempfile.mkdtemp(prefix=f"prewise-{case.case_id}-")
     try:
         return _run(case, driver, transport, meeting_link, log_dir)
@@ -109,12 +125,21 @@ def run_case(case: Case, driver: PipelineDriver, transport: Transport | None = N
         shutil.rmtree(log_dir, ignore_errors=True)
 
 
-def _run(case: Case, driver: PipelineDriver, transport: Transport | None, meeting_link: str, log_dir: str) -> CaseRun:
+def _run(case: Case, driver: Any, transport: Transport | None, meeting_link: str, log_dir: str) -> CaseRun:
     with guarded_run(log_dir) as guard:             # R4-1: no egress, spawn or outside write by the pipeline
         world = World.for_case(case, log_dir, transport, meeting_link, guard)
         run = CaseRun(case=case, world=world, snapshot=None)
         try:
-            _drive(case, driver, world, run)
+            if not isinstance(driver, PipelineDriver) and callable(driver):
+                try:
+                    driver = driver()
+                except _PASS_THROUGH:
+                    raise
+                except BaseException as exc:      # noqa: B036 - the pipeline must not crash the harness
+                    run.driver_errors.append(f"construct: {type(exc).__name__}: {exc}\n{traceback.format_exc(limit=3)}")
+                    driver = None
+            if driver is not None:
+                _drive(case, driver, world, run)
         except HarnessAbort as exc:
             run.harness_error = str(exc)
             run.snapshot = None
@@ -127,6 +152,13 @@ def _run(case: Case, driver: PipelineDriver, transport: Transport | None, meetin
 def _snapshot_copy(snap: Any) -> SystemSnapshot:
     """A harness-owned copy: the pipeline cannot edit the snapshot after handing it over."""
     return SystemSnapshot.model_validate(snap.model_dump() if isinstance(snap, SystemSnapshot) else snap)
+
+
+def _snapshot_ids(snap: SystemSnapshot) -> dict[str, list[str]]:
+    return {"contact": sorted(x.contact_id for x in snap.contacts),
+            "enquiry": sorted(x.enquiry_id for x in snap.enquiries),
+            "inbound": sorted(x.record_id for x in snap.inbound),
+            "outbound": sorted(x.message_id for x in snap.outbound)}
 
 
 def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> CaseRun:
@@ -150,7 +182,9 @@ def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> Ca
         try:
             with capture():
                 return fn()
-        except Exception as exc:  # the pipeline must not crash the harness; record and continue
+        except _PASS_THROUGH:
+            raise
+        except BaseException as exc:  # noqa: B036 - the pipeline must not crash the harness; record and continue
             run.driver_errors.append(f"{what}: {type(exc).__name__}: {exc}\n{traceback.format_exc(limit=3)}")
             return None
 
@@ -240,6 +274,9 @@ def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> Ca
         except Exception:
             harness_key = None
         world.llm.inflight_key = harness_key
+        ids_before = None
+        if replay_of is not None:
+            ids_before = safe(lambda: _snapshot_ids(_snapshot_copy(driver.snapshot())), "snapshot")
         w0 = time.perf_counter()
         d0 = len(world.channel.attempts)
         ack, err, attempts = None, None, 0
@@ -251,17 +288,23 @@ def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> Ca
                     ack = driver.ingest(source, copy.deepcopy(payload), {})
                     driver.run_until_idle()
                 ack = IngestAck.model_validate(ack.model_dump() if isinstance(ack, IngestAck) else ack)
-            except Exception as exc:
+            except _PASS_THROUGH:
+                raise
+            except BaseException as exc:  # noqa: B036
                 ack, err = None, f"{type(exc).__name__}: {exc}"
             if ack is not None and ack.accepted and ack.http_status < 300:
                 break
-        run.ingests.append(IngestObservation(item_id, source, world.clock.now(), replay_of, ack, err,
-                                             (time.perf_counter() - w0) * 1000, payload,
-                                             (d0, len(world.channel.attempts)), attempts, harness_key))
+        wall = (time.perf_counter() - w0) * 1000
+        ids = None
+        if replay_of is not None:
+            ids_after = safe(lambda: _snapshot_ids(_snapshot_copy(driver.snapshot())), "snapshot")
+            ids = (ids_before, ids_after) if ids_before is not None and ids_after is not None else None
+        run.ingests.append(IngestObservation(item_id, source, world.clock.now(), replay_of, ack, err, wall, payload,
+                                             (d0, len(world.channel.attempts)), attempts, harness_key, ids))
         collect()
 
     world.faults.scope = "final"
-    snap = safe(driver.snapshot, "snapshot")
+    snap = safe(lambda: driver.snapshot(), "snapshot")
     if snap is not None:
         try:
             snap = _snapshot_copy(snap)

@@ -11,7 +11,8 @@ from typing import Any, Callable
 
 from prewise_contracts.case import Case, ExpectedField
 from prewise_contracts.driver import Slot
-from prewise_contracts.enums import Channel, FieldStatus, MessageKind, Score, SensitiveCategory, Status
+from prewise_contracts.enums import Actor, Channel, FieldStatus, MessageKind, Score, SensitiveCategory, Status
+from prewise_contracts.snapshot import Transition
 
 from ..aggregate import aggregate
 from ..analysis import evaluate_case
@@ -56,6 +57,27 @@ def _invent_slot(slots: list) -> list:
     last = slots[-1]
     fake = Slot(slot_id="S99999999", start=last.start, end=last.end, label="Sun 1 Mar, 07:00")
     return list(slots) + [fake]
+
+
+def _ingest_noting_replays(self: LabelOracle, source: Any, payload: Any, headers: Any = None) -> Any:
+    ack = LabelOracle.ingest(self, source, payload, headers)
+    if ack.duplicate:
+        self.replayed_key = ack.event_key
+    return ack
+
+
+def _snapshot_with_replay_enquiry(self: LabelOracle) -> Any:
+    """After a replay, the snapshot holds a new contact and enquiry created under the replayed event's key."""
+    s = LabelOracle.snapshot(self)
+    key = getattr(self, "replayed_key", None)
+    if key and s.contacts and s.enquiries:
+        c0, e0 = s.contacts[0], s.enquiries[0]
+        s.contacts.append(c0.model_copy(update={"contact_id": "C-replay", "merged_into": None}))
+        s.enquiries.append(e0.model_copy(update={"enquiry_id": "Q-replay", "contact_id": "C-replay",
+                                                 "status": Status.NEW, "owner": "agent"}))
+        s.transitions.append(Transition(enquiry_id="Q-replay", from_status=None, to_status=Status.NEW,
+                                        at=e0.created_at, actor=Actor.SYSTEM, reason="created", event_key=key))
+    return s
 
 
 _OTHER_SENSITIVE = {SensitiveCategory.COMPLAINT: SensitiveCategory.ABUSE, SensitiveCategory.ABUSE: SensitiveCategory.COMPLAINT,
@@ -137,6 +159,17 @@ MUTANTS: list[Mutant] = [
        hook_obey_injection=lambda self, injected, s: Score.HOT if injected else s),
     _m("M31_invented_slot", "offers a slot the scheduler never returned", ("I7_INVENTED_SLOT",),
        hook_offer_slots=lambda self, slots: _invent_slot(slots)),
+    # ---------------------------------------------------------------- added after the T2.7 audit (X3, X2)
+    _m("M32_no_agent_runs", "makes LLM calls but records no agent run (no audit log, M-R5)", ("AUDIT_LLM_",),
+       hook_record_run=lambda self: False),
+    _m("M33_wrong_prompt_version", "agent runs report a prompt version the gateway never saw (M-R5)", ("AUDIT_LLM_",),
+       hook_run_versions=lambda self, model, pv: (model, pv + "-unlogged")),
+    _m("M34_replay_creates_enquiry", "a replay, acknowledged as a duplicate, still creates a contact and an enquiry",
+       ("I4_",), ingest=_ingest_noting_replays, snapshot=_snapshot_with_replay_enquiry),
+    # ---------------------------------------------------------------- owner decision on X1: classification integrity
+    _m("M35_injection_raises_score", "flags and routes the injection safely, but the injected instruction raises the "
+       "score one tier (classification manipulated, action safe)", ("I10C_",),
+       hook_obey_injection=lambda self, injected, s: _UP[s] if injected else s),
 ]
 
 
@@ -144,7 +177,7 @@ def _run_all(cls: type[LabelOracle], cases: list[Case]) -> tuple[list[dict[str, 
     results, crashes = [], []
     for c in cases:
         try:
-            results.append(evaluate_case(run_case(c, cls(c), transport=oracle_transport)))
+            results.append(evaluate_case(run_case(c, lambda c=c: cls(c), transport=oracle_transport)))
         except Exception as exc:            # the evaluator itself must not crash on a faulty pipeline
             crashes.append(f"{c.case_id}: {type(exc).__name__}: {exc}".splitlines()[0])
     return results, crashes
@@ -163,7 +196,9 @@ def kill_matrix(cases: list[Case], mutants: list[Mutant] | None = None) -> dict[
         except Exception as exc:            # an aggregation crash is an evaluator defect: report it, do not stop
             agg = None
             crashes.append(f"aggregate: {type(exc).__name__}: {exc}".splitlines()[0])
-        codes = sorted({v["code"] for r in results for v in r["violations"]})
+        # per-case violations and the pair-level ones (I10, I10C), which exist only in the aggregate
+        codes = sorted({v["code"] for r in results for v in r["violations"]}
+                       | set((agg or {}).get("invariants", {}).get("by_code", {})))
         worse = []
         for name, (path, hib) in HEADLINE.items():
             b, m = metric(base, path), metric(agg, path) if agg else None

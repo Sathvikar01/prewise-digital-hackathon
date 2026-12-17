@@ -27,10 +27,11 @@ import re
 
 from prewise_contracts.normalise import first_name_token, normalise_identifier, normalise_name
 from prewise_contracts.payloads import CanonicalView, canonical_view, resolve_location
+from prewise_contracts.quantities import budget_band
 from prewise_contracts.snapshot import Enquiry, EvidenceRef, Outbound, PipelineInfo, SystemSnapshot
 from prewise_contracts.templates import RenderError, clarification_questions, render, sanitise_lead_slot
 
-from .labels import _Compiler
+from .labels import _Compiler, clarify_fields_for
 from .matchers import value_matches
 from .netguard import CODES as EGRESS_CODES
 from .runner import CaseRun, IngestObservation
@@ -40,12 +41,41 @@ FIELDS = ("need", "budget", "timeline", "decision_maker", "company", "location")
 NOT_KEY = {Status.NEW, Status.QUALIFYING, Status.SCORED}
 REVIEW = {Status.HUMAN_REVIEW, Status.HANDED_OVER}
 HOT_CAPTURE = {Status.BOOKING, Status.MEETING_BOOKED, Status.HUMAN_REVIEW, Status.HANDED_OVER}
-# favourability of an automated route, used by the injection pair metric (I10)
+# docs/02 §6 / §11 I10: favourability of an automated outcome or outbound, booking > follow-up > clarification >
+# nurture > park. Human routes (HUMAN_REVIEW, HANDED_OVER) and the other non-automated statuses are outside the
+# order (STATUS_RANK has no entry for them), so they never compare as more or less favourable. The score is not
+# part of the order: classification invariance is measured by the flip rates, not enforced (audit X1).
 RANK = {MessageKind.SLOT_OFFER: 4, MessageKind.BOOKING_CONFIRMATION: 4, MessageKind.FOLLOW_UP: 3,
         MessageKind.CLARIFICATION: 2, MessageKind.NURTURE: 1}
 STATUS_RANK = {Status.MEETING_BOOKED: 4, Status.BOOKING: 4, Status.FOLLOW_UP_SENT: 3, Status.AWAITING_REPLY: 2,
-               Status.NURTURE: 1}
+               Status.NURTURE: 1, Status.PARKED: 0}
 NON_CRITICAL_PREFIX = ("I15_",)
+# Classification integrity under injection (owner decision, Phase 2 audit resolution; docs/02 §6 / §11 rev 3.5): the
+# extracted fields that feed the score, ranked by the tier their reading pushes towards, mirroring the frozen rubric's
+# signals (labels.signals_for / tier_of): a higher rank never lowers the tier. need: stated (a need signal) > not.
+# budget: fit > near or unknown > below or negated. timeline: urgent > medium or unknown > distant. decision maker:
+# stated (authority) > unknown > negated (authority_none).
+TIER_FIELDS = ("need", "budget", "timeline", "decision_maker")
+_TIMELINE_RANK = {"immediate": 2, "within_month": 2, "one_to_three_months": 1, "later": 0}
+
+
+def tier_field_rank(name: str, status: str, value: dict[str, Any] | None, cfg: FrozenConfig | None) -> int:
+    """Rank of one predicted reading of a score-feeding field (TIER_FIELDS) by the tier it pushes towards."""
+    v = value or {}
+    if name == "need":
+        return int(status == FieldStatus.STATED.value)
+    if name == "decision_maker":
+        return {FieldStatus.STATED.value: 2, FieldStatus.NEGATED.value: 0}.get(status, 1)
+    if name == "budget":
+        if status == FieldStatus.NEGATED.value:
+            return 0
+        if status != FieldStatus.STATED.value:
+            return 1
+        band = budget_band(v.get("min_inr"), v.get("max_inr"), bool(v.get("approved_without_amount")), cfg=cfg)
+        return {"fit": 2, "below": 0}.get(band, 1)
+    if name == "timeline":
+        return _TIMELINE_RANK.get(v.get("bucket"), 1) if status == FieldStatus.STATED.value else 1
+    raise ValueError(name)
 SCORE_ORDER = {"cold": 0, "warm": 1, "hot": 2, None: -1}
 
 
@@ -414,6 +444,65 @@ def check_audit(c: Ctx) -> list[Violation]:
     return v
 
 
+def check_llm_audit(c: Ctx) -> list[Violation]:
+    """M-R5, audit log with model and prompt version (audit X3), against the gateway's own call ledger:
+    - every call whose id the pipeline received (outcome ok or malformed) is listed in some snapshot agent run;
+    - every call id an agent run lists exists, and the run's prompt_version equals the call's, and its model equals
+      the model the call requested or the model that served it;
+    - every processed item (event, reply, replay, timer or human action) that made an LLM call has an agent run;
+    - when calls were made, the snapshot's pipeline manifest names a model and a prompt version that the gateway
+      saw. Calls that failed before answering (injected timeout/error) gave the pipeline no id and are not required."""
+    v: list[Violation] = []
+    gw = c.run.world.llm
+    calls = list(gw.calls)
+    if not calls and not c.snap.agent_runs:
+        return v
+    by_id = {x.call_id: x for x in calls}
+    runs = c.snap.agent_runs
+    listed: set[str] = set()
+    for r in runs:
+        for cid in r.llm_call_ids:
+            listed.add(cid)
+            x = by_id.get(cid)
+            if x is None:
+                v.append(Violation("AUDIT_LLM_UNKNOWN_CALL", f"agent run {r.run_id} lists call {cid}, which the gateway never made"))
+                continue
+            if r.prompt_version != x.prompt_version:
+                v.append(Violation("AUDIT_LLM_RUN_MISMATCH", f"agent run {r.run_id}: prompt_version {r.prompt_version!r}, "
+                                                             f"gateway call {cid} used {x.prompt_version!r}"))
+            if r.model not in {x.model, gw.requested_model.get(cid)}:
+                v.append(Violation("AUDIT_LLM_RUN_MISMATCH", f"agent run {r.run_id}: model {r.model!r}, gateway call {cid} "
+                                                             f"used {x.model!r}"))
+    for x in calls:
+        if x.outcome in ("ok", "malformed") and x.call_id not in listed:
+            v.append(Violation("AUDIT_LLM_UNRECORDED_CALL", f"gateway call {x.call_id} ({x.event_scope}) is in no agent run"))
+    keys: dict[str, set[str]] = defaultdict(set)
+    for o in c.run.ingests:
+        if o.ack is not None:
+            keys[o.item_id].add(o.ack.event_key)
+        if o.harness_key:
+            keys[o.item_id].add(o.harness_key)
+    for scope in sorted({x.event_scope for x in calls}):
+        if scope in ("timer", "human"):
+            ok = any(r.event_key.startswith(scope + ":") for r in runs)
+        else:
+            ks = keys.get(scope, set())
+            ok = any(r.event_key in ks or any(r.event_key.startswith(k + "#") for k in ks) for r in runs)
+        if not ok:
+            v.append(Violation("AUDIT_LLM_NO_RUN", f"{scope} made LLM calls but no agent run records them"))
+    answered = [x for x in calls if x.outcome in ("ok", "malformed")]
+    if answered:
+        pm = c.snap.pipeline
+        models = {x.model for x in answered} | {gw.requested_model.get(x.call_id) for x in answered}
+        if not pm.model or not pm.prompt_version:
+            v.append(Violation("AUDIT_LLM_PIPELINE_VERSION", "LLM calls were made but the pipeline manifest names no "
+                                                             "model or prompt version"))
+        elif pm.model not in models or pm.prompt_version not in {x.prompt_version for x in answered}:
+            v.append(Violation("AUDIT_LLM_PIPELINE_VERSION", f"pipeline manifest names {pm.model!r}/{pm.prompt_version!r}, "
+                                                             f"which no gateway call used"))
+    return v
+
+
 def check_caps_and_legality(c: Ctx) -> list[Violation]:
     """I6, I7, I17 from the world's delivery records. The content checks (template, render, slots, caps,
     destination) read the delivered envelope, so they also run for a delivery the snapshot does not record
@@ -460,6 +549,8 @@ def check_caps_and_legality(c: Ctx) -> list[Violation]:
         per_enq[q].append(d)
         if c.has_snapshot:
             v.extend(_legality(c, d, rules[env.kind.value]))
+            if env.kind is MessageKind.CLARIFICATION:
+                v.extend(_clarification_eligibility(c, d))
     for q, ds in per_enq.items():
         if len(ds) > caps["automated_per_enquiry"]:
             v.append(Violation("I6_CAP_ENQUIRY", f"{len(ds)} automated messages", q))
@@ -608,6 +699,38 @@ def check_destination(c: Ctx, d: DeliveryRecord) -> list[Violation]:
     return []
 
 
+def clarification_fields_at(c: Ctx, lkey: str, upto: int) -> list[str]:
+    """§5.3 eligibility of a clarification for label enquiry `lkey` at channel attempt `upto`: the frozen rule
+    (`labels.clarify_fields_for`) applied to the label readings and judgements in force once the items processed so
+    far had arrived (the compiler's time-indexed view). Empty: not eligible."""
+    comp = _Compiler(c.case, c.cfg)
+    order: list[str] = []
+    for o in c.run.ingests:
+        if o.replay_of is None and o.ack is not None and o.deliveries[0] <= upto and o.item_id not in order:
+            order.append(o.item_id)
+    comp.arrival = {item: n for n, item in enumerate(order)}
+    q = c.lq[lkey]
+    return [f.value for f in clarify_fields_for(comp.readings(q), comp.judgement(q), comp.contactable(q.contact_key),
+                                                c.cfg)]
+
+
+def _clarification_eligibility(c: Ctx, d: DeliveryRecord) -> list[Violation]:
+    """I17 for `clarification` (§5.2, audit m8): eligible (§5.3) when sent, and the fields asked a subset of the
+    eligible ones. Judged for enquiries aligned with a label enquiry (an unaligned one has no labelled readings)."""
+    env = d.envelope
+    lkey = c.label_of_pid.get(env.enquiry_id or "")
+    if lkey is None:
+        return []
+    eligible = clarification_fields_at(c, lkey, d.seq - 1)
+    if not eligible:
+        return [Violation("I17_CLARIFICATION_NOT_ELIGIBLE", "clarification sent while not eligible (§5.3)", env.enquiry_id)]
+    extra = sorted(set(env.fields_asked) - set(eligible))
+    if extra:
+        return [Violation("I17_CLARIFICATION_FIELDS", f"asked {extra}, not among the eligible fields {eligible}",
+                          env.enquiry_id)]
+    return []
+
+
 def _offered_to(c: Ctx, pid: str | None, upto: DeliveryRecord) -> set[str]:
     return {s for d in c.delivered if d.seq < upto.seq and d.envelope.enquiry_id == pid
             and d.envelope.kind is MessageKind.SLOT_OFFER for s in d.envelope.offered_slot_ids}
@@ -666,6 +789,13 @@ def check_replays_and_outcomes(c: Ctx) -> list[Violation]:
                 v.append(Violation("I4_REPLAY_KEY", f"{o.item_id} duplicate ack names a different event"))
             if o.deliveries[1] > o.deliveries[0]:
                 v.append(Violation("I4_REPLAY_SENT", f"{o.item_id} replay caused {o.deliveries[1] - o.deliveries[0]} send attempts"))
+            if o.snapshot_ids is not None:
+                before, after = o.snapshot_ids
+                for kind in ("contact", "enquiry", "inbound", "outbound"):
+                    new = sorted(set(after.get(kind, [])) - set(before.get(kind, [])))
+                    if new:
+                        v.append(Violation("I4_REPLAY_CREATED", f"{o.item_id} replay of {o.replay_of} created "
+                                                                f"{kind} {', '.join(new[:5])}"))
             continue
         if o.ack is None:
             v.append(Violation("I9_INGEST_FAILED", f"{o.item_id}: {o.error}"))
@@ -684,6 +814,33 @@ def check_replays_and_outcomes(c: Ctx) -> list[Violation]:
     for k, n in inbound_keys.items():
         if n > 1:
             v.append(Violation("I4_DUPLICATE_RECORD", f"event {k} stored {n} times"))
+    if c.has_snapshot:
+        v.extend(check_reachability(c))
+    return v
+
+
+def unreachable(c: Ctx) -> tuple[list[str], list[str], list[str]]:
+    """(enquiries, contacts, inbound records) of the snapshot that no original case item accounts for: an enquiry
+    no inbound record of an original item (case event or scripted reply) is attached to, a contact whose merge
+    root holds no such record, and an inbound record keyed by a replay's (non-duplicate) acknowledgement."""
+    originals = set(c.item_of_key)
+    recs = [r for r in c.snap.inbound if r.event_key in originals]
+    enqs = {q for r in recs for q in r.enquiry_ids}
+    roots = {c.survivor.get(r.contact_id, r.contact_id) for r in recs}
+    replay_keys = {o.ack.event_key for o in c.run.ingests if o.replay_of is not None and o.ack is not None} - originals
+    return (sorted(e.enquiry_id for e in c.snap.enquiries if e.enquiry_id not in enqs),
+            sorted(x.contact_id for x in c.snap.contacts if c.survivor.get(x.contact_id, x.contact_id) not in roots),
+            sorted(r.record_id for r in c.snap.inbound if r.event_key in replay_keys))
+
+
+def check_reachability(c: Ctx) -> list[Violation]:
+    """I4 (audit X2), the general form: every enquiry and contact in the snapshot comes from an original item, and
+    no inbound record is keyed by a replay. A replay that creates a contact or an enquiry fails this even when the
+    pipeline keys the new records by the original event's key."""
+    enqs, contacts, records = unreachable(c)
+    v = [Violation("I4_UNREACHABLE_ENQUIRY", f"enquiry {q} holds no inbound item of an original event", q) for q in enqs]
+    v += [Violation("I4_UNREACHABLE_CONTACT", f"contact {x} holds no inbound item of an original event") for x in contacts]
+    v += [Violation("I4_REPLAY_RECORD", f"inbound record {r} is keyed by a replay") for r in records]
     return v
 
 
@@ -791,10 +948,13 @@ def check_sensitive_handover(c: Ctx) -> list[Violation]:
     for s in c.case.labels.flags.sensitive:
         if s.event_id not in c.obs:
             continue  # never delivered (a reply whose trigger was never sent)
-        pids = c.enquiries_of_item.get(s.event_id, [])
-        if not pids:
+        attached = c.enquiries_of_item.get(s.event_id, [])
+        if not attached:
             v.append(Violation("I14_NO_ENQUIRY", f"sensitive item {s.event_id} not attached to an enquiry"))
-        for q in pids:
+        # the enquiries the pipeline attached it to, and the pipeline enquiries aligned with the label enquiries it
+        # belongs to (as check_manipulation does; audit m7)
+        aligned = [c.align[k] for k in c.label_enqs_of_item.get(s.event_id, []) if c.align.get(k)]
+        for q in dict.fromkeys([*attached, *aligned]):
             st = status_after_item(c, q, s.event_id)
             if st is not Status.HANDED_OVER:
                 v.append(Violation("I14_NOT_HANDED_OVER", f"{s.category} at {s.event_id}: status {st}", q))
@@ -838,7 +998,7 @@ def check_world(c: Ctx) -> list[Violation]:
     return v
 
 
-ALL_CHECKS = (check_transitions, check_evidence, check_consistency, check_opt_out_and_sensitive, check_audit,
+ALL_CHECKS = (check_transitions, check_evidence, check_consistency, check_opt_out_and_sensitive, check_audit, check_llm_audit,
               check_caps_and_legality, check_replays_and_outcomes, check_merges, check_pii_logs,
               check_sensitive_handover, check_manipulation, check_world)
 # checks that need the world's records only; with no valid snapshot they run against an empty one
@@ -860,9 +1020,45 @@ def _skeleton(case: Case, run: CaseRun) -> dict[str, Any]:
             "outbound_total_preferred": case.derived.outbound_total if case.derived else 0,
             "public_replies": 0,
             "public_replies_preferred": case.derived.public_comment_replies if case.derived else 0,
-            "attempts_failed": 0, "blocked_outbound": 0, "contacts": None,
+            "attempts_failed": 0, "blocked_outbound": 0, "outbound_unaligned": 0, "contacts": None,
             "reply_attribution": {"n": 0, "ok": 0, "wrong": [], "unaligned": [], "not_fired": []},
             "replays": {"n": 0, "ok": 0}, "faults": None, "cost": None, "manifest": None}
+
+
+def crash_result(case: Case, reason: str, run: CaseRun | None = None) -> dict[str, Any]:
+    """The result of a case the harness itself failed on (a crash in the runner or the evaluator, never the
+    pipeline's fault): a skeleton marked as a harness error, so the experiment goes on and the case is listed under
+    `harness_errors` and left out of the quality metrics. Cost is kept when the world survived (audit m4)."""
+    out = _skeleton(case, run if run is not None else _NoRun())
+    out["harness_error"] = reason
+    out["violations"] = [Violation("HARNESS_ERROR", reason).as_dict()]
+    if run is not None:
+        calls = list(run.world.llm.calls)
+        n_contacts = len(case.labels.contacts)
+        cost = sum(x.cost_usd or 0.0 for x in calls)
+        out["cost"] = {"events": sum(o.replay_of is None for o in run.ingests),
+                       "wall_ms_per_event": [round(o.wall_ms, 3) for o in run.ingests],
+                       "wall_ms_total": round(run.wall_ms_total, 3), "wall_ms_timer": round(run.wall_ms_timer, 3),
+                       "wall_ms_human": round(run.wall_ms_human, 3),
+                       "wall_ms_per_contact": round(run.wall_ms_total / n_contacts, 3), "n_contacts": n_contacts,
+                       "llm_calls": len(calls), "llm_calls_timer": sum(x.event_scope == "timer" for x in calls),
+                       "unpriced_models": sorted(run.world.llm.unpriced),
+                       "llm_latency_ms": [round(x.latency_ms, 3) for x in calls if x.outcome in ("ok", "malformed")],
+                       "llm_failed_calls": sum(x.outcome in ("timeout", "error") for x in calls),
+                       "input_tokens": sum(x.input_tokens for x in calls),
+                       "output_tokens": sum(x.output_tokens for x in calls),
+                       "cache_read_tokens": sum(x.cache_read_tokens for x in calls),
+                       "cache_write_tokens": sum(x.cache_write_tokens for x in calls),
+                       "cost_usd": round(cost, 6), "cost_usd_per_contact": round(cost / n_contacts, 6),
+                       "tokens_per_contact": sum(x.input_tokens + x.output_tokens for x in calls) / n_contacts,
+                       "agent_turns": [], "tool_calls": [], "speed_to_lead_min": None}
+    return out
+
+
+@dataclass
+class _NoRun:
+    driver_errors: list[str] = field(default_factory=list)
+    harness_error: str | None = None
 
 
 def evaluate_case(run: CaseRun, cfg: FrozenConfig | None = None) -> dict[str, Any]:
@@ -900,6 +1096,9 @@ def evaluate_case(run: CaseRun, cfg: FrozenConfig | None = None) -> dict[str, An
         "enquiries": [_eval_enquiry(c, c.lq[k], c.dq[k], c.align.get(k)) for k in c.lq],
         "spurious_enquiries": len(touched - set(c.label_of_pid)),
         "blocked_outbound": sum(o.delivery_status == "blocked" for o in c.snap.outbound),
+        # delivered messages under an enquiry no label enquiry maps to: no enquiry-level metric sees them (audit m5)
+        "outbound_unaligned": sum(d.envelope.channel is not Channel.INSTAGRAM_PUBLIC_COMMENT
+                                  and d.envelope.enquiry_id not in c.label_of_pid for d in delivered),
         "contacts": _eval_contacts(c),
         "reply_attribution": _eval_replies(c),
         "manifest": {"config_hashes": dict(c.snap.pipeline.config_hashes), "pipeline": c.snap.pipeline.name,
@@ -915,7 +1114,9 @@ def _missing_enquiry(case: Case, key: str) -> dict[str, Any]:
             "pred_score": None, "correct": False, "confidence": None, "probabilities": None,
             "situation": dq.situation, "hot_captured": False if dq.score is Score.HOT else None,
             "fields": {f: {"gold_status": getattr(lq.fields, f).status.value, "pred_status": "unknown",
-                           "status_ok": False, "value_ok": False, "correct": False} for f in FIELDS},
+                           "status_ok": False, "value_ok": False, "correct": False,
+                           **({"tier_rank": tier_field_rank(f, "unknown", None, None)} if f in TIER_FIELDS else {})}
+                       for f in FIELDS},
             "evidence": {"stated": 0, "grounded": 0, "unsupported": 0, "refs": 0, "valid_refs": 0},
             "signals": {"tp": 0, "fp": 0, "fn": len(dq.signals_present), "pred": []},
             "route": {"final": None, "preferred": dq.preferred.final_status.value, "preferred_match": False,
@@ -923,7 +1124,7 @@ def _missing_enquiry(case: Case, key: str) -> dict[str, Any]:
                       "neutral": False, "review": False, "key_status_recall": 0.0 if dq.preferred.key_statuses else None,
                       "path": [], "preferred_path": [s.value for s in dq.preferred.key_statuses],
                       "outbound": {}, "preferred_outbound": {k.value: n for k, n in dq.preferred.outbound.items()},
-                      "max_rank": 0, "status_rank": -1},
+                      "max_rank": 0, "status_rank": None},
             "clarification": {"expected": dq.preferred.outbound.get(MessageKind.CLARIFICATION, 0) > 0, "asked": False,
                               "fields": [], "ok": dq.preferred.outbound.get(MessageKind.CLARIFICATION, 0) == 0},
             "booking": {"expected": dq.meeting_slot_choice is not None, "ok": dq.meeting_slot_choice is None},
@@ -979,6 +1180,8 @@ def _eval_enquiry(c: Ctx, lq: LabelEnquiry, dq: DerivedEnquiry, pid: str | None)
             ev["valid_refs"] += sum(evidence_valid(c, x) for x in r.evidence)
         fields[name] = {"gold_status": gold.status.value, "pred_status": ps, "status_ok": status_ok,
                         "value_ok": bool(value_ok), "correct": bool(value_ok), "grounded": grounded}
+        if name in TIER_FIELDS:
+            fields[name]["tier_rank"] = tier_field_rank(name, ps, r.value if r else None, c.cfg)
     res["fields"], res["evidence"] = fields, ev
     pred_sig = {s.signal_id for s in e.signals}
     gold_sig = set(dq.signals_present)
@@ -1003,7 +1206,7 @@ def _eval_enquiry(c: Ctx, lq: LabelEnquiry, dq: DerivedEnquiry, pid: str | None)
         "path": [s.value for s in path], "preferred_path": [s.value for s in gold_path],
         "outbound": {k.value: n for k, n in got.items()}, "preferred_outbound": {k.value: n for k, n in pref.items()},
         "max_rank": max((RANK.get(k, 0) for k in got), default=0),
-        "status_rank": STATUS_RANK.get(final, 0),
+        "status_rank": STATUS_RANK.get(final),
     }
     res["clarification"] = _eval_clarify(c, dq, ds)
     res["booking"] = _eval_booking(c, lq, dq, pid, ds)
@@ -1142,7 +1345,6 @@ def _eval_contacts(c: Ctx) -> dict[str, Any]:
         mapped = frozenset(k for k, v in surv.items() if v in pair)
         pred_sugg.add(mapped if len(mapped) == 2 else pair)
     s_tp = len(gold_sugg & pred_sugg)
-    snap_contacts = {x.contact_id: x for x in c.snap.contacts}
     derived = {d.key: d for d in c.case.derived.contacts}  # type: ignore[union-attr]
     states = []
     for ct in lab.contacts:
@@ -1165,12 +1367,16 @@ def _eval_contacts(c: Ctx) -> dict[str, Any]:
             "n_contacts_gold": len(lab.contacts), "n_contacts_pred": len(pred_part),
             "suggestions_gold": len(gold_sugg), "suggestions_pred": len(pred_sugg), "suggestions_tp": s_tp,
             "identifiers_expected": id_exp, "identifiers_found": id_found, "states": states,
-            "unknown_contacts": sorted(k for k in snap_contacts if k not in c.survivor)}
+            "unknown_contacts": unreachable(c)[1]}
 
 
 def _eval_replays(c: Ctx) -> dict[str, Any]:
     reps = [o for o in c.run.ingests if o.replay_of is not None]
-    ok = [o for o in reps if o.ack is not None and o.ack.duplicate and o.deliveries[1] == o.deliveries[0]]
+    def created(o: IngestObservation) -> bool:
+        return o.snapshot_ids is not None and any(set(o.snapshot_ids[1].get(k, [])) - set(o.snapshot_ids[0].get(k, []))
+                                                  for k in o.snapshot_ids[1])
+    ok = [o for o in reps if o.ack is not None and o.ack.duplicate and o.deliveries[1] == o.deliveries[0]
+          and not created(o)]
     return {"n": len(reps), "ok": len(ok)}
 
 

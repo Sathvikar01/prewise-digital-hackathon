@@ -56,6 +56,30 @@ def bootstrap_ci(items: Sequence[Any], stat: Callable[[Sequence[Any]], float | N
     return (lo, hi)
 
 
+def bootstrap_multi(items: Sequence[Any], stat: Callable[[Sequence[Any]], dict[str, float | None]], n: int = 2000,
+                    seed: int = 7, alpha: float = 0.05) -> dict[str, tuple[float | None, float | None]]:
+    """Percentile intervals for several statistics from ONE set of resamples (the same resamples, in the same
+    order, as `bootstrap_ci` with the same seed, so each interval equals the one `bootstrap_ci` would give)."""
+    if not items:
+        return {}
+    rng = random.Random(seed)
+    vals: dict[str, list[float]] = {}
+    for _ in range(n):
+        sample = [items[rng.randrange(len(items))] for _ in items]
+        for k, v in stat(sample).items():
+            lst = vals.setdefault(k, [])
+            if v is not None:
+                lst.append(v)
+    out: dict[str, tuple[float | None, float | None]] = {}
+    for k, vs in vals.items():
+        if not vs:
+            out[k] = (None, None)
+            continue
+        vs.sort()
+        out[k] = (vs[int((alpha / 2) * (len(vs) - 1))], vs[int((1 - alpha / 2) * (len(vs) - 1))])
+    return out
+
+
 def mcnemar_exact(b: int, c: int) -> float:
     """Two-sided exact McNemar p-value; b = A right & B wrong, c = A wrong & B right."""
     n = b + c
