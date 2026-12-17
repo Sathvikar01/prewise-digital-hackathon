@@ -322,3 +322,7 @@ def test_obfuscated_identifiers_raise_warnings():                       # R4-2
     w = identifier_warnings(Case.model_validate(d))
     assert any("without '@'" in x and "chef_kavya2" in x for x in w) and any("obfuscated email" in x for x in w)
     assert identifier_warnings(Case.model_validate(raw("D901"))) == []
+    for benign in (" We run Instagram ads and post IG reels.", " Our insta page is new.", " Insta pe dm karo."):
+        d = raw("D901")
+        d["events"][0]["payload"]["fields"]["message"] += benign
+        assert identifier_warnings(Case.model_validate(d)) == [], benign   # an introducer is required
