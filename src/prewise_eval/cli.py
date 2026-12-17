@@ -17,6 +17,9 @@ Harness (docs/02 §10):
     prewise-eval selftest [--cases FILE]
     prewise-eval seal-holdout PLAINTEXT --recipient age1...
     prewise-eval leakage-scan [PATH ...] [--against-dev FILE --holdout-plaintext FILE]
+Label review:
+    prewise-eval strip-labels IN.jsonl OUT.jsonl          (scenario only, for a blind second labeller)
+    prewise-eval label-agreement AUTHOR.jsonl SECOND.jsonl [--out FILE.json]
 
 A production pipeline is named as module:<pkg.mod>:<factory>; the factory takes NO arguments, so the pipeline never
 sees a case, its labels or its category. Only the harness's reference drivers (oracle, mutants) read labels.
@@ -254,6 +257,30 @@ def cmd_leakage(a: argparse.Namespace) -> int:
     return 1 if findings else 0
 
 
+def cmd_strip(a: argparse.Namespace) -> int:
+    from .agreement import strip
+    rows = [json.loads(x) for x in Path(a.src).read_text(encoding="utf-8").splitlines() if x.strip()]
+    Path(a.dst).write_text("".join(json.dumps(strip(r), ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    print(f"strip-labels: {len(rows)} scenarios written to {a.dst}")
+    return 0
+
+
+def cmd_agreement(a: argparse.Namespace) -> int:
+    from .agreement import compare, summary
+    first = {c.case_id: c for c in load_cases_file(a.author)}
+    second = {c.case_id: c for c in load_cases_file(a.second)}
+    missing = sorted(set(first) ^ set(second))
+    rows = [compare(first[k], second[k]) for k in sorted(set(first) & set(second))]
+    rep = {"summary": summary(rows), "missing": missing, "cases": rows}
+    if a.out:
+        Path(a.out).write_text(json.dumps(rep, indent=1, ensure_ascii=False, default=str))
+    print(json.dumps(rep["summary"], indent=2))
+    for r in rows:
+        for d in r["disagreements"]:
+            print(f"DISAGREE {r['case_id']} {d['what']}: author={d['a']} second={d['b']}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="prewise-eval")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -322,6 +349,15 @@ def build_parser() -> argparse.ArgumentParser:
     lk.add_argument("--against-dev")
     lk.add_argument("--holdout-plaintext")
     lk.set_defaults(fn=cmd_leakage)
+    sl = sub.add_parser("strip-labels", help="scenario-only copy of cases for blind relabelling")
+    sl.add_argument("src")
+    sl.add_argument("dst")
+    sl.set_defaults(fn=cmd_strip)
+    ag = sub.add_parser("label-agreement", help="agreement between two labellings of the same cases")
+    ag.add_argument("author")
+    ag.add_argument("second")
+    ag.add_argument("--out")
+    ag.set_defaults(fn=cmd_agreement)
     return p
 
 

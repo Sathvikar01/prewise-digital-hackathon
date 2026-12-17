@@ -107,3 +107,12 @@ def test_production_factory_never_receives_the_case():
     factory = cli._driver_factory("module:_fake_pipeline:make")
     factory(CASES[0])
     assert seen == [()]
+
+
+def test_strip_removes_every_judgement_and_agreement_is_perfect_on_itself(tmp_path, capsys):
+    from prewise_eval.agreement import strip
+    s = strip(RAW[0])
+    assert not {"labels", "derived", "category", "tags", "description", "rationale", "pairing", "group_id"} & set(s)
+    assert cli.main(["label-agreement", str(FIXTURES), str(FIXTURES), "--out", str(tmp_path / "a.json")]) == 0
+    rep = json.loads((tmp_path / "a.json").read_text())
+    assert rep["summary"]["score_kappa"] == 1.0 and rep["summary"]["cases_full_agreement"] == len(RAW)
