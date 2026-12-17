@@ -1,20 +1,20 @@
 {
   "code": {
-    "src/prewise_contracts": "7e66eca6fcad08e9ddd9d6d9e8fafd84f1b511ade1b77a6f7b7fa4f89f923fd3",
-    "src/prewise_eval": "c9322daa47ca15a037d41aa8b23e56c6f004d63ba543bebe266dd28698492abd",
-    "tests": "0972916ab34b3cf5bc8d23f1157c8c80bf091374b421ee5538e763f1f337a3df"
+    "src/prewise_contracts": "da271ca554b8f06e0b0065b0afb643013869779c40e5252c3a5a3aea69778477",
+    "src/prewise_eval": "726f2def86a2b5473d19fff0a4b23ebd7ed9b98b019cf9dd3ef72b65c18d71d2",
+    "tests": "60cf9dfe5ed4ce466b4027ab9700be835cd470cdd461fcb80d0e957e5b0d05ae"
   },
-  "contracts_version": "contracts-1.0.0",
+  "contracts_version": "contracts-1.1.0",
   "files": {
     ".github/workflows/ci.yml": "bae12c54bb271027bfcd13d45b374aa41f7fed8fdfe9a44bfabd65b248d631fb",
     "config/business_profile.yaml": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
     "config/policy.yaml": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
-    "config/rubric.yaml": "17d6e6ea969694d9db0aa92cb8d0d935d7a390c8cca923b6a73d759b514e2432",
+    "config/rubric.yaml": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
     "config/templates.yaml": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
     "config/transitions.yaml": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa",
-    "docs/labelling_guide.md": "a68847b50cbd4041b6605a74c55f3ae82875b44735adf166e4d8b87b907dbe55",
-    "eval/data/dev.jsonl": "849351b90621a5795c049ff12e73dee95fcd96ced48d2dfe2995fc35eedbeeae",
-    "eval/data/holdout.jsonl.age": "8dfe67ebcfbce72ec1c6e006fd78af69d3f3762123b92c4387c9d86475f7cc01",
+    "docs/labelling_guide.md": "206c61fc0a2c41827fec369519362021568e7cc4b0d4a3c039c9aa1d08d2ec1c",
+    "eval/data/dev.jsonl": "8d23ac969ce5194e2354353a42ecadd1a075332ff0b75b7ca979ecd562c159e0",
+    "eval/data/holdout.jsonl.age": "bfadebd8abcb2d4da41427edf63fb72f944f513a49293ae9b6e1eae23dff5f66",
     "eval/holdout_fingerprints.json": "0cfaedbff00d5ce89df4740481efecc11c27f9ced808d48fa1d32871268fdf32",
     "eval/holdout_retired.json": "abe69055aed8aca0bb6f8ea5e14e99034cd76bbd44a65a1b7a2f16fd21f25813",
     "eval/holdout_stats.json": "a8dc36522d28fa2726c16dcf8aedf6e525aca20b8edb46d7e85404244996458b",
@@ -25,9 +25,9 @@
     "requirements.lock": "f65f68d3825235d5c280ca2c32e7c044c71c5ce43c2adb827926e7d1621ac5a4",
     "scripts/guards.py": "fcd3ec2fa24f2d56fcec68a78e79b31664dcd8b466589fa1be17e32054a3de26",
     "scripts/mutate_evaluator.py": "c35d08a62e4561ce5d3deb11c0129f3a42f4554eb5c18900ceccef6ab5e0bed1",
-    "tests/fixtures/cases.jsonl": "0103b4ab3b1317fd3192a4e68fc5354d7c389233ed93ffb52a8c8a66d7efebbd"
+    "tests/fixtures/cases.jsonl": "0f19d756513fbba850f6f2eaf178daeb84ecd426046e44acf07f3655c97e2acf"
   },
-  "harness_version": "harness-1.2.0",
+  "harness_version": "harness-1.3.0",
   "history": [
     {
       "manifest_hash": "623a13634b4307fe6284050e2057911f91563322140f1a286e1dffd79e6bcd0c",
@@ -58,8 +58,18 @@
       "manifest_hash": "0ed7461c346713deccf405189348b11e5e0cf56f496eecef6a2964340784452f",
       "note": "freeze candidate 3: harness-1.2.0 with re-check fixes and seed-131 survivor tests, holdout v4, dev 110",
       "replaced_at": "2026-12-17T08:18:10.406860+00:00"
+    },
+    {
+      "manifest_hash": "9bd4b5f022f14fb43d1472ccbd8c477770e4d3ee2b87340f36dcaeac38f5e976",
+      "note": "freeze: harness-1.3.0, labels-1.6.0, rubric-1.6.0, owner decisions at Phase 2 approval",
+      "replaced_at": "2026-12-17T15:21:53.042594+00:00"
+    },
+    {
+      "manifest_hash": "3ba41e83d8e133293eac6ab2b8d33b2cb5486506c92c57fcd3e7a891f6f2b7ce",
+      "note": "freeze: harness-1.3.0, labels-1.6.0, rubric-1.6.0, contracts-1.1.0, owner decisions at Phase 2 approval",
+      "replaced_at": "2026-12-17T15:22:01.393337+00:00"
     }
   ],
-  "manifest_hash": "9bd4b5f022f14fb43d1472ccbd8c477770e4d3ee2b87340f36dcaeac38f5e976",
-  "written_at": "2026-12-17T08:18:10.406875+00:00"
+  "manifest_hash": "d2d34a4117c6d26a6a15d1a7f36d6daa93a03ddd195b1829ea9b6d65d6931c7b",
+  "written_at": "2026-12-17T15:22:01.393356+00:00"
 }
