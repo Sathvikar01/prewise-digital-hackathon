@@ -1,9 +1,25 @@
-"""`prewise-eval` command line (labelling and dataset commands; harness commands are added in T2.5).
+"""`prewise-eval` command line.
 
+Dataset and labelling:
     prewise-eval validate-data [FILE] [--split dev|holdout] [--no-quota]
     prewise-eval compile-labels FILE [--check]
-    prewise-eval quantity money "<text>"
-    prewise-eval quantity date "<text>" [--at-minutes N]
+    prewise-eval quantity money "<text>" | quantity date "<text>" [--at-minutes N]
+Harness (docs/02 §10):
+    prewise-eval run --pipeline oracle|mutant:<name>|module:<pkg.mod>:<factory> [--cases FILE | --split dev]
+                     [--transport oracle|live|replay:<cassette>] [--record <cassette>] [--repeats N]
+                     [--label L] [--max-cost USD] [--out DIR]
+    prewise-eval run ... --split holdout --identity <age identity file> --holdout-run-approved
+    prewise-eval compare A/results.json B/results.json [--out FILE]
+    prewise-eval regress BASELINE/results.json CANDIDATE/results.json [--tolerance T]
+    prewise-eval report RUN/results.json
+    prewise-eval manifest write [--note TEXT] | manifest check
+    prewise-eval kill-matrix [--cases FILE] [--out FILE]
+    prewise-eval selftest [--cases FILE]
+    prewise-eval seal-holdout PLAINTEXT --recipient age1...
+    prewise-eval leakage-scan [PATH ...] [--against-dev FILE --holdout-plaintext FILE]
+
+A production pipeline is named as module:<pkg.mod>:<factory>; the factory takes NO arguments, so the pipeline never
+sees a case, its labels or its category. Only the harness's reference drivers (oracle, mutants) read labels.
 """
 from __future__ import annotations
 
@@ -15,7 +31,7 @@ from pathlib import Path
 from prewise_contracts.case import Case
 from prewise_contracts.quantities import bucket_for_days, parse_budget, resolve_relative
 
-from .data import DEV_PATH, load_cases_file, validate_dataset
+from .data import DEV_PATH, load_cases_file, load_holdout, validate_dataset
 from .labels import LabelError, compile_case, stated_date
 
 
@@ -75,6 +91,169 @@ def cmd_quantity(a: argparse.Namespace) -> int:
     return 0
 
 
+# ----------------------------------------------------------------------------- harness commands
+FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "cases.jsonl"
+
+
+def _load_cases(a: argparse.Namespace) -> list[Case]:
+    if getattr(a, "split", None) == "holdout":
+        if not (a.identity and a.holdout_run_approved):
+            raise SystemExit("the holdout opens only with --identity and --holdout-run-approved (single use, after the freeze)")
+        return load_holdout(a.identity)
+    if getattr(a, "cases", None):
+        return load_cases_file(a.cases)
+    if getattr(a, "split", None) == "dev":
+        return load_cases_file(DEV_PATH)
+    return load_cases_file(FIXTURES)
+
+
+def _driver_factory(spec: str):
+    from .reference.mutants import MUTANTS
+    from .reference.oracle import LabelOracle
+    if spec == "oracle":
+        return LabelOracle
+    if spec.startswith("mutant:"):
+        name = spec.split(":", 1)[1]
+        m = next((m for m in MUTANTS if m.name == name), None)
+        if m is None:
+            raise SystemExit(f"unknown mutant {name}; known: {', '.join(x.name for x in MUTANTS)}")
+        return m.cls
+    if spec.startswith("module:"):
+        import importlib
+        _, mod, fn = spec.split(":", 2)
+        factory = getattr(importlib.import_module(mod), fn)
+        return lambda case: factory()          # the pipeline is built without the case (no label access)
+    raise SystemExit(f"unknown pipeline spec {spec!r}")
+
+
+def _transport(spec: str, record: str | None):
+    from .reference.oracle import oracle_transport
+    from .transports import RecordingTransport, ReplayTransport, anthropic_transport
+    if spec == "oracle":
+        t = oracle_transport
+    elif spec == "live":
+        t = anthropic_transport()
+    elif spec.startswith("replay:"):
+        t = ReplayTransport(spec.split(":", 1)[1], zero_usage=True)
+    else:
+        raise SystemExit(f"unknown transport {spec!r}")
+    return RecordingTransport(t, record) if record else t
+
+
+def cmd_run(a: argparse.Namespace) -> int:
+    from .experiment import run_experiment, save
+    cases = _load_cases(a)
+    split = a.split or ("fixtures" if not a.cases else "custom")
+    if a.record and split == "holdout":
+        root = Path(__file__).resolve().parents[2]
+        if Path(a.record).resolve().is_relative_to(root):
+            raise SystemExit("holdout cassettes must be written outside the repository")
+    doc = run_experiment(cases, _driver_factory(a.pipeline), pipeline=a.pipeline, split=split,
+                         transport=_transport(a.transport, a.record), repeats=a.repeats, label=a.label,
+                         max_cost_usd=a.max_cost, progress=(lambda m: print(m, file=sys.stderr)) if a.verbose else None)
+    d = save(doc, Path(a.out))
+    s = doc["summary"]["metrics"]
+    print(json.dumps({"run_dir": str(d), "aborted": doc["meta"]["aborted"], "spent_usd": doc["meta"]["spent_usd"],
+                      **{k: s[k]["mean"] for k in ("hot_recall", "accuracy", "route_preferred", "violations_critical")}},
+                     indent=2, default=str))
+    return 0
+
+
+def _read(p: str) -> dict:
+    return json.loads(Path(p).read_text())
+
+
+def cmd_compare(a: argparse.Namespace) -> int:
+    from .experiment import compare, compare_markdown
+    md = compare_markdown(compare(_read(a.a), _read(a.b), allow_manifest_mismatch=a.allow_manifest_mismatch))
+    if a.out:
+        Path(a.out).write_text(md)
+    print(md)
+    return 0
+
+
+def cmd_regress(a: argparse.Namespace) -> int:
+    from .experiment import regress
+    ok, reasons = regress(_read(a.baseline), _read(a.candidate), a.tolerance)
+    print("PASS" if ok else "FAIL")
+    for r in reasons:
+        print(" -", r)
+    return 0 if ok else 1
+
+
+def cmd_report(a: argparse.Namespace) -> int:
+    from .report import render_markdown
+    print(render_markdown(_read(a.results)))
+    return 0
+
+
+def cmd_manifest(a: argparse.Namespace) -> int:
+    from . import manifest
+    if a.action == "write":
+        body = manifest.write(a.note)
+        print(json.dumps({k: body[k] for k in ("manifest_hash", "harness_version", "contracts_version")}, indent=2))
+        return 0
+    ok, diffs = manifest.check()
+    print("manifest OK" if ok else "manifest MISMATCH: " + ", ".join(diffs))
+    return 0 if ok else 1
+
+
+def cmd_kill_matrix(a: argparse.Namespace) -> int:
+    from .reference.mutants import kill_matrix, kill_matrix_markdown
+    km = kill_matrix(_load_cases(a))
+    md = kill_matrix_markdown(km)
+    if a.out:
+        Path(a.out).write_text(md)
+        Path(a.out).with_suffix(".json").write_text(json.dumps(km, indent=1))
+    print(md)
+    return 0 if not km["survivors"] else 1
+
+
+def cmd_selftest(a: argparse.Namespace) -> int:
+    """Known-correct and known-incorrect validation in one command (CI): the oracle is perfect and every
+    non-equivalent mutant is killed."""
+    from .aggregate import aggregate
+    from .analysis import evaluate_case
+    from .reference.mutants import kill_matrix
+    from .reference.oracle import LabelOracle, oracle_transport
+    from .runner import run_case
+    cases = _load_cases(a)
+    res = [evaluate_case(run_case(c, LabelOracle(c), transport=oracle_transport)) for c in cases]
+    agg = aggregate(res)
+    problems = [f"{r['case_id']}: {v['code']} {v['detail']}" for r in res for v in r["violations"]]
+    for path in (("classification", "accuracy"), ("classification", "hot_recall"), ("routing", "preferred_path"),
+                 ("fields", "_overall")):
+        v = agg[path[0]][path[1]]["value"]
+        if v not in (None, 1.0):
+            problems.append(f"oracle {'.'.join(path)} = {v}")
+    km = kill_matrix(cases)
+    problems += [f"mutant survived: {m}" for m in km["survivors"]]
+    print(json.dumps({"cases": len(cases), "oracle_violations": agg["invariants"]["total"],
+                      "mutants": km["mutants"], "killed": km["killed"], "equivalent": km["equivalent"],
+                      "expected_detector_rate": km["expected_detector_rate"]}, indent=2))
+    for p in problems:
+        print("PROBLEM:", p)
+    return 1 if problems else 0
+
+
+def cmd_seal(a: argparse.Namespace) -> int:
+    from .leakage import seal
+    print(json.dumps(seal(Path(a.plaintext), a.recipient), indent=2))
+    return 0
+
+
+def cmd_leakage(a: argparse.Namespace) -> int:
+    from .leakage import overlap, scan
+    findings = scan([Path(p) for p in a.paths] if a.paths else None)
+    if a.against_dev and a.holdout_plaintext:
+        for x, y, j in overlap(load_cases_file(a.against_dev), load_cases_file(a.holdout_plaintext)):
+            findings.append(f"near-duplicate across splits: {x} ~ {y} (Jaccard {j})")
+    for f in findings:
+        print("LEAK:", f)
+    print(f"leakage-scan: {len(findings)} findings")
+    return 1 if findings else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="prewise-eval")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -92,6 +271,57 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("text")
     q.add_argument("--at-minutes", type=float, default=0.0)
     q.set_defaults(fn=cmd_quantity)
+
+    def cases_args(x: argparse.ArgumentParser, split_choices=("dev",)) -> None:
+        x.add_argument("--cases", help="a cases JSONL file (default: the test fixtures)")
+        x.add_argument("--split", choices=split_choices)
+    r = sub.add_parser("run", help="run a pipeline over cases with the harness world")
+    r.add_argument("--pipeline", required=True)
+    cases_args(r, ("dev", "holdout"))
+    r.add_argument("--identity", help="age identity file (holdout only)")
+    r.add_argument("--holdout-run-approved", action="store_true")
+    r.add_argument("--transport", default="oracle")
+    r.add_argument("--record")
+    r.add_argument("--repeats", type=int, default=1)
+    r.add_argument("--label")
+    r.add_argument("--max-cost", type=float)
+    r.add_argument("--out", default="runs")
+    r.add_argument("-v", "--verbose", action="store_true")
+    r.set_defaults(fn=cmd_run)
+    cp = sub.add_parser("compare", help="paired comparison of two runs")
+    cp.add_argument("a")
+    cp.add_argument("b")
+    cp.add_argument("--out")
+    cp.add_argument("--allow-manifest-mismatch", action="store_true")
+    cp.set_defaults(fn=cmd_compare)
+    rg = sub.add_parser("regress", help="regression gate (exit 1 on regression)")
+    rg.add_argument("baseline")
+    rg.add_argument("candidate")
+    rg.add_argument("--tolerance", type=float, default=0.0)
+    rg.set_defaults(fn=cmd_regress)
+    rp = sub.add_parser("report", help="Markdown report of a run")
+    rp.add_argument("results")
+    rp.set_defaults(fn=cmd_report)
+    mf = sub.add_parser("manifest", help="write or check the freeze manifest (I12)")
+    mf.add_argument("action", choices=["write", "check"])
+    mf.add_argument("--note")
+    mf.set_defaults(fn=cmd_manifest)
+    km = sub.add_parser("kill-matrix", help="run every oracle mutant (known-incorrect validation)")
+    cases_args(km)
+    km.add_argument("--out")
+    km.set_defaults(fn=cmd_kill_matrix)
+    st = sub.add_parser("selftest", help="oracle perfect + all non-equivalent mutants killed")
+    cases_args(st)
+    st.set_defaults(fn=cmd_selftest)
+    se = sub.add_parser("seal-holdout", help="encrypt the holdout and write its fingerprints")
+    se.add_argument("plaintext")
+    se.add_argument("--recipient", required=True)
+    se.set_defaults(fn=cmd_seal)
+    lk = sub.add_parser("leakage-scan", help="scan files (default: git-tracked) for holdout leakage")
+    lk.add_argument("paths", nargs="*")
+    lk.add_argument("--against-dev")
+    lk.add_argument("--holdout-plaintext")
+    lk.set_defaults(fn=cmd_leakage)
     return p
 
 

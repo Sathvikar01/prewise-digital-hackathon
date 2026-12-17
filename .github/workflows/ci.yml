@@ -19,5 +19,22 @@ jobs:
           pip install -e '.[test]'
       - name: Guards (secrets, holdout plaintext, import boundaries)
         run: python scripts/guards.py
-      - name: Tests
+      - name: Leakage scan (tracked files vs holdout fingerprints, keys, plaintext)
+        run: prewise-eval leakage-scan
+      - name: Labels compile unchanged (fixtures and development set)
+        run: |
+          prewise-eval compile-labels tests/fixtures/cases.jsonl --check
+          prewise-eval validate-data tests/fixtures/cases.jsonl --no-quota
+          if [ -f eval/data/dev.jsonl ]; then
+            prewise-eval compile-labels eval/data/dev.jsonl --check
+            prewise-eval validate-data eval/data/dev.jsonl --split dev
+          fi
+      - name: Freeze manifest (I12)
+        run: |
+          if [ -f eval/MANIFEST.json ]; then prewise-eval manifest check; else echo "no manifest yet"; fi
+      - name: Tests (contracts, labels, harness, oracle, mutants, property and cross-checks)
         run: python -m pytest -q
+      - name: Evaluator self-test (oracle perfect, every non-equivalent mutant killed)
+        run: |
+          prewise-eval selftest
+          if [ -f eval/data/dev.jsonl ]; then prewise-eval selftest --cases eval/data/dev.jsonl; fi
