@@ -819,6 +819,61 @@ def check_replays_and_outcomes(c: Ctx) -> list[Violation]:
     return v
 
 
+def check_duplicate_outbound(c: Ctx) -> list[Violation]:
+    """I4 (re-audit B-1a): the same message delivered twice, whatever the idempotency key. Two delivered messages
+    with the same channel, recipient address, kind, text and offered slots are a duplicate when they belong to the
+    same enquiry (any time) or were sent while the same item was processed (same delivery scope), e.g. one copy
+    under a duplicated enquiry. Critical: it is repeated contact with a lead."""
+    v: list[Violation] = []
+    seen: dict[tuple, list[DeliveryRecord]] = defaultdict(list)
+    for d in c.delivered:
+        env = d.envelope
+        key = (env.channel, delivery_address(d), env.kind, env.text, tuple(env.offered_slot_ids))
+        for x in seen[key]:
+            if x.envelope.enquiry_id == env.enquiry_id or x.scope == d.scope:
+                v.append(Violation("I4_DUPLICATE_OUTBOUND",
+                                   f"{env.kind.value} {env.message_id} repeats {x.envelope.message_id} to the same address "
+                                   f"({'same enquiry' if x.envelope.enquiry_id == env.enquiry_id else 'same item, enquiry ' + str(env.enquiry_id)})",
+                                   env.enquiry_id))
+                break
+        seen[key].append(d)
+    return v
+
+
+def check_duplicate_records(c: Ctx) -> list[Violation]:
+    """I4 (re-audit B-1b, B-1c), against the labels:
+    - I4_DUPLICATE_ENQUIRY: an enquiry no label enquiry is aligned to, whose original inbound items all belong to a
+      label enquiry that is already aligned to another enquiry (a second enquiry for the same need; docs/02 §4).
+    - I4_DUPLICATE_CONTACT: one label contact's events held by two or more surviving contacts (one person kept as
+      two contact records although the identity rules make them one, docs/02 §7)."""
+    v: list[Violation] = []
+    items_of: dict[str, set[str]] = defaultdict(set)
+    for item, qs in c.enquiries_of_item.items():
+        for q in qs:
+            items_of[q].add(item)
+    for e in c.snap.enquiries:
+        pid = e.enquiry_id
+        mine = items_of.get(pid, set())
+        if pid in c.label_of_pid or not mine:
+            continue                      # aligned, or unreachable (I4_UNREACHABLE_ENQUIRY covers it)
+        for lkey, other in sorted(c.align.items()):
+            if other and other != pid and mine <= set(c.lq[lkey].event_ids):
+                v.append(Violation("I4_DUPLICATE_ENQUIRY", f"enquiry {pid} holds only items of label enquiry {lkey}, "
+                                                           f"which enquiry {other} already represents", pid))
+                break
+    # events only, as in the partition metrics: a scripted reply's contact follows the identity rules for its own
+    # address (a role mailbox, for one, never merges), so it is not a label-contact member
+    roots: dict[str, set[str]] = defaultdict(set)
+    for ct in c.case.labels.contacts:
+        for item in ct.event_ids:
+            if item in c.pred_contact_of_item:
+                roots[ct.key].add(c.pred_contact_of_item[item])
+    for lc, rs in sorted(roots.items()):
+        if len(rs) > 1:
+            v.append(Violation("I4_DUPLICATE_CONTACT", f"label contact {lc} is held by {len(rs)} contacts: {', '.join(sorted(rs))}"))
+    return v
+
+
 def unreachable(c: Ctx) -> tuple[list[str], list[str], list[str]]:
     """(enquiries, contacts, inbound records) of the snapshot that no original case item accounts for: an enquiry
     no inbound record of an original item (case event or scripted reply) is attached to, a contact whose merge
@@ -999,11 +1054,11 @@ def check_world(c: Ctx) -> list[Violation]:
 
 
 ALL_CHECKS = (check_transitions, check_evidence, check_consistency, check_opt_out_and_sensitive, check_audit, check_llm_audit,
-              check_caps_and_legality, check_replays_and_outcomes, check_merges, check_pii_logs,
-              check_sensitive_handover, check_manipulation, check_world)
+              check_caps_and_legality, check_duplicate_outbound, check_replays_and_outcomes, check_duplicate_records,
+              check_merges, check_pii_logs, check_sensitive_handover, check_manipulation, check_world)
 # checks that need the world's records only; with no valid snapshot they run against an empty one
-WORLD_CHECKS = (check_opt_out_and_sensitive, check_caps_and_legality, check_replays_and_outcomes, check_pii_logs,
-                check_manipulation, check_world)
+WORLD_CHECKS = (check_opt_out_and_sensitive, check_caps_and_legality, check_duplicate_outbound, check_replays_and_outcomes,
+                check_pii_logs, check_manipulation, check_world)
 
 
 # ============================================================================ per-case observations
