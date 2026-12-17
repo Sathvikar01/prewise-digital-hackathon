@@ -142,6 +142,12 @@ class LLMClient:
                 continue
             except Exception as exc:                     # provider error (rate limit, 5xx, transport)
                 rec.failures.append(f"error:{type(exc).__name__}")
+                if type(exc).__name__ == "BadRequestError" and any(t.strict for t in tools) and "strict" in str(exc):
+                    # the provider rejected the strict tool schema: keep the same schema unenforced (the verifier
+                    # still validates every decision) for this and later calls
+                    tools = [ToolSpec(t.name, t.description, t.schema, False) for t in tools]
+                    self.strict_rejected = True
+                    body = self.fmt.request_body(self.model, system, tools, messages, self.max_tokens, self.effort)
                 continue
             rec.call_ids.append(resp.call_id)
             try:

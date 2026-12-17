@@ -291,8 +291,12 @@ class LeadPipeline:
             targets.append(e)
         if not targets and (first_message or sens or not d):
             targets.append(self._new_enquiry(cid, source, ek))   # a first or sensitive message is never dropped
+        for i in attributed:                                     # a reply always lands in the enquiry it answers
+            if self.enqs[i] not in targets and self.enqs[i].status not in TERMINAL:
+                targets.append(self.enqs[i])
         rec.enquiry_ids = [e.id for e in targets]
-        self._annotate = bool(targets) and all(e.status in HUMAN for e in targets)
+        scope = targets or [e for e in self._contact_enqs(cid) if e.status not in TERMINAL]
+        self._annotate = bool(scope) and all(e.status in HUMAN for e in scope)
         for e in targets:
             if e.id in by_ref:
                 self._apply_readings(e, by_ref[e.id], cid)

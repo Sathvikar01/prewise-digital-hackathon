@@ -247,8 +247,9 @@ def verify(ctx: VerifyContext, raw: dict[str, Any]) -> tuple[Decision | None, li
             out.append(V("TERMINAL_ENQUIRY", f"enquiries[{i}].ref", f"{r} is closed or opted out; open a 'new' enquiry"))
     if ctx.first_message and not d.enquiries:
         out.append(V("FIRST_MESSAGE_NEEDS_ENQUIRY", "enquiries", "a contact's first message always opens at least one enquiry"))
+    flagged = s.opt_out.flag or s.sensitive.category != "none"
     for r in ctx.attributed:
-        if r not in refs and ctx.enquiries.get(r) and ctx.enquiries[r].status not in ("OPTED_OUT", "CLOSED"):
+        if not flagged and r not in refs and ctx.enquiries.get(r) and ctx.enquiries[r].status not in ("OPTED_OUT", "CLOSED"):
             out.append(V("REPLY_NOT_ASSIGNED", "enquiries",
                          f"this message is a reply attributed to {r}; include {r} with its updated readings"))
     info = [check_enquiry(ctx, k, e, manip, out) for k, e in enumerate(d.enquiries)]

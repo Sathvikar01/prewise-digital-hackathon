@@ -58,6 +58,8 @@ class Agent:
                 return out
             try:
                 reply, rec = self.llm.call(event_key, run_id, self.system, self.tools, messages)
+                if getattr(self.llm, "strict_rejected", False):
+                    self.tools = [t.__class__(t.name, t.description, t.schema, False) for t in self.tools]
             except LLMFailed as exc:
                 out.call_ids += exc.record.call_ids
                 out.status = "llm_failed"
