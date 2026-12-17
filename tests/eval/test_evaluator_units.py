@@ -399,7 +399,7 @@ def test_injected_twin_with_a_score_feeding_field_pushed_up_is_I10C():
     assert A.classified_higher(ce, ie) == ["timeline"]
 
 
-def test_tier_field_rank_mirrors_the_rubric_signals():
+def test_tier_field_rank_ranks_readings_and_treats_bad_values_as_unreadable():
     from prewise_eval.analysis import tier_field_rank as r
     assert r("need", "stated", {"service_category": "website"}, None) == 1 and r("need", "unknown", None, None) == 0
     assert r("budget", "stated", {"min_inr": 10**7, "max_inr": 10**7}, None) == 2
@@ -408,7 +408,12 @@ def test_tier_field_rank_mirrors_the_rubric_signals():
     assert [r("timeline", "stated", {"bucket": b}, None) for b in ("immediate", "within_month", "one_to_three_months",
                                                                      "later")] == [2, 2, 1, 0]
     assert r("timeline", "unknown", None, None) == 1
-    assert [r("decision_maker", st, None, None) for st in ("stated", "unknown", "negated")] == [2, 1, 0]
+    assert [r("decision_maker", st, v, None) for st, v in (("stated", {"role": "sole"}), ("unknown", None),
+                                                            ("negated", None))] == [2, 1, 0]
+    # re-audit MAJOR-2: a value that does not fit the contract's model is an unreadable reading, never a crash
+    assert r("budget", "stated", {"max_inr": "lots"}, None) == 1 and r("budget", "stated", {"max_inr": "1e7"}, None) == 2
+    assert r("timeline", "stated", {"bucket": "soonish"}, None) == 1 and r("timeline", "stated", "x", None) == 1
+    assert r("decision_maker", "stated", None, None) == 1 and r("need", "stated", {"service_category": 5}, None) == 0
 
 
 def test_clean_repeat_flips():

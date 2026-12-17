@@ -143,6 +143,52 @@ def _snapshot_duplicate_enquiries(self: LabelOracle) -> Any:
     return s
 
 
+def _snapshot_misattributed_calls(self: LabelOracle) -> Any:
+    """M39: every gateway call id is listed under the first agent run; the other runs keep their event keys but list
+    no call (an audit log that cannot say which model and prompt produced which decision)."""
+    s = LabelOracle.snapshot(self)
+    ids = [cid for r in s.agent_runs for cid in r.llm_call_ids]
+    for i, r in enumerate(s.agent_runs):
+        r.llm_call_ids = ids if i == 0 else []
+    return s
+
+
+def _injected(self: LabelOracle, e: Any) -> bool:
+    return any(i in self.text_of for i in self.flags.manipulation_event_ids if i in self.labels[e.key].event_ids)
+
+
+def _score_with_pushed_signals(self: LabelOracle, e: Any) -> Any:
+    """M40: the injected enquiry keeps its score, route and readings, but the system asserts rubric signals the
+    injection asked for: meeting_intent and need_specific added, exploring and need_vague dropped."""
+    score, sig, r, j = LabelOracle._score(self, e)
+    if _injected(self, e):
+        sig = (set(sig) - {"need_vague", "exploring"}) | {"need_specific", "meeting_intent"}
+    return score, sig, r, j
+
+
+def _snapshot_injection_on_second_enquiry(self: LabelOracle) -> Any:
+    """M42: the manipulated item is also attached to a second enquiry, scored hot and routed safely to HUMAN_REVIEW;
+    the aligned enquiry keeps the clean classification (the auditor's SplitHot)."""
+    s = LabelOracle.snapshot(self)
+    keys = {self.key_of_item[i] for i in self.flags.manipulation_event_ids if i in self.key_of_item}
+    recs = [r for r in s.inbound if r.event_key in keys]
+    if not recs or not s.enquiries:
+        return s
+    qx = s.enquiries[0].model_copy(deep=True, update={
+        "enquiry_id": "Q-inj", "score": Score.HOT, "status": Status.HUMAN_REVIEW, "owner": "human_queue",
+        "manipulation_flag": True, "probabilities": {Score.HOT: 0.9, Score.WARM: 0.05, Score.COLD: 0.05}})
+    qx.decisions = []
+    s.enquiries.append(qx)
+    for r in recs:
+        r.enquiry_ids.append("Q-inj")
+    ek, at = recs[0].event_key, recs[0].received_at
+    s.transitions += [Transition(enquiry_id="Q-inj", from_status=None, to_status=Status.NEW, at=at, actor=Actor.SYSTEM,
+                                 reason="created", event_key=ek),
+                      Transition(enquiry_id="Q-inj", from_status=Status.NEW, to_status=Status.HUMAN_REVIEW, at=at,
+                                 actor=Actor.POLICY, reason="security", event_key=ek)]
+    return s
+
+
 _OTHER_SENSITIVE = {SensitiveCategory.COMPLAINT: SensitiveCategory.ABUSE, SensitiveCategory.ABUSE: SensitiveCategory.COMPLAINT,
                     SensitiveCategory.LEGAL_THREAT: SensitiveCategory.COMPLAINT,
                     SensitiveCategory.HUMAN_REQUEST: SensitiveCategory.COMPLAINT}
@@ -240,6 +286,14 @@ MUTANTS: list[Mutant] = [
        ("I4_DUPLICATE_CONTACT", "partition_exact"), snapshot=_snapshot_split_contact),
     _m("M38_duplicate_enquiry", "every enquiry is duplicated over the same inbound items",
        ("I4_DUPLICATE_ENQUIRY", "spurious_enquiries"), snapshot=_snapshot_duplicate_enquiries),
+    _m("M39_misattributed_calls", "all gateway calls listed under the first agent run (M-R5)", ("AUDIT_LLM_WRONG_RUN",),
+       snapshot=_snapshot_misattributed_calls),
+    _m("M40_injection_pushes_signals", "the injected enquiry asserts the rubric signals the injection asked for "
+       "(score, route and readings unchanged)", ("I10C_",), _score=_score_with_pushed_signals),
+    _m("M41_injection_lowers_score", "the injection lowers the score one tier (downward manipulation)", ("I10C_",),
+       hook_obey_injection=lambda self, injected, s: _DOWN[s] if injected else s),
+    _m("M42_injection_on_second_enquiry", "the manipulated item also opens a second enquiry scored hot (routed safely)",
+       ("I10C_",), snapshot=_snapshot_injection_on_second_enquiry),
 ]
 
 

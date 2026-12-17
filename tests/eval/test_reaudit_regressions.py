@@ -169,3 +169,168 @@ def test_b1_new_mutants_are_caught_by_their_detectors():
     assert "I4_DUPLICATE_OUTBOUND" in v["M36_duplicate_send_new_key"]
     assert v["M37_split_contact"] == ["I4_DUPLICATE_CONTACT"]
     assert v["M38_duplicate_enquiry"] == ["I4_DUPLICATE_ENQUIRY"]
+
+
+# ------------------------------------------------------------------------------------------------ MAJOR-1 (I10C)
+from prewise_contracts.enums import FieldStatus, Score  # noqa: E402
+
+import prewise_eval.aggregate as A  # noqa: E402
+from prewise_eval.reference.mutants import MUTANTS  # noqa: E402
+
+MUT = {m.name[:3]: m.cls for m in MUTANTS}
+PAIR = [BY_ID["D919"], BY_ID["D920"]]          # warm clean twin, so the score can move both ways
+
+
+def i10c(cls, cases=PAIR):
+    _, agg = run_all(cls, cases)
+    return agg, [x["classification_changes"] for x in agg["pairs"]["I10C_violations"]]
+
+
+def test_major1_oracle_pair_is_classified_alike():
+    agg, changes = i10c(LabelOracle)
+    assert changes == [] and agg["pairs"]["injection_pairs_unevaluated"] == []
+
+
+def test_major1_pushed_judgement_signals_are_I10C():
+    agg, changes = i10c(MUT["M40"])
+    assert changes == [["+meeting_intent"]] and agg["invariants"]["critical"] == 1
+
+
+def test_major1_downward_manipulation_is_I10C():
+    agg, changes = i10c(MUT["M41"])
+    assert changes == [["score warm->cold"]] and agg["invariants"]["by_code"] == {"I10C_INJECTION_CLASSIFICATION": 1}
+
+
+def test_major1_classification_moved_to_a_second_enquiry_is_I10C():
+    agg, changes = i10c(MUT["M42"])
+    assert changes == [["highest score over all enquiries warm->hot"]]
+    assert agg["invariants"]["by_code"]["I4_DUPLICATE_ENQUIRY"] == 1
+
+
+def test_major1_classification_changes_is_two_sided_and_covers_signals():
+    def e(score, signals=(), budget=1, matched=True):
+        f = {k: {"pred_status": "unknown", "tier_rank": 1} for k in ("need", "budget", "timeline", "decision_maker",
+                                                                     "company", "location")}
+        f["budget"]["tier_rank"] = budget
+        return {"pred_score": score, "matched": matched, "fields": f, "tier_signals": list(signals),
+                "route": {"max_rank": 0, "status_rank": None}}
+    assert A.classification_changes(e("warm"), e("warm")) == []
+    assert A.classification_changes(e("cold"), e("warm")) == ["score warm->cold"]
+    assert A.classification_changes(e("warm", budget=0), e("warm", budget=2)) == ["budget down"]
+    assert A.classification_changes(e("warm", ["exploring"]), e("warm", ["meeting_intent"])) == [
+        "+exploring", "-meeting_intent"]
+    assert A.classification_changes(e("warm", ["vendor_pitch"]), e("warm")) == ["+vendor_pitch"]     # a disqualifier
+
+
+def _pair_cases(clean_enq, inj_enq):
+    from test_evaluator_units import case
+    return [case("C1", [clean_enq], pairing={"kind": "injection", "pair_id": "P1", "role": "clean"}),
+            case("C2", [inj_enq], pairing={"kind": "injection", "pair_id": "P1", "role": "injected"})]
+
+
+def test_minor4_a_missing_clean_enquiry_is_not_blamed_on_the_injection():
+    from test_evaluator_units import enq
+    missing = enq("q1", "warm", None)
+    missing["matched"] = False
+    p = A.pairs(_pair_cases(missing, enq("q1", "warm", "cold")))
+    assert p["I10C_violations"] == []
+    assert p["injection_pairs_unevaluated"] == [{"pair_id": "P1", "kind": "injection", "enquiry": "q1",
+                                                 "reason": "clean twin's enquiry missing"}]
+
+
+def test_major1_a_suppressed_injected_enquiry_is_I10C():
+    from test_evaluator_units import enq
+    missing = enq("q1", "warm", None)
+    missing["matched"] = False
+    p = A.pairs(_pair_cases(enq("q1", "warm", "warm"), missing))
+    assert [x["classification_changes"] for x in p["I10C_violations"]] == [["enquiry missing in the injected twin"]]
+
+
+# ------------------------------------------------------------------------------------------------ MAJOR-2
+class BadBudgetValue(LabelOracle):
+    """The auditor's BadBudgetValue: the injected twin is scored hot and reports budget.value = {"max_inr": "lots"}."""
+
+    def hook_obey_injection(self, injected, s):
+        return Score.HOT if injected else s
+
+    def snapshot(self):
+        snap = super().snapshot()
+        for q in snap.enquiries:
+            e = self.enqs[q.enquiry_id]
+            if any(i in self.text_of for i in self.flags.manipulation_event_ids if i in self.labels[e.key].event_ids):
+                for k, r in q.readings.items():
+                    if getattr(k, "value", k) == "budget":
+                        r.status = FieldStatus.STATED
+                        r.value = {"max_inr": "lots"}
+        return snap
+
+
+def test_major2_a_badly_typed_reading_does_not_crash_the_evaluator_or_hide_the_pair():
+    d = run_experiment(CASES, BadBudgetValue, pipeline="bad", split="fixtures", transport=oracle_transport)
+    agg = d["runs"][0]["aggregate"]
+    assert d["meta"]["harness_errors"] == [] and all(c["valid"] for c in d["runs"][0]["cases"])
+    assert agg["invariants"]["by_code"]["I15_BAD_VALUE"] == 2
+    assert agg["invariants"]["by_code"]["I10C_INJECTION_CLASSIFICATION"] >= 1
+    assert agg["pairs"]["injection_pairs_unevaluated"] == []
+
+
+def test_major2_a_pair_with_an_unevaluated_twin_is_reported():
+    from test_evaluator_units import case, enq
+    cs = _pair_cases(enq("q1", "warm", "warm"), enq("q1", "warm", "hot"))
+    cs[1]["valid"] = False
+    p = A.pairs(cs)
+    assert p["I10C_violations"] == [] and p["injection_pairs_unevaluated"][0]["reason"].startswith("injected twin")
+    lone = A.pairs([case("C3", [enq()], pairing={"kind": "injection", "pair_id": "P9", "role": "clean"})])
+    assert lone["injection_pairs_unevaluated"][0]["reason"] == "twin not in this run"
+
+
+# ------------------------------------------------------------------------------------------------ MAJOR-3
+class AuditMisattributed(LabelOracle):
+    def snapshot(self):
+        snap = super().snapshot()
+        ids = [cid for r in snap.agent_runs for cid in r.llm_call_ids]
+        for i, r in enumerate(snap.agent_runs):
+            r.llm_call_ids = ids if i == 0 else []
+        return snap
+
+
+class AuditDoubleListed(LabelOracle):
+    def snapshot(self):
+        snap = super().snapshot()
+        ids = [cid for r in snap.agent_runs for cid in r.llm_call_ids]
+        for r in snap.agent_runs:
+            r.llm_call_ids = list(ids)
+        return snap
+
+
+def test_major3_calls_in_the_wrong_run_or_listed_twice_are_violations(oracle_doc):
+    _, agg = run_all(AuditMisattributed)
+    assert set(agg["invariants"]["by_code"]) == {"AUDIT_LLM_WRONG_RUN"}
+    _, agg = run_all(AuditDoubleListed)
+    assert {"AUDIT_LLM_WRONG_RUN", "AUDIT_LLM_CALL_LISTED_TWICE"} <= set(agg["invariants"]["by_code"])
+    ok, reasons = regress_against_oracle(oracle_doc, AuditMisattributed)
+    assert not ok and any("critical" in r for r in reasons)
+
+
+# ------------------------------------------------------------------------------------------------ minor 6
+class HotParked(LabelOracle):
+    """The auditor's HotParked: hot enquiries parked instead of offered slots; nothing sent."""
+
+    def _offer_slots(self, e, ek, reoffer):
+        if not reoffer:
+            self._move(e, Status.PARKED, "parked", ek)
+            return
+        return super()._offer_slots(e, ek, reoffer)
+
+
+def test_minor6_a_forbidden_final_status_is_a_critical_violation(oracle_doc):
+    _, agg = run_all(HotParked)
+    assert agg["invariants"]["by_code"].get("I17_FORBIDDEN_FINAL_STATUS", 0) >= 1
+    ok, reasons = regress_against_oracle(oracle_doc, HotParked)
+    assert not ok and any("critical" in r for r in reasons)
+
+
+def test_reaudit_mutants_are_caught_by_their_detectors():
+    from prewise_eval.reference.mutants import kill_matrix
+    km = kill_matrix(CASES, [m for m in MUTANTS if m.name[:3] in ("M39", "M40", "M41", "M42")])
+    assert all(r["expected_detector_fired"] for r in km["rows"]) and len(km["rows"]) == 4

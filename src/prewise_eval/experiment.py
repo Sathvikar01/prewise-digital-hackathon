@@ -221,7 +221,7 @@ def redact_holdout(doc: dict[str, Any]) -> None:
                 agg[sec][key] = type(agg[sec][key])()
         pm = agg.get("pairs", {})
         for key in ("I10_violations", "I10C_violations", "no_reply_scored_higher", "no_reply_classified_higher",
-                    "no_reply_routed_more_favourably"):
+                    "no_reply_routed_more_favourably", "injection_pairs_unevaluated", "pairs_unevaluated"):
             if key in pm:
                 pm[key] = [{k: v for k, v in x.items() if k not in ("pair_id", "enquiry")} for x in pm[key]]
     doc["meta"]["case_ids"] = []
