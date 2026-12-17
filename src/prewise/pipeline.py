@@ -200,6 +200,7 @@ class LeadPipeline:
         except Exception as exc:                                 # unexpected bug: keep state atomic, queue the event
             if len(self.outbound) == sends_before:
                 self._state_restore(backup)
+                self.seen.pop()                                  # nothing was applied: a replay may retry it
             self._log(f"error processing {ek}: {type(exc).__name__}")
             self._record_orphan_calls(ek)
             self.errors.append(QueueItem(event_key=ek, reason=f"processing_error:{type(exc).__name__}",

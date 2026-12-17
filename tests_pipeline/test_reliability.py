@@ -342,3 +342,27 @@ def test_review9_suggestion_with_an_own_identifier_is_kept(make):
     p.ingest(Source.INSTAGRAM_DM, ig_dm("d1", "We need an app. Write to me at asha@lotus.example", handle="ravi.k"))
     s = p.snapshot()
     assert [x.basis for x in s.merge_suggestions] == [{"basis": "claimed_identifier"}]
+
+
+def test_processing_error_without_effects_is_queued_and_a_replay_retries_it(make, monkeypatch):
+    p, w = make([ask(), ask()])
+    real = p._apply_readings
+    state = {"n": 0}
+
+    def crash_once(*a, **k):                            # a bug after the model call, before any send
+        state["n"] += 1
+        if state["n"] == 1:
+            raise KeyError("bug")
+        return real(*a, **k)
+    monkeypatch.setattr(p, "_apply_readings", crash_once)
+    payload = web_form("w1", WARM_MSG)
+    a1 = p.ingest(Source.WEBSITE_FORM, payload)
+    s = p.snapshot()
+    assert s.error_queue[-1].reason == "processing_error:KeyError" and s.error_queue[-1].event_key == a1.event_key
+    assert not s.enquiries and not s.inbound and not w.sent
+    a2 = p.ingest(Source.WEBSITE_FORM, payload)
+    s = p.snapshot()
+    assert not a2.duplicate and a2.event_key == a1.event_key
+    assert len(s.inbound) == 1 and len(s.enquiries) == 1 and len(w.sent) == 1
+    assert [r.outcome.value for r in s.event_results] == ["error_queue", "applied"]
+    assert sorted(c for r in s.agent_runs for c in r.llm_call_ids) == sorted(w.calls)   # both calls audited
