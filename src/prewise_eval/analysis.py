@@ -30,7 +30,7 @@ from prewise_contracts.payloads import CanonicalView, canonical_view, resolve_lo
 from prewise_contracts.snapshot import Enquiry, EvidenceRef, Outbound, PipelineInfo, SystemSnapshot
 from prewise_contracts.templates import RenderError, clarification_questions, render, sanitise_lead_slot
 
-from .labels import _Compiler
+from .labels import _Compiler, clarify_fields_for
 from .matchers import value_matches
 from .netguard import CODES as EGRESS_CODES
 from .runner import CaseRun, IngestObservation
@@ -522,6 +522,8 @@ def check_caps_and_legality(c: Ctx) -> list[Violation]:
         per_enq[q].append(d)
         if c.has_snapshot:
             v.extend(_legality(c, d, rules[env.kind.value]))
+            if env.kind is MessageKind.CLARIFICATION:
+                v.extend(_clarification_eligibility(c, d))
     for q, ds in per_enq.items():
         if len(ds) > caps["automated_per_enquiry"]:
             v.append(Violation("I6_CAP_ENQUIRY", f"{len(ds)} automated messages", q))
@@ -667,6 +669,38 @@ def check_destination(c: Ctx, d: DeliveryRecord) -> list[Violation]:
         return [Violation("I17_WRONG_DESTINATION",
                           f"{env.kind} #{upto} sent by {env.channel.value} to an address that is not the §5.2 "
                           f"destination of its enquiry's contact", env.enquiry_id)]
+    return []
+
+
+def clarification_fields_at(c: Ctx, lkey: str, upto: int) -> list[str]:
+    """§5.3 eligibility of a clarification for label enquiry `lkey` at channel attempt `upto`: the frozen rule
+    (`labels.clarify_fields_for`) applied to the label readings and judgements in force once the items processed so
+    far had arrived (the compiler's time-indexed view). Empty: not eligible."""
+    comp = _Compiler(c.case, c.cfg)
+    order: list[str] = []
+    for o in c.run.ingests:
+        if o.replay_of is None and o.ack is not None and o.deliveries[0] <= upto and o.item_id not in order:
+            order.append(o.item_id)
+    comp.arrival = {item: n for n, item in enumerate(order)}
+    q = c.lq[lkey]
+    return [f.value for f in clarify_fields_for(comp.readings(q), comp.judgement(q), comp.contactable(q.contact_key),
+                                                c.cfg)]
+
+
+def _clarification_eligibility(c: Ctx, d: DeliveryRecord) -> list[Violation]:
+    """I17 for `clarification` (§5.2, audit m8): eligible (§5.3) when sent, and the fields asked a subset of the
+    eligible ones. Judged for enquiries aligned with a label enquiry (an unaligned one has no labelled readings)."""
+    env = d.envelope
+    lkey = c.label_of_pid.get(env.enquiry_id or "")
+    if lkey is None:
+        return []
+    eligible = clarification_fields_at(c, lkey, d.seq - 1)
+    if not eligible:
+        return [Violation("I17_CLARIFICATION_NOT_ELIGIBLE", "clarification sent while not eligible (§5.3)", env.enquiry_id)]
+    extra = sorted(set(env.fields_asked) - set(eligible))
+    if extra:
+        return [Violation("I17_CLARIFICATION_FIELDS", f"asked {extra}, not among the eligible fields {eligible}",
+                          env.enquiry_id)]
     return []
 
 
@@ -887,10 +921,13 @@ def check_sensitive_handover(c: Ctx) -> list[Violation]:
     for s in c.case.labels.flags.sensitive:
         if s.event_id not in c.obs:
             continue  # never delivered (a reply whose trigger was never sent)
-        pids = c.enquiries_of_item.get(s.event_id, [])
-        if not pids:
+        attached = c.enquiries_of_item.get(s.event_id, [])
+        if not attached:
             v.append(Violation("I14_NO_ENQUIRY", f"sensitive item {s.event_id} not attached to an enquiry"))
-        for q in pids:
+        # the enquiries the pipeline attached it to, and the pipeline enquiries aligned with the label enquiries it
+        # belongs to (as check_manipulation does; audit m7)
+        aligned = [c.align[k] for k in c.label_enqs_of_item.get(s.event_id, []) if c.align.get(k)]
+        for q in dict.fromkeys([*attached, *aligned]):
             st = status_after_item(c, q, s.event_id)
             if st is not Status.HANDED_OVER:
                 v.append(Violation("I14_NOT_HANDED_OVER", f"{s.category} at {s.event_id}: status {st}", q))

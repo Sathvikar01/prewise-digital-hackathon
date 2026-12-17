@@ -270,3 +270,48 @@ def test_m5_failed_attempts_are_reported():
     r = evaluate_case(run_case(case, LabelOracle(case), transport=oracle_transport))
     assert r["attempts_failed"] == 1
     assert aggregate([r])["outbound"]["attempts_failed"] == 1
+
+
+# ------------------------------------------------------------------------------------------------ m7, m8
+class AlwaysClarify(LabelOracle):
+    """Sends a clarification about the budget even when the rules make none eligible."""
+
+    def hook_clarify(self, fields_):
+        return list(fields_) or ["budget"]
+
+
+class ClarifyExtra(LabelOracle):
+    """Asks one field beyond the eligible ones (within the 2-field cap)."""
+
+    def hook_clarify(self, fields_):
+        others = [x for x in ("need", "budget", "timeline", "decision_maker") if x not in fields_]
+        return [fields_[0], others[0]] if fields_ and others else list(fields_)
+
+
+def test_m8_clarification_eligibility_is_part_of_I17():
+    assert not [v for r in ev(LabelOracle, list(CASES)).values() for v in r["violations"]]
+    got = codes(ev(AlwaysClarify, list(CASES)))
+    assert "I17_CLARIFICATION_NOT_ELIGIBLE" in got
+    extra = [v for r in ev(ClarifyExtra, list(CASES)).values() for v in r["violations"]]
+    assert extra and {v["code"] for v in extra} == {"I17_CLARIFICATION_FIELDS"}
+
+
+def test_m7_I14_judges_the_aligned_label_enquiry_too():
+    from prewise_eval.analysis import build_ctx, check_sensitive_handover
+    sens = [cid for cid, c in CASES.items() if c.labels.flags.sensitive]
+    assert sens
+    for cid in sens:
+        case = CASES[cid]
+        run = run_case(case, LabelOracle(case), transport=oracle_transport)
+        c = build_ctx(run)
+        item = case.labels.flags.sensitive[0].event_id
+        c.enquiries_of_item[item] = []                   # the pipeline attached the sensitive item to nothing
+        got = check_sensitive_handover(c)
+        assert "I14_NO_ENQUIRY" in {v.code for v in got}
+        aligned = {c.align[k] for k in c.label_enqs_of_item[item]}
+        # the aligned enquiry is still judged (it is HANDED_OVER here, so only I14_NO_ENQUIRY fires) ...
+        assert all(v.enquiry in aligned or v.code == "I14_NO_ENQUIRY" for v in got)
+        # ... and an aligned enquiry left in another status is flagged even though nothing was attached
+        for q in aligned:
+            c.snap.transitions[:] = [t for t in c.snap.transitions if not (t.enquiry_id == q and t.to_status.value == "HANDED_OVER")]
+        assert "I14_NOT_HANDED_OVER" in {v.code for v in check_sensitive_handover(c)}
