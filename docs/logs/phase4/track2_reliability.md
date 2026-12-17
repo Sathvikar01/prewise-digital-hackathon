@@ -29,7 +29,7 @@ Branch `claude/p4-reliability` (from `c27d918`). Started 17:57 UTC, finished abo
   - H5: `_recheck_suggestions` recomputes the suggestions made for the item, using the same rule, after not-own identifiers are dropped.
 - `verifier.py` (H4): the score-consistency check and the derived guidance (signals, open fields, eligible actions) now use the budget and timeline values that the verifier asks for in the same response.
 - `scripts/crm_query.py`: `sessions`, `leads [--status] [--session] [--all]`, `show <enquiry>` (contact, extracted fields, history) and `queues` (review, and error with resolved flag).
-- `tests_pipeline/test_reliability.py`: 24 tests, covering the store and items (a)–(f) of the task. The tests for H2, H3, H4 (cascade), H5 and H6 were each run against the code without the fix and failed there.
+- `tests_pipeline/test_reliability.py`: 23 tests, covering the store and items (a)–(f) of the task. The tests for H2, H3, H4 (cascade), H5 and H6 were each run against the code without the fix and failed there.
 
 ## 3. Experiments
 
