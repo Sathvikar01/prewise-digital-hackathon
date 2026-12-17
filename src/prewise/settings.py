@@ -13,7 +13,7 @@ class Settings:
     model: str = "claude-opus-5-5"
     effort: str = "low"
     max_tokens: int = 16000
-    prompt_version: str = "prompt-v1.0"
+    prompt_version: str = "prompt-v1.1"
     strict_tools: bool = True
     budgets: dict = field(default_factory=dict)
     tau: float = 0.60
@@ -28,7 +28,7 @@ def load_settings() -> Settings:
         model=os.environ.get("PREWISE_MODEL", "claude-opus-5-5"),
         effort=os.environ.get("PREWISE_EFFORT", "low"),
         max_tokens=int(os.environ.get("PREWISE_MAX_TOKENS", "16000")),
-        prompt_version=os.environ.get("PREWISE_PROMPT_VERSION", "prompt-v1.0"),
+        prompt_version=os.environ.get("PREWISE_PROMPT_VERSION", "prompt-v1.1"),
         strict_tools=os.environ.get("PREWISE_STRICT_TOOLS", "1") != "0",
         budgets=dict(pol["agent_budget_per_event"]),
         tau=float(tun["confidence_tau"]),

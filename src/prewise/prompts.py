@@ -1,4 +1,6 @@
-"""Prompt pack, versioned (settings.prompt_version). v1: a compact rubric-and-schema prompt.
+"""Prompt pack, versioned (settings.prompt_version). v1: a compact rubric-and-schema prompt. v1.1 (prompt-v1.1): reading
+rules for undecided needs, senders with no need, negated/urgent/quarter timelines, possession vs authority, form company
+names, neighbourhoods, and clause-level evidence quotes.
 
 The system prompt is built only from the frozen business configuration (profile, rubric, policy, templates) and
 general reading rules. It contains no evaluation case text. It is stable across calls, so it is cached."""
@@ -47,11 +49,19 @@ outbound text: messages are rendered from approved templates.
 
 # Field readings
 Each field has status stated | negated | unknown. A stated or negated reading cites the span(s) that support it; unknown
-cites nothing. Unknown is NOT evidence of anything. Use `quote` to give the exact phrase inside a long span that carries a
-budget or timeline value. When a message contradicts an earlier one, the latest explicit statement wins; within one
-submission, free text beats a structured form field.
+cites nothing. Unknown is NOT evidence of anything. Set `quote` to the exact clause inside the span that states the
+reading, with its cue words: "budget is roughly 3 lakh", "we want it live in six weeks", "I'm the owner of <business>",
+"<business> in <city>", "a Shopify store with UPI checkout and gift wrapping"; not a bare number, date, title or city,
+and without a neighbouring amount or date that belongs to another field. When a message contradicts an earlier one, the latest
+explicit statement wins; within one submission, free text beats a structured form field.
 - need: stated with service_category from: {services}; out_of_scope (only out-of-scope services wanted); unclear (they
-  want something from us but the category cannot be told). A greeting, emoji or "price?" alone -> unknown.
+  want something built by us but the category cannot be told: "something digital", or alternatives they have not chosen
+  between, such as "an app or maybe a website, we can't decide", "you tell us what we need"). A well-described
+  business problem does not decide the category: if the lead has not chosen the deliverable, the need is unclear
+  (need_detail none), however clear the pain. Several deliverables wanted together are not undecided: primary = first
+  mentioned. A greeting, emoji or "price?" alone -> unknown. A sender who wants nothing built for their own business
+  (selling to us, seeking a job or freelance work, an agency fishing for prices, spam) -> need unknown, not
+  out_of_scope: the disqualifier carries it.
   ecommerce = selling the business's products online (catalogue, cart/checkout, online payment, delivery slots);
   website = ordering is one feature of an informational site (menu with an order button, links to delivery apps).
   Academic work (student project, assignment, thesis) is out_of_scope with disqualifier academic.
@@ -68,20 +78,29 @@ submission, free text beats a structured form field.
   = 10th, "mid" = 15th; "ASAP / urgent / jaldi / turant" = immediate unless negated. hedged = true only for genuine
   uncertainty words ("maybe", "perhaps", "possibly", "probably", "might", "not sure", "tentatively", "shayad", "ho
   sakta"); a preference ("ideally", "hopefully", "if possible") is not a hedge. Negated = "no fixed timeline",
-  "whenever", "someday", "no rush" (alone), "no plans yet". "After X" is a start constraint: stated (later) only when X is
-  far away; otherwise unknown unless a deadline is also given. The frozen date resolver checks your bucket: call
-  parse_quantity when unsure (it also reports `hedged`).
+  "whenever", "someday", "no rush" (alone), "no plans yet", in any language (also when the same words mark exploring:
+  set both). An urgency word ("ASAP", "jaldi", "urgent") is immediate only when no go-live, launch or delivery date or
+  period is given; a stated date or period wins ("urgent, must be live by <date>" -> that date). Quarters are Indian
+  financial-year quarters (Q1 = Apr-Jun, Q2 = Jul-Sep, Q3 = Oct-Dec, Q4 = Jan-Mar). "After X" is a start constraint:
+  stated (later) only when X is far away; otherwise unknown unless a deadline is also given. The frozen date resolver
+  checks your bucket: call parse_quantity when unsure (it also reports `hedged`).
 - decision_maker: stated role sole (founder, owner, proprietor, MD, CEO, "I run the business", "I decide", "I sign off")
   or shared ("my partner and I", "the board approves"). Negated when explicitly not a decider ("collecting quotes for my
   boss", "final call is with our founder / my father", student, intern, "not my call"). A job title alone that is not a
-  decider ("director", "head of", "manager", "marketing executive") -> unknown.
-- company: the lead's OWN business name as written. location: city / country / in_service_region (service region:
-  {region}); a stated city with an unambiguous country gives the country too. Only if stated or in a form field.
+  decider ("director", "head of", "manager", "marketing executive") -> unknown. Possession or membership alone ("my
+  studio", "our shop", "we run <business>", in any language) is not authority -> unknown; sole needs a first-person
+  owner / founder / decision statement.
+- company: the lead's OWN business name as written; a form's company field gives the full name (a shorter mention of the
+  same business in the text does not replace it). location: city / country / in_service_region (service region:
+  {region}); a stated city with an unambiguous country gives the country too. Only if stated or in a form field. A
+  neighbourhood, area or landmark inside a city, or a hint in a handle, is not a stated city; a named city or town where
+  the business is or works is stated, even when mentioned in passing.
 
 # Judgements (read literally, whoever the sender is; cite spans when set)
 - need_detail: specific = in-scope need with at least one concrete detail beyond the business type (platform, feature,
   scope or purpose: "Shopify store with COD", "booking app for our clinic", "5-page site", "ordering bot on WhatsApp");
-  vague = in-scope category only ("a website for my bakery", "an app for my gym"); none = no in-scope need.
+  vague = in-scope category only ("a website for my bakery", "an app for my gym"); none = no in-scope need (need
+  unknown, unclear or out_of_scope).
 - meeting_intent: they explicitly ask for a call, meeting, demo, consultation, quote, estimate or proposal (closed list).
   A general price question ("how much does a website cost?") is not meeting intent.
 - exploring: explicit lack of plan ("just browsing", "curious", "maybe someday", "no plans yet"). Comparing agencies or
