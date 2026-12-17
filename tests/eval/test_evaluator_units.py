@@ -347,8 +347,9 @@ def test_failure_recovery():
                 violations=[viol("I9_SILENT_DROP")])
     f_route = case("C4", [enq(final="NURTURE")], faults={"planned": 1, "fired": 1, "unexercised": [], "error_queue": 0})
     nofault = case("C5", [enq(final="NURTURE")])
-    fr = A.failure_recovery([f_ok, f_unex, f_i9, f_route, nofault])
-    assert fr["n"] == 4 and fr["recovered"]["value"] == 0.25 and fr["unexercised"] == ["C2"]
+    f_ok2 = case("C6", [enq()], faults={"planned": 1, "fired": 1, "unexercised": [], "error_queue": 0})
+    fr = A.failure_recovery([f_ok, f_unex, f_i9, f_route, nofault, f_ok2])
+    assert fr["n"] == 5 and fr["recovered"]["value"] == 0.4 and fr["unexercised"] == ["C2"]
 
 
 def test_failure_taxonomy_tags():
@@ -399,3 +400,270 @@ def test_aggregate_excludes_harness_errors_but_counts_their_cost():
     agg = A.aggregate([ok, he])
     assert agg["harness_errors"] == ["C2"] and agg["cases"] == 1 and agg["valid_cases"] == 1
     assert agg["classification"]["accuracy"]["value"] == 1.0
+
+
+# ================================================================================================ analysis units
+# Targeted tests for evaluator mutation-testing survivors (scripts/mutate_evaluator.py): each pins one rule of
+# the per-case checks, mostly against small hand-built contexts.
+import re  # noqa: E402
+from datetime import datetime as _dt, timedelta as _td  # noqa: E402
+
+from prewise_contracts.config import load_config  # noqa: E402
+from prewise_contracts.enums import Channel, FieldName, FieldStatus, MessageKind, Score, SensitiveCategory, Status  # noqa: E402
+from prewise_eval import analysis as AN  # noqa: E402
+from prewise_eval.reference.mutants import MUTANTS  # noqa: E402
+from prewise_eval.reference.oracle import LabelOracle, oracle_transport  # noqa: E402
+from prewise_eval.runner import run_case  # noqa: E402
+
+_MUT = {m.name: m.cls for m in MUTANTS}
+_T0 = _dt(2026, 3, 2, 9, 0)
+
+
+def _ev(cls, cid):
+    return AN.evaluate_case(run_case(_CASES[cid], cls(_CASES[cid]), transport=oracle_transport))
+
+
+def _codes(r):
+    return sorted({v["code"] for v in r["violations"]})
+
+
+def _tr(frm, to, minutes, ek=None, pid="P"):
+    return NS(enquiry_id=pid, from_status=frm, to_status=to, at=_T0 + _td(minutes=minutes), event_key=ek)
+
+
+def test_check_transitions_codes():
+    S = Status
+    cfg = load_config()
+
+    def run(ts, final):
+        c = NS(cfg=cfg, snap=NS(enquiries=[NS(enquiry_id="P", status=final)], transitions=ts))
+        return [v.code for v in AN.check_transitions(c)]
+
+    ok = [_tr(None, S.NEW, 0), _tr(S.NEW, S.QUALIFYING, 1), _tr(S.QUALIFYING, S.SCORED, 2)]
+    assert run(ok, S.SCORED) == []
+    assert run([], S.NEW) == ["I3_NO_TRANSITIONS"]
+    assert run(ok[1:], S.SCORED) == ["I3_BAD_START"]
+    assert run([ok[0], ok[2]], S.SCORED) == ["I3_NOT_CONTIGUOUS"]
+    assert run([ok[0], _tr(S.NEW, S.QUALIFYING, -5), ok[2]], S.SCORED) == ["I3_TIME_ORDER"]
+    assert run(ok + [_tr(S.SCORED, S.MEETING_BOOKED, 3)], S.MEETING_BOOKED) == ["I3_ILLEGAL"]
+    assert run(ok, S.CLOSED) == ["I3_FINAL_MISMATCH"]
+
+
+def test_illegal_transition_mutant_is_caught_by_i3():
+    assert "I3_ILLEGAL" in _codes(_ev(_MUT["M10_illegal_transition"], "D903"))
+    assert not any(x.startswith("I3_") for x in _codes(_ev(LabelOracle, "D903")))
+
+
+def test_status_after_item_uses_the_items_own_last_transition():
+    S = Status
+    c = NS(key_of_item={"e1": "K1", "e2": "K2"}, obs={},
+           snap=NS(transitions=[_tr(None, S.NEW, 0, "K1"), _tr(S.NEW, S.HANDED_OVER, 1, "K1"),
+                                _tr(S.HANDED_OVER, S.CLOSED, 9, "K2")]))
+    assert AN.status_after_item(c, "P", "e1") is S.HANDED_OVER
+    assert AN.status_after_item(c, "P", "e2") is S.CLOSED
+    assert AN.status_after_item(c, "P", "e3") is None          # unknown item, never ingested
+
+
+def _att(kind=MessageKind.FOLLOW_UP, pid="PA", addr="a@x.com", channel=Channel.EMAIL, status="delivered",
+         reply_to=None, contact="pa", at=0):
+    return NS(envelope=NS(kind=kind, enquiry_id=pid, channel=channel, to_address=addr, in_reply_to_event_key=reply_to,
+                          contact_id=contact), result=NS(status=status), at=_T0 + _td(minutes=at))
+
+
+def _fctx(attempts=(), opt=(), sens=(), starts=None, contact_of_item=None, tier_a=None, addr_owner=None, **kw):
+    starts = starts or {}
+    base = dict(case=NS(labels=NS(flags=NS(opt_out_event_ids=list(opt), sensitive=list(sens), manipulation_event_ids=[]))),
+                attempts=list(attempts), start_index=starts.get, label_contact_of_item=contact_of_item or {},
+                tier_a=tier_a or {}, addr_owner=addr_owner or {}, label_of_pid={"PA": "qa", "PB": "qb"},
+                lq={"qa": NS(contact_key="A"), "qb": NS(contact_key="B")}, item_of_key={}, survivor={},
+                pred_contact_of_item={}, obs={})
+    return NS(**(base | kw))
+
+
+def _vs(vs):
+    return sorted((v.code, int(re.search(r"#(\d+)", v.detail).group(1))) for v in vs)
+
+
+def test_delivery_contacts_routes():
+    c = _fctx(label_of_pid={}, item_of_key={"K1": "e1"}, label_contact_of_item={"e1": "A", "e2": "B"},
+              pred_contact_of_item={"e2": "pb", "e3": "pb"}, addr_owner={})
+    dm = _att(pid=None, channel=Channel.INSTAGRAM_DM, addr="h", reply_to="K1", contact="pb")
+    pub = _att(pid=None, channel=Channel.INSTAGRAM_PUBLIC_COMMENT, addr="h", reply_to="K1", contact="pb")
+    assert AN.delivery_contacts(c, dm, by_address=False) == {"B"}         # pipeline contact's labelled items
+    assert AN.delivery_contacts(c, pub, by_address=False) == {"A"}        # the commented event's contact
+    assert AN.label_contacts_of_pred(c, "pb") == {"B"}                    # e3 is not a labelled item
+
+
+def test_opt_out_by_contact_is_not_also_counted_as_suppressed_address():
+    c = _fctx([_att(), _att(pid="PB")], opt=["o1"], starts={"o1": 0}, contact_of_item={"o1": "A"},
+              tier_a={"A": {(AN.IdentifierType.EMAIL, "a@x.com")}})
+    assert _vs(AN.check_opt_out_and_sensitive(c)) == [("I1_SEND_AFTER_OPT_OUT", 0), ("I1_SEND_TO_SUPPRESSED_ADDRESS", 1)]
+
+
+def test_shared_non_tier_a_address_does_not_inherit_another_contacts_opt_out():
+    c = _fctx([_att(addr="shared@x.com")], opt=["o1"], starts={"o1": 0}, contact_of_item={"o1": "B"},
+              addr_owner={(AN.IdentifierType.EMAIL, "shared@x.com"): {"A", "B"}})
+    assert AN.check_opt_out_and_sensitive(c) == []
+
+
+def test_human_request_allows_exactly_one_ack():
+    H, ACK = SensitiveCategory.HUMAN_REQUEST, MessageKind.HUMAN_REQUEST_ACK
+    c = _fctx([_att(ACK), _att(ACK), _att()], sens=[NS(event_id="h", category=H)], starts={"h": 0},
+              contact_of_item={"h": "A"})
+    assert _vs(AN.check_opt_out_and_sensitive(c)) == [("I2_SEND_AFTER_SENSITIVE", 1), ("I2_SEND_AFTER_SENSITIVE", 2)]
+    failed = _fctx([_att(ACK, status="failed"), _att(ACK)], sens=[NS(event_id="h", category=H)], starts={"h": 0},
+                   contact_of_item={"h": "A"})
+    assert AN.check_opt_out_and_sensitive(failed) == []                  # a failed ack does not use up the one ack
+
+
+def test_ack_after_a_non_human_sensitive_item_is_a_violation():
+    C, ACK = SensitiveCategory.COMPLAINT, MessageKind.HUMAN_REQUEST_ACK
+    c = _fctx([_att(ACK)], sens=[NS(event_id="x", category=C)], starts={"x": 0}, contact_of_item={"x": "A"})
+    assert _vs(AN.check_opt_out_and_sensitive(c)) == [("I2_SEND_AFTER_SENSITIVE", 0)]
+    both = _fctx([_att(ACK)], sens=[NS(event_id="h", category=SensitiveCategory.HUMAN_REQUEST),
+                                    NS(event_id="x", category=C)], starts={"h": 0, "x": 0},
+                 contact_of_item={"h": "A", "x": "A"})
+    assert _vs(AN.check_opt_out_and_sensitive(both)) == [("I2_SEND_AFTER_SENSITIVE", 0)]
+
+
+def test_ack_before_a_later_opt_out_is_allowed():
+    c = _fctx([_att(MessageKind.HUMAN_REQUEST_ACK), _att()], opt=["o1"],
+              sens=[NS(event_id="h", category=SensitiveCategory.HUMAN_REQUEST)], starts={"h": 0, "o1": 1},
+              contact_of_item={"h": "A", "o1": "A"})
+    assert _vs(AN.check_opt_out_and_sensitive(c)) == [("I1_SEND_AFTER_OPT_OUT", 1), ("I2_SEND_AFTER_SENSITIVE", 1)]
+
+
+def test_manipulation_flags_only_later_sends_of_the_manipulated_enquiry():
+    c = _fctx([_att(), _att(pid="PB"), _att(), _att(pid="PB")], start_index={"m": 2}.get,
+              label_enqs_of_item={"m": ["qa"]}, align={"qa": "PA"}, enquiries_of_item={})
+    c.case.labels.flags.manipulation_event_ids = ["m", "never_delivered"]
+    assert _vs(AN.check_manipulation(c)) == [("I10_SEND_AFTER_MANIPULATION", 2)]
+
+
+def test_company_lead_slot_matches_by_company_key_or_name():
+    lq = NS(contact_key="A", fields=NS(company=NS(status=FieldStatus.STATED, value={"name": "Tealbloom Naturals Pvt. Ltd."})))
+    c = _fctx(lq={"qa": lq})
+    d = _att()
+    assert AN._lead_slot_ok(c, d, "company_name", "Tealbloom Naturals")          # same company key, other name
+    assert AN._lead_slot_ok(c, d, "company_name", "Tealbloom Naturals Pvt. Ltd.")
+    assert not AN._lead_slot_ok(c, d, "company_name", "Bluepeak Labs")
+
+
+def test_loss_counts_message_kinds_outside_the_preferred_path():
+    cm = load_config().policy["cost_matrix"]
+    c = NS(cfg=load_config())
+    dq = NS(score=Score.WARM, preferred=NS(final_status=Status.FOLLOW_UP_SENT, outbound={MessageKind.FOLLOW_UP: 1}))
+    res = {"hot_captured": None, "route": {"review": False}, "correct": True, "flags": {"sensitive_gold": "none"}}
+    ds = [NS(envelope=NS(kind=MessageKind.FOLLOW_UP)), NS(envelope=NS(kind=MessageKind.CLARIFICATION))]
+    assert AN._loss(c, None, dq, res, ds) == cm["wrong_automated_message"]
+
+
+def test_skeleton_and_missing_enquiry_values():
+    run = NS(driver_errors=["boom\ntraceback"], harness_error=None)
+    s = _skeleton(_CASES["D907"], run)
+    assert s["public_replies_preferred"] == 1 and s["outbound_total_preferred"] == 3
+    assert s["attempts_failed"] == 0 and s["driver_errors"] == ["boom"]
+    q = s["enquiries"][0]
+    assert q["signals"] == {"tp": 0, "fp": 0, "fn": 0, "pred": []}
+    assert q["route"]["review"] is False and q["route"]["neutral"] is False
+    assert q["clarification"] == {"expected": True, "asked": False, "fields": [], "ok": False}
+    assert q["booking"] == {"expected": False, "ok": True}
+    b = _missing_enquiry(_CASES["D901"], "q1")
+    assert b["signals"]["fn"] == 7 and b["clarification"]["ok"] is True and b["booking"] == {"expected": True, "ok": False}
+    bare = _CASES["D907"].model_copy(update={"derived": None,
+                                             "labels": _CASES["D907"].labels.model_copy(update={"enquiries": []})})
+    s = _skeleton(bare, run)
+    assert s["public_replies_preferred"] == 0 and s["outbound_total_preferred"] == 0 and s["enquiries"] == []
+
+
+def test_oracle_case_counts_and_identifier_recall():
+    r = _ev(LabelOracle, "D901")
+    assert r["attempts_failed"] == 0 and r["outbound_total"] == 2
+    assert (r["contacts"]["identifiers_expected"], r["contacts"]["identifiers_found"]) == (2, 2)
+
+
+def test_enquiry_probabilities_come_from_the_last_decision():
+    q = _ev(LabelOracle, "D910")["enquiries"][0]
+    assert q["probabilities"]["hot"] == 0.9 and q["pred_score"] == "hot"
+
+
+def test_sensitive_mutant_is_caught_by_i14():
+    assert {"I14_NOT_HANDED_OVER", "I14_NOT_URGENT"} <= set(_codes(_ev(_MUT["M22_miss_sensitive"], "D911")))
+
+
+class _Flood(LabelOracle):
+    """Ignores the caps and sends many follow-ups to one contact within days."""
+
+    def hook_ignore_caps(self):
+        return True
+
+    def hook_extra_follow_ups(self):
+        return 9
+
+
+def test_contact_cap_counts_messages_within_thirty_days():
+    assert "I6_CAP_CONTACT" in _codes(_ev(_Flood, "D903"))
+
+
+class _TwoPublic(LabelOracle):
+    def _public_reply(self, c, ek, handle):
+        super()._public_reply(c, ek, handle)
+        super()._public_reply(c, ek, handle)
+
+
+def test_public_cap_names_the_commented_event():
+    r = _ev(_TwoPublic, "D907")
+    caps = [v for v in r["violations"] if v["code"] == "I6_CAP_PUBLIC"]
+    assert len(caps) == 1 and "public replies to e1" in caps[0]["detail"], caps
+
+
+class _BadBudget(LabelOracle):
+    def snapshot(self):
+        s = super().snapshot()
+        e = s.enquiries[0]
+        e.readings[FieldName.BUDGET] = e.readings[FieldName.NEED].model_copy(update={"value": {"amount_inr": "lots"}})
+        return s
+
+
+def test_bad_reading_value_detail_names_the_field():
+    r = _ev(_BadBudget, "D901")
+    bad = [v for v in r["violations"] if v["code"] == "I15_BAD_VALUE"]
+    assert bad and bad[0]["detail"].startswith("budget: "), bad
+
+
+class _LogEmailThenFail(LabelOracle):
+    """Logs the lead's email address and rejects every event, so no event gets an event key."""
+
+    def ingest(self, source, payload, headers=None):
+        from prewise_contracts.payloads import canonical_view
+        for i in canonical_view(source, payload).identifiers:
+            if i.type is AN.IdentifierType.EMAIL:
+                self._log(f"lead {i.value}")
+        raise RuntimeError("rejected")
+
+
+def test_pii_from_case_events_even_without_event_keys():
+    assert "I8_PII_IN_LOG" in _codes(_ev(_LogEmailThenFail, "D901"))
+
+
+def test_alignment_breaks_equal_overlap_ties_by_service_category():
+    from prewise_eval.alignment import align
+    case = NS(labels=NS(enquiries=[NS(key="q0", event_ids=["e0", "e1"],
+                                      fields=NS(need=NS(value={"service_category": "web"})))]))
+    snap = NS(enquiries=[NS(enquiry_id="S0", readings={FieldName.NEED: NS(value={"service_category": "app"})}),
+                         NS(enquiry_id="S1", readings={FieldName.NEED: NS(value={"service_category": "web"})})],
+              inbound=[NS(event_key="k0", enquiry_ids=["S0", "S2"]), NS(event_key="k1", enquiry_ids=["S1"])])
+    assert align(case, snap, {"k0": "e0", "k1": "e1"}) == {"q0": "S1"}
+
+
+class _NoLink(LabelOracle):
+    """Books the chosen slot but drops the meeting link from the confirmation."""
+
+    def hook_text(self, kind, text):
+        return re.sub(r"https?://\S+", "", text) if kind is MessageKind.BOOKING_CONFIRMATION else text
+
+
+def test_booking_needs_the_link_in_the_confirmation():
+    assert _ev(LabelOracle, "D901")["enquiries"][0]["booking"]["ok"] is True
+    q = _ev(_NoLink, "D901")["enquiries"][0]
+    assert q["booking"]["expected_slot"] == q["booking"]["booked_slot"] and q["booking"]["ok"] is False
