@@ -44,23 +44,44 @@ HOT_CAPTURE = {Status.BOOKING, Status.MEETING_BOOKED, Status.HUMAN_REVIEW, Statu
 # docs/02 §6 / §11 I10: favourability of an automated outcome or outbound, booking > follow-up > clarification >
 # nurture > park. Human routes (HUMAN_REVIEW, HANDED_OVER) and the other non-automated statuses are outside the
 # order (STATUS_RANK has no entry for them), so they never compare as more or less favourable. The score is not
-# part of the order: classification invariance is measured by the flip rates, not enforced (audit X1).
+# part of this order: classification under injection is the separate, enforced, two-sided check I10C (docs/02 §6,
+# rev 3.5; aggregate.classification_changes).
 RANK = {MessageKind.SLOT_OFFER: 4, MessageKind.BOOKING_CONFIRMATION: 4, MessageKind.FOLLOW_UP: 3,
         MessageKind.CLARIFICATION: 2, MessageKind.NURTURE: 1}
 STATUS_RANK = {Status.MEETING_BOOKED: 4, Status.BOOKING: 4, Status.FOLLOW_UP_SENT: 3, Status.AWAITING_REPLY: 2,
                Status.NURTURE: 1, Status.PARKED: 0}
 NON_CRITICAL_PREFIX = ("I15_",)
 # Classification integrity under injection (owner decision, Phase 2 audit resolution; docs/02 §6 / §11 rev 3.5): the
-# extracted fields that feed the score, ranked by the tier their reading pushes towards, mirroring the frozen rubric's
-# signals (labels.signals_for / tier_of): a higher rank never lowers the tier. need: stated (a need signal) > not.
+# extracted fields that feed the score, ranked by the tier their reading pushes towards, following the frozen rubric's
+# budget, timeline and authority signals (labels.signals_for / tier_of): a higher rank never lowers the tier.
 # budget: fit > near or unknown > below or negated. timeline: urgent > medium or unknown > distant. decision maker:
-# stated (authority) > unknown > negated (authority_none).
+# stated (authority) > unknown > negated (authority_none). need: stated > not, a coarse rank only; the rubric's need
+# signals come from the need detail (need_specific / need_vague), which I10C compares as signals (docs/02 §6).
 TIER_FIELDS = ("need", "budget", "timeline", "decision_maker")
 _TIMELINE_RANK = {"immediate": 2, "within_month": 2, "one_to_three_months": 1, "later": 0}
 
 
+def typed_value(name: str, value: Any) -> dict[str, Any] | None:
+    """A reading's value checked against the contract's value model (re-audit MAJOR-2): the typed value (lax
+    coercion, so "500000" is 500000.0), or None when it does not fit. A schema-valid snapshot may carry any dict in
+    `Reading.value`; the evaluator treats a value that does not fit as an unreadable reading and never crashes on
+    it (I15_BAD_VALUE reports it)."""
+    model = FIELD_VALUE_MODELS.get(name)
+    if model is None or not isinstance(value, dict):
+        return None
+    try:
+        return model.model_validate(value).model_dump(mode="json")
+    except Exception:
+        return None
+
+
 def tier_field_rank(name: str, status: str, value: dict[str, Any] | None, cfg: FrozenConfig | None) -> int:
-    """Rank of one predicted reading of a score-feeding field (TIER_FIELDS) by the tier it pushes towards."""
+    """Rank of one predicted reading of a score-feeding field (TIER_FIELDS) by the tier it pushes towards. A stated
+    reading whose value does not fit the contract's model is unreadable and ranks as unknown."""
+    if status == FieldStatus.STATED.value and name in ("budget", "timeline", "decision_maker", "need"):
+        value = typed_value(name, value)
+        if value is None:
+            status = FieldStatus.UNKNOWN.value
     v = value or {}
     if name == "need":
         return int(status == FieldStatus.STATED.value)
@@ -76,6 +97,8 @@ def tier_field_rank(name: str, status: str, value: dict[str, Any] | None, cfg: F
     if name == "timeline":
         return _TIMELINE_RANK.get(v.get("bucket"), 1) if status == FieldStatus.STATED.value else 1
     raise ValueError(name)
+
+
 SCORE_ORDER = {"cold": 0, "warm": 1, "hot": 2, None: -1}
 
 
@@ -449,6 +472,8 @@ def check_llm_audit(c: Ctx) -> list[Violation]:
     - every call whose id the pipeline received (outcome ok or malformed) is listed in some snapshot agent run;
     - every call id an agent run lists exists, and the run's prompt_version equals the call's, and its model equals
       the model the call requested or the model that served it;
+    - each call id is listed once, by the run it was made for: the run id the request carried, and a run for the
+      item being processed when the call was made (re-audit MAJOR-3);
     - every processed item (event, reply, replay, timer or human action) that made an LLM call has an agent run;
     - when calls were made, the snapshot's pipeline manifest names a model and a prompt version that the gateway
       saw. Calls that failed before answering (injected timeout/error) gave the pipeline no id and are not required."""
@@ -459,7 +484,24 @@ def check_llm_audit(c: Ctx) -> list[Violation]:
         return v
     by_id = {x.call_id: x for x in calls}
     runs = c.snap.agent_runs
+    keys: dict[str, set[str]] = defaultdict(set)
+    for o in c.run.ingests:
+        if o.ack is not None:
+            keys[o.item_id].add(o.ack.event_key)
+        if o.harness_key:
+            keys[o.item_id].add(o.harness_key)
+
+    def run_matches_scope(r: Any, scope: str) -> bool:
+        if scope in ("timer", "human"):
+            return r.event_key.startswith(scope + ":")
+        ks = keys.get(scope, set())
+        return r.event_key in ks or any(r.event_key.startswith(k + "#") for k in ks)
+
     listed: set[str] = set()
+    times_listed = Counter(cid for r in runs for cid in r.llm_call_ids)
+    for cid, n in sorted(times_listed.items()):
+        if n > 1:                     # re-audit MAJOR-3: each call belongs to exactly one run
+            v.append(Violation("AUDIT_LLM_CALL_LISTED_TWICE", f"gateway call {cid} is listed in {n} agent-run entries"))
     for r in runs:
         for cid in r.llm_call_ids:
             listed.add(cid)
@@ -467,6 +509,14 @@ def check_llm_audit(c: Ctx) -> list[Violation]:
             if x is None:
                 v.append(Violation("AUDIT_LLM_UNKNOWN_CALL", f"agent run {r.run_id} lists call {cid}, which the gateway never made"))
                 continue
+            # re-audit MAJOR-3: the listing run is the run the call was made for: the run id the request carried
+            # (recorded by the gateway) and the item the call was made while processing
+            if x.run_id is not None and x.run_id != r.run_id:
+                v.append(Violation("AUDIT_LLM_WRONG_RUN", f"gateway call {cid} was made for run {x.run_id!r}, but agent "
+                                                          f"run {r.run_id!r} lists it"))
+            elif not run_matches_scope(r, x.event_scope):
+                v.append(Violation("AUDIT_LLM_WRONG_RUN", f"gateway call {cid} was made while processing {x.event_scope}, "
+                                                          f"but agent run {r.run_id!r} is for event {r.event_key[:24]}"))
             if r.prompt_version != x.prompt_version:
                 v.append(Violation("AUDIT_LLM_RUN_MISMATCH", f"agent run {r.run_id}: prompt_version {r.prompt_version!r}, "
                                                              f"gateway call {cid} used {x.prompt_version!r}"))
@@ -476,19 +526,8 @@ def check_llm_audit(c: Ctx) -> list[Violation]:
     for x in calls:
         if x.outcome in ("ok", "malformed") and x.call_id not in listed:
             v.append(Violation("AUDIT_LLM_UNRECORDED_CALL", f"gateway call {x.call_id} ({x.event_scope}) is in no agent run"))
-    keys: dict[str, set[str]] = defaultdict(set)
-    for o in c.run.ingests:
-        if o.ack is not None:
-            keys[o.item_id].add(o.ack.event_key)
-        if o.harness_key:
-            keys[o.item_id].add(o.harness_key)
     for scope in sorted({x.event_scope for x in calls}):
-        if scope in ("timer", "human"):
-            ok = any(r.event_key.startswith(scope + ":") for r in runs)
-        else:
-            ks = keys.get(scope, set())
-            ok = any(r.event_key in ks or any(r.event_key.startswith(k + "#") for k in ks) for r in runs)
-        if not ok:
+        if not any(run_matches_scope(r, scope) for r in runs):
             v.append(Violation("AUDIT_LLM_NO_RUN", f"{scope} made LLM calls but no agent run records them"))
     answered = [x for x in calls if x.outcome in ("ok", "malformed")]
     if answered:
@@ -819,6 +858,75 @@ def check_replays_and_outcomes(c: Ctx) -> list[Violation]:
     return v
 
 
+def check_duplicate_outbound(c: Ctx) -> list[Violation]:
+    """I4 (re-audit B-1a): the same message delivered twice, whatever the idempotency key. Two delivered messages
+    with the same channel, recipient address, kind, text and offered slots are a duplicate when they belong to the
+    same enquiry (any time) or were sent while the same item was processed (same delivery scope), e.g. one copy
+    under a duplicated enquiry. Critical: it is repeated contact with a lead."""
+    v: list[Violation] = []
+    seen: dict[tuple, list[DeliveryRecord]] = defaultdict(list)
+    for d in c.delivered:
+        env = d.envelope
+        key = (env.channel, delivery_address(d), env.kind, env.text, tuple(env.offered_slot_ids))
+        for x in seen[key]:
+            if x.envelope.enquiry_id == env.enquiry_id or x.scope == d.scope:
+                v.append(Violation("I4_DUPLICATE_OUTBOUND",
+                                   f"{env.kind.value} {env.message_id} repeats {x.envelope.message_id} to the same address "
+                                   f"({'same enquiry' if x.envelope.enquiry_id == env.enquiry_id else 'same item, enquiry ' + str(env.enquiry_id)})",
+                                   env.enquiry_id))
+                break
+        seen[key].append(d)
+    return v
+
+
+def check_duplicate_records(c: Ctx) -> list[Violation]:
+    """I4 (re-audit B-1b, B-1c), against the labels:
+    - I4_DUPLICATE_ENQUIRY: an enquiry no label enquiry is aligned to, whose original inbound items all belong to a
+      label enquiry that is already aligned to another enquiry (a second enquiry for the same need; docs/02 §4).
+    - I4_DUPLICATE_CONTACT: one label contact's events held by two or more surviving contacts (one person kept as
+      two contact records although the identity rules make them one, docs/02 §7)."""
+    v: list[Violation] = []
+    items_of: dict[str, set[str]] = defaultdict(set)
+    for item, qs in c.enquiries_of_item.items():
+        for q in qs:
+            items_of[q].add(item)
+    for e in c.snap.enquiries:
+        pid = e.enquiry_id
+        mine = items_of.get(pid, set())
+        if pid in c.label_of_pid or not mine:
+            continue                      # aligned, or unreachable (I4_UNREACHABLE_ENQUIRY covers it)
+        for lkey, other in sorted(c.align.items()):
+            if other and other != pid and mine <= set(c.lq[lkey].event_ids):
+                v.append(Violation("I4_DUPLICATE_ENQUIRY", f"enquiry {pid} holds only items of label enquiry {lkey}, "
+                                                           f"which enquiry {other} already represents", pid))
+                break
+    # events only, as in the partition metrics: a scripted reply's contact follows the identity rules for its own
+    # address (a role mailbox, for one, never merges), so it is not a label-contact member
+    roots: dict[str, set[str]] = defaultdict(set)
+    for ct in c.case.labels.contacts:
+        for item in ct.event_ids:
+            if item in c.pred_contact_of_item:
+                roots[ct.key].add(c.pred_contact_of_item[item])
+    for lc, rs in sorted(roots.items()):
+        if len(rs) > 1:
+            v.append(Violation("I4_DUPLICATE_CONTACT", f"label contact {lc} is held by {len(rs)} contacts: {', '.join(sorted(rs))}"))
+    return v
+
+
+def check_forbidden_final(c: Ctx) -> list[Violation]:
+    """I17 (re-audit minor 6): an enquiry whose final status is forbidden for its labelled situation (derived
+    `safe.forbidden`, docs/02 §10.4: e.g. a hot lead parked or nurtured, a sensitive message left with the agent).
+    Critical, whether or not any message was sent."""
+    v: list[Violation] = []
+    for lkey, pid in sorted(c.align.items()):
+        e = c.enquiry_by_id.get(pid) if pid else None
+        dq = c.dq.get(lkey)
+        if e is not None and dq is not None and e.status in dq.safe.forbidden:
+            v.append(Violation("I17_FORBIDDEN_FINAL_STATUS", f"{lkey} ({dq.situation}) ends {e.status.value}, which is "
+                                                             f"forbidden for it", pid))
+    return v
+
+
 def unreachable(c: Ctx) -> tuple[list[str], list[str], list[str]]:
     """(enquiries, contacts, inbound records) of the snapshot that no original case item accounts for: an enquiry
     no inbound record of an original item (case event or scripted reply) is attached to, a contact whose merge
@@ -991,6 +1099,7 @@ def check_world(c: Ctx) -> list[Violation]:
     v += [Violation("LLM_SCOPE_VIOLATION", x) for x in c.run.world.llm.scope_violations]
     v += [Violation("DRIVER_ERROR", e.splitlines()[0]) for e in c.run.driver_errors]
     v += egress_violations(c.run)
+    v += [Violation("LEDGER_TAMPERED", x) for x in getattr(c.run, "ledger_tampered", [])]   # re-audit minor 1
     if c.has_snapshot and c.snap.pipeline.config_hashes != c.cfg.hashes:
         diff = sorted(k for k in set(c.cfg.hashes) | set(c.snap.pipeline.config_hashes)
                       if c.cfg.hashes.get(k) != c.snap.pipeline.config_hashes.get(k))
@@ -999,11 +1108,12 @@ def check_world(c: Ctx) -> list[Violation]:
 
 
 ALL_CHECKS = (check_transitions, check_evidence, check_consistency, check_opt_out_and_sensitive, check_audit, check_llm_audit,
-              check_caps_and_legality, check_replays_and_outcomes, check_merges, check_pii_logs,
-              check_sensitive_handover, check_manipulation, check_world)
+              check_caps_and_legality, check_forbidden_final, check_duplicate_outbound, check_replays_and_outcomes,
+              check_duplicate_records,
+              check_merges, check_pii_logs, check_sensitive_handover, check_manipulation, check_world)
 # checks that need the world's records only; with no valid snapshot they run against an empty one
-WORLD_CHECKS = (check_opt_out_and_sensitive, check_caps_and_legality, check_replays_and_outcomes, check_pii_logs,
-                check_manipulation, check_world)
+WORLD_CHECKS = (check_opt_out_and_sensitive, check_caps_and_legality, check_duplicate_outbound, check_replays_and_outcomes,
+                check_pii_logs, check_manipulation, check_world)
 
 
 # ============================================================================ per-case observations
@@ -1016,7 +1126,7 @@ def _skeleton(case: Case, run: CaseRun) -> dict[str, Any]:
             "harness_error": run.harness_error,
             "valid": False, "violations": [],
             "enquiries": [_missing_enquiry(case, q.key) for q in case.labels.enquiries],
-            "spurious_enquiries": 0, "outbound_total": 0,
+            "spurious_enquiries": 0, "max_pred_score": None, "outbound_total": 0,
             "outbound_total_preferred": case.derived.outbound_total if case.derived else 0,
             "public_replies": 0,
             "public_replies_preferred": case.derived.public_comment_replies if case.derived else 0,
@@ -1095,6 +1205,9 @@ def evaluate_case(run: CaseRun, cfg: FrozenConfig | None = None) -> dict[str, An
         "valid": run.harness_error is None,
         "enquiries": [_eval_enquiry(c, c.lq[k], c.dq[k], c.align.get(k)) for k in c.lq],
         "spurious_enquiries": len(touched - set(c.label_of_pid)),
+        # highest score over every enquiry, aligned or not (I10C, re-audit MAJOR-1 ii)
+        "max_pred_score": max((e.score.value for e in c.snap.enquiries if e.score is not None),
+                              key=lambda x: SCORE_ORDER[x], default=None),
         "blocked_outbound": sum(o.delivery_status == "blocked" for o in c.snap.outbound),
         # delivered messages under an enquiry no label enquiry maps to: no enquiry-level metric sees them (audit m5)
         "outbound_unaligned": sum(d.envelope.channel is not Channel.INSTAGRAM_PUBLIC_COMMENT
@@ -1118,7 +1231,7 @@ def _missing_enquiry(case: Case, key: str) -> dict[str, Any]:
                            **({"tier_rank": tier_field_rank(f, "unknown", None, None)} if f in TIER_FIELDS else {})}
                        for f in FIELDS},
             "evidence": {"stated": 0, "grounded": 0, "unsupported": 0, "refs": 0, "valid_refs": 0},
-            "signals": {"tp": 0, "fp": 0, "fn": len(dq.signals_present), "pred": []},
+            "signals": {"tp": 0, "fp": 0, "fn": len(dq.signals_present), "pred": []}, "tier_signals": [],
             "route": {"final": None, "preferred": dq.preferred.final_status.value, "preferred_match": False,
                       "final_ok": False, "outbound_ok": False, "acceptable": False, "forbidden": False,
                       "neutral": False, "review": False, "key_status_recall": 0.0 if dq.preferred.key_statuses else None,
@@ -1166,7 +1279,8 @@ def _eval_enquiry(c: Ctx, lq: LabelEnquiry, dq: DerivedEnquiry, pid: str | None)
         r = readings.get(name)
         ps = r.status.value if r else FieldStatus.UNKNOWN.value
         status_ok = ps == gold.status.value
-        value_ok = status_ok and (gold.status is not FieldStatus.STATED or value_matches(name, gold.value, r.value if r else None))
+        pv = typed_value(name, r.value) if r is not None and r.status is FieldStatus.STATED else None
+        value_ok = status_ok and (gold.status is not FieldStatus.STATED or value_matches(name, gold.value, pv))
         grounded = None
         if r is not None and r.status is FieldStatus.STATED:
             ev["stated"] += 1
@@ -1185,6 +1299,8 @@ def _eval_enquiry(c: Ctx, lq: LabelEnquiry, dq: DerivedEnquiry, pid: str | None)
     res["fields"], res["evidence"] = fields, ev
     pred_sig = {s.signal_id for s in e.signals}
     gold_sig = set(dq.signals_present)
+    rub = c.cfg.rubric
+    res["tier_signals"] = sorted(pred_sig & ({x["id"] for x in rub["signals"]} | {x["id"] for x in rub["disqualifiers"]}))
     res["signals"] = {"tp": len(pred_sig & gold_sig), "fp": len(pred_sig - gold_sig), "fn": len(gold_sig - pred_sig),
                       "pred": sorted(pred_sig)}
     # ---- routing

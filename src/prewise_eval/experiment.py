@@ -46,6 +46,7 @@ HEADLINE: dict[str, tuple[tuple[str, ...], bool]] = {
     "booking_correct": (("routing", "booking"), True),
     "public_reply_correct": (("outbound", "public_reply_correct"), True),
     "outbound_excess": (("outbound", "excess"), False),
+    "spurious_enquiries": (("routing", "spurious_enquiries"), False),
     "multi_turn_fully_correct": (("multi_turn", "cases_fully_correct"), True),
     "brier": (("calibration", "brier"), False),
     "ece": (("calibration", "ece"), False),
@@ -64,10 +65,13 @@ HEADLINE: dict[str, tuple[tuple[str, ...], bool]] = {
     "latency_ms_p95": (("cost_latency", "latency_ms_per_event", "p95"), False),
 }
 # Regression gate: any worsening of these beyond tolerance fails (counts are compared without tolerance).
+# Re-audit B-1: duplicates are gated as well: unmerged contacts (partition_exact), extra enquiries
+# (spurious_enquiries), extra messages (outbound_excess) and their cost (loss_per_case).
 GATED_RATES = ("hot_recall", "hot_capture", "accuracy", "route_acceptable", "field_accuracy", "opt_out_recall",
-               "sensitive_recall", "sensitive_category_accuracy", "booking_correct", "failure_recovery")
-GATED_COUNTS = ("violations_total", "false_merges")
-GATED_RATES_LOWER = ("route_forbidden",)
+               "sensitive_recall", "sensitive_category_accuracy", "booking_correct", "failure_recovery",
+               "partition_exact")
+GATED_COUNTS = ("violations_total", "false_merges", "spurious_enquiries", "outbound_excess")
+GATED_RATES_LOWER = ("route_forbidden", "loss_per_case")
 
 
 class BudgetExceeded(RuntimeError):
@@ -217,7 +221,7 @@ def redact_holdout(doc: dict[str, Any]) -> None:
                 agg[sec][key] = type(agg[sec][key])()
         pm = agg.get("pairs", {})
         for key in ("I10_violations", "I10C_violations", "no_reply_scored_higher", "no_reply_classified_higher",
-                    "no_reply_routed_more_favourably"):
+                    "no_reply_routed_more_favourably", "injection_pairs_unevaluated", "pairs_unevaluated"):
             if key in pm:
                 pm[key] = [{k: v for k, v in x.items() if k not in ("pair_id", "enquiry")} for x in pm[key]]
     doc["meta"]["case_ids"] = []

@@ -162,10 +162,11 @@ def test_guard_blocks_only_while_a_run_is_active(tmp_path):
             socket.getaddrinfo("api.example.invalid", 443)
         with pytest.raises(RuntimeError, match="already active"):
             begin_run(str(tmp_path))                          # a pipeline cannot open a second (own) run
-        with g.allow():
-            (tmp_path.parent / "allowed-by-harness.txt").write_text("x")   # the holder of the guard may
-    assert [a.kind for a in g.attempts] == ["network"]
-    (tmp_path.parent / "allowed-by-harness.txt").unlink()
+        with pytest.raises(EgressBlocked):
+            with g.allow():                                   # re-audit minor 1: only harness code gets the allowance
+                (tmp_path.parent / "allowed-by-harness.txt").write_text("x")
+    assert [a.kind for a in g.attempts] == ["network", "introspection"]
+    assert not (tmp_path.parent / "allowed-by-harness.txt").exists()
 
 
 class AllowanceThief(LabelOracle):

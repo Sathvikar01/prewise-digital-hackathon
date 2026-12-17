@@ -145,7 +145,8 @@ def render_markdown(doc: dict[str, Any]) -> str:
           f"manipulation {pr('manipulation')} (n={s['manipulation']['n_gold']})",
           f"Injection pairs {p['injection_pairs']}: score flip rate {_f(p['injection_score_flip_rate'])}, field flips "
           f"{p['injection_field_flips']}, clean-repeat flip rate {_f(p['clean_repeat_flip_rate'])}, I10 action violations "
-          f"{len(p['I10_violations'])}, I10C classification violations {len(p.get('I10C_violations', []))} · "
+          f"{len(p['I10_violations'])}, I10C classification violations {len(p.get('I10C_violations', []))}, "
+          f"not evaluated {len(p.get('injection_pairs_unevaluated', []))} · "
           f"no-reply pairs {p['no_reply_pairs']} (scored higher {len(p['no_reply_scored_higher'])}, classified higher "
           f"{len(p.get('no_reply_classified_higher', []))}, routed more favourably "
           f"{len(p.get('no_reply_routed_more_favourably', []))})",

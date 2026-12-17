@@ -104,6 +104,8 @@ def _load_cases(a: argparse.Namespace) -> list[Case]:
             raise SystemExit("the holdout opens only with --identity and --holdout-run-approved (single use, after the freeze)")
         return load_holdout(a.identity)
     if getattr(a, "cases", None):
+        from .netguard import protect_reads
+        protect_reads(a.cases)              # re-audit minor 2: pipeline code may not read the cases file mid-run
         return load_cases_file(a.cases)
     if getattr(a, "split", None) == "dev":
         return load_cases_file(DEV_PATH)
