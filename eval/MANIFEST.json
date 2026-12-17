@@ -2,7 +2,7 @@
   "code": {
     "src/prewise_contracts": "b424f04594c9d469728cd305e4980712f68bd69395e81420cb594303c5031303",
     "src/prewise_eval": "038ca1a2bfdc5968f1a1908ed99cdc3716455118d5fc6e344515e38bacc47ed1",
-    "tests": "9e20e9667954488f04acb94a07f9ecc40c312ef142c6971b27d4b1fcde517c04"
+    "tests": "0e1e29de516339ad7fef54f66bba7f6eb6833e19763cd2de22439d2f2532a583"
   },
   "contracts_version": "contracts-1.0.0",
   "files": {
@@ -45,8 +45,13 @@
       "manifest_hash": "5e152491761c3f0e4ab48e187b14aa639a4581d7ba50c5d79452c38c322f1046",
       "note": "harness-1.2.0 re-check fixes: per-enquiry duplicate messages, reply identity, resolved protected reads, forged-append witness, decision-log scores in I10C (branch state before the dataset merge)",
       "replaced_at": "2026-12-17T07:41:40.430502+00:00"
+    },
+    {
+      "manifest_hash": "6c19dd082623a1c187afff336f76596765c6e7a91e075ed5c31117d5173ff7cb",
+      "note": "tests for seed-131 survivors",
+      "replaced_at": "2026-12-17T08:17:56.379940+00:00"
     }
   ],
-  "manifest_hash": "6c19dd082623a1c187afff336f76596765c6e7a91e075ed5c31117d5173ff7cb",
-  "written_at": "2026-12-17T07:41:40.430515+00:00"
+  "manifest_hash": "87dcd63fa3b8866fe4a4f4a03dd005b09b2a4efc0a9b966c6db1b3cb66218c9a",
+  "written_at": "2026-12-17T08:17:56.379953+00:00"
 }
