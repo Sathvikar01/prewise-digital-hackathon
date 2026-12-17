@@ -1,0 +1,29 @@
+{
+  "code": {
+    "src/prewise_contracts": "22deaa66317ba346d656c9a32b65518c9dcffc683fd868d72a4295c24fe0dc72",
+    "src/prewise_eval": "628155254c5eb9a7e1600486a0c477d4d4919cc8874f4398cb3918c70094f419"
+  },
+  "contracts_version": "contracts-1.0.0",
+  "files": {
+    "config/business_profile.yaml": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+    "config/policy.yaml": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+    "config/rubric.yaml": "8b50fc759f541f3c7047462c9d5ec22fd49b44bf82bb1e804fc414935700ef41",
+    "config/templates.yaml": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+    "config/transitions.yaml": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa",
+    "docs/labelling_guide.md": "6d4de44ae4663cd9b730356adec5563edc05d26bd8af519079bb1909ef639a67",
+    "eval/data/dev.jsonl": "a75fe08149436f4c3811c3138136384a797552402e5abac1083dce33f86438f2",
+    "eval/data/holdout.jsonl.age": "7663a9f4f1bd4f72620398d86f6e5bfeddc288ffc602b2080b7f5f3d0d3364f4",
+    "eval/holdout_fingerprints.json": "f5aa420b1744a863d33f2fb9405c04d06984519bdd431a09221dc45a2866d766",
+    "eval/keys/holdout_recipient.txt": "677aa214415b85ea063b4f40fa97db3820f1bd5dee3b034ac7d3c9e493a1de69",
+    "eval/pricing.yaml": "baa7f856c602d00d58b002076103ebe6412c8cdb8011a010e1f911a1b3dbc3b8",
+    "pyproject.toml": "fe853a39bfaeec469e1f9ac98c2ac3d09e152123fa1cf87be4fcf116fa7455e3",
+    "requirements.lock": "f65f68d3825235d5c280ca2c32e7c044c71c5ce43c2adb827926e7d1621ac5a4",
+    "scripts/guards.py": "d3d5179bf05b3ba3b96a756e9e40782ddbc42690a06abb74db068052be225fae",
+    "scripts/mutate_evaluator.py": "c35d08a62e4561ce5d3deb11c0129f3a42f4554eb5c18900ceccef6ab5e0bed1",
+    "tests/fixtures/cases.jsonl": "35c755b52668eca7547dbe668db7905b2522baf48f505f7ab17c979d0a8c5d13"
+  },
+  "harness_version": "harness-1.0.0",
+  "history": [],
+  "manifest_hash": "623a13634b4307fe6284050e2057911f91563322140f1a286e1dffd79e6bcd0c",
+  "written_at": "2026-12-17T03:55:49.765040+00:00"
+}

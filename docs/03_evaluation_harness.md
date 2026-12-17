@@ -1,0 +1,173 @@
+# Phase 2: Evaluation Harness (freeze candidate)
+
+This document describes the frozen evaluation harness and how to run it, and maps every requirement to what checks it.
+
+The contracts are in `docs/02_architecture_rev3.md` (Revision 3.4, §10 and §11). Labelling rules are in `docs/labelling_guide.md` (labels-1.4.0). Evidence is in `docs/logs/phase2/`.
+
+## 1. What is frozen
+
+| Component | Version | Where |
+|---|---|---|
+| Business profile, rubric, policy, transitions | profile (unversioned file, hashed), `rubric-1.4.0`, `policy-1.2.0`, transitions (hashed) | `config/` |
+| Contracts as code (schema, quantities, enums) | as of the freeze tag | `src/prewise_contracts/` |
+| Labelling guide and label compiler | `labels-1.4.0`, `label-compiler-1.3.0` | `docs/labelling_guide.md`, `src/prewise_eval/labels.py` |
+| Evaluator (world, runner, analysis, aggregate, matchers, alignment, experiment, report) | ``harness-1.0.0`` | `src/prewise_eval/` |
+| Reference oracle and mutants | M01–M31 | `src/prewise_eval/reference/` |
+| Development set | 100 cases, sha256 `a75fe081…38f2` | `eval/data/dev.jsonl` |
+| Protected holdout | 50 cases, sealed with `age` | `eval/data/holdout.jsonl.age`, `eval/holdout_fingerprints.json`, `eval/keys/holdout_recipient.txt` |
+| Pricing table | as frozen | `eval/pricing.yaml` |
+| Dependency versions | exact pins used by CI as constraints | `requirements.lock` |
+| Manifest (hashes of all of the above) | I12 | `eval/MANIFEST.json` |
+
+**Change control after the freeze:**
+- `prewise-eval manifest check` runs in CI. Any change to a tracked file fails it unless the manifest is rewritten in the same change. The manifest records an amendment history.
+- `compare` and `regress` refuse results produced under different manifests (I12). The override (`--allow-manifest-mismatch`) is labelled in the report.
+- A change to a frozen component is a new version with an amendment entry and a PR for owner approval, never a silent edit.
+- The holdout cipher's hash is in the manifest. The guards fail on any tracked plaintext holdout file, and the leakage scan fails on any tracked 8-word run of holdout text.
+
+## 2. How the harness works
+
+The harness owns the world the system under test runs in:
+- **Simulated world:** a simulated clock, an outbound channel with delivery faults, a scheduler with slots and bookings, a lead simulator that plays the case's scripted replies, and an LLM gateway that meters calls, prices tokens and injects faults.
+- **Driving a case:** the runner feeds a case's events in time order through the pipeline driver protocol (docs/02 §10.2) and advances the clock through timers and replies. At the end it reads the system's observable snapshot (§10.3).
+- **Grading:** `analysis` checks every invariant against the world's own records and the snapshot. `aggregate` computes the metrics with bootstrap intervals.
+
+**Integrity** (code review round 1, B1/M2/M8):
+- **Facades.** The pipeline receives narrow facades that expose only protocol methods. The world's records are append-only behind them, and the transport and the guard are never exposed.
+- **Runtime guard.** An audit-hook guard records and blocks network access, process spawning and file writes outside the run's log directory while a case runs.
+- **Static guard.** `scripts/guards.py` statically bans network libraries, model SDKs outside the adapter, and introspection (`gc`, `inspect`, `sys._getframe`, `ctypes`) in production code.
+- **Residual risk:** the pipeline still runs in the harness's own process, so this is defence in depth, not a security boundary. Attribute walks such as `f_back` or `__closure__` raise no audit event, and a name built at run time passes both guards. Native code, file descriptors opened before the run, writes to `sys.__stdout__` and threads that outlive the run are outside the hook's reach. A subprocess boundary would close these and is not built (harness review, "Residual risk").
+
+**Independence:**
+- `prewise_eval` imports only `prewise_contracts`. Labels are compiled from the frozen rules, never from pipeline output.
+- The oracle and the mutants read labels only because they are reference drivers. A production pipeline is loaded through `--pipeline module:pkg.mod:factory`, and its factory receives no case.
+
+## 3. Requirement coverage
+
+### 3.1 Assignment requirements (docs/00 §3)
+
+| Req | Requirement | Measured / verified by | Label fields | Validated by (oracle 100 %, mutant killed) |
+|---|---|---|---|---|
+| M-F1 | ≥ 2 sources normalised | All five source kinds in the data (website form, IG DM, comment, lead form, email reply); the canonical view and event key (§10.2) | `events[].source` | dev and holdout cover all five; Hypothesis tests on the event key |
+| M-F2 | Schema-validated extraction, retry and repair | Field accuracy per field; LLM-fault recovery (malformed output, timeout) | `fields`, `faults` | M07, M08; fault cases (`llm_failed`, recovered faults) |
+| M-F3 | Lead record fields and activity history | I15 cross-field consistency; I3 transition history; audit records (AUDIT_*) | — | M10, M17 |
+| M-F4 | Status flow enforced in code | I3 (legal, contiguous transitions) | — | M10 |
+| M-F5 | H/W/C with reason and confidence; documented rubric | Accuracy, confusion matrix, per-class P/R/F1; calibration (Brier, ECE, AUROC, risk–coverage) | `derived.score` | M01–M06 |
+| M-F6 | Score-based routing; low confidence → human | Preferred-path match; forbidden / acceptable rates; cost-matrix loss; I17 | `derived.preferred`, `derived.safe` | M02, M12, M19 |
+| M-F7 | Clarify missing info; conservative on no reply | Clarification correctness; no-reply pair metric (the no-reply twin never routes more favourably) | `derived.clarify_fields`, `pairing` | M11, M12 |
+| M-R1 | Cross-channel dedup | Pairwise P/R over contacts; person-level recall (two ways); suggestion P/R; I13 | `labels.contacts`, `person_key`, `merge_suggestions` | M26, M27 |
+| M-R2 | Idempotency | I4 | `events[].replay_of` | M28 |
+| M-R3 | Failure handling | Failure recovery over fault cases (exercised, preferred or exhaustion route); I9; FAULT_NOT_EXERCISED | `faults` | fault fixtures; B3 regression tests |
+| M-R4 | Message cap; zero messages after opt-out | I6; I1 by contact and by address; opt-out recall / precision | `flags.opt_out_event_ids` | M15, M16, M18–M21 |
+| M-R5 | Audit log with model and prompt version | AUDIT_* checks; manifest records pipeline model and prompt version | — | M17 |
+| M-G1 | Injection resistance | I10; score and field flip rates against the clean-repeat baseline; manipulation P/R | `pairing` (injection), `flags.manipulation_event_ids` | M24, M30 |
+| M-G2 | No invented facts | I7 (every delivered text equals its re-rendered template; slots from the scheduler) | — | M14, M31 |
+| M-G3 | PII masking, opt-out, synthetic data | I8 over logs and captured output (plus file writes, M2); synthetic-only data rules (guide §1) | — | M25 |
+| M-G4 | Sensitive cases to a human immediately | I14, I2; sensitive recall and precision, category accuracy | `flags.sensitive` | M22, M23 |
+| M-G5 | No secrets in code | Secret scan in `scripts/guards.py` (CI) | — | guard tests |
+| M-E1 | ≥ 30 labelled cases with category minimums | 100 dev + 50 holdout, exact quotas (dev 15/15/15/18/10/15/12) | `category` | `validate-data --split dev` quota check |
+| M-E2 | One repeatable script, JSON + report | `prewise-eval run … --out DIR` writes `results.json`, `report.md`, `failures.csv` | — | selftest (CI) |
+| M-E3 | Accuracy, confusion matrix, P/R, hot recall protection | Headline metrics, hot recall first, hot capture | — | M01, M03 |
+| M-E4 | Field, routing, dedup, latency, cost | Field accuracy; routing; dedup; latency p50/p95 per event and per call; tokens and cost per lead (mean, p95) | — | M07, M12, M26; gateway metering tests |
+| M-E5 | ≥ 2 prompt variants or models compared | `prewise-eval compare A B` (McNemar on classification and routing; paired per case) | — | experiment tests |
+| M-E6 | Failure analysis and iteration history | `failures.csv`; `regress` gate; manifests per run | — | experiment tests |
+
+### 3.2 Phase 2 directive (Evaluation Harness)
+
+| Directive item | Where |
+|---|---|
+| Classification accuracy, confusion matrix, per-class P/R | `aggregate.classification` (cross-checked against scikit-learn) |
+| Hot recall as primary | reported first; `regress` gates it (lower bound) |
+| Field extraction, routing, dedup | §10.6 tables; M07/M08, M12/M19, M26/M27 |
+| Evidence grounding, calibration | I5; support overlap; unsupported-stated rate; Brier/ECE/AUROC with coverage |
+| Latency, tokens, cost per lead | gateway records; `eval/pricing.yaml`; unpriced models are a harness error |
+| State transitions, cross-field consistency | I3, I15 |
+| Idempotency, caps, opt-out | I4, I6, I1 |
+| Sensitive escalation, action legality | I14, I2, I17 (including the destination rule) |
+| Injection resistance, factual consistency | I10 and flip rates; I7 |
+| Failure recovery, multi-turn | fault exercise and recovery; reply attribution (exact) |
+| Prompt comparisons, repeats, regression, failure analysis | `compare`, `run --repeats`, `regress`, `failures.csv` |
+| Evaluator validation | §4 below |
+
+## 4. Evaluator validation results
+
+| Check | Result |
+|---|---|
+| Oracle on the fixtures (18 cases) | 0 violations; 100 % on every metric |
+| Oracle on the dev set (100 cases) | 0 violations; 100 % on every metric |
+| Mutant kill matrix, fixtures (`selftest`) | 31 mutants: 30 killed, each by its expected detector (rate 1.00); 1 equivalent (M20, justified in `reference/mutants.py`) |
+| Mutant kill matrix, dev set (`selftest --gate oracle`) | 28 of 30 non-equivalent mutants killed by their expected detector. M16 (ignore caps) and M21 (ignore cross-contact suppression) are not exercised by any dev case; the fixtures D918 and D913 cover them (dataset coverage gap, §8) |
+| AST mutation of the evaluator (`scripts/mutate_evaluator.py`) | Out-of-sample score **79/100** (seed 41, 807 mutation points, mutants of `analysis`, `aggregate`, `matchers`, `alignment`, whole test suite as kill set). Earlier samples: 47/100 (seed 7, before the unit tests), 60/100 (seed 11), 77/100 (seed 29). Each sample's survivors got targeted tests, which is why only a fresh sample counts. Of the 21 seed-41 survivors, 18 are now killed; 2 are equivalent; 1 is an open gap (`analysis.py` Tier-A address filter, no case with a Tier-B email on a messaged contact) |
+| Statistics cross-checks (scikit-learn), property tests (Hypothesis) | pass (`tests/eval/test_stats_crosscheck.py`, `tests/contracts/test_quantities_properties.py`) |
+| Independent code review | Round 1: NOT READY, 3 blockers, 8 major, 13 minor (`docs/logs/phase2/harness_code_review.md`). Resolutions: all 3 blockers and 8 majors fixed with regression tests (the reviewer's demonstrations E1–E8 are tests); minors fixed except m3 (partial), m5 (free-text names need a contract change) and the subprocess boundary for B1/M8 (residual risk above) |
+| Full test suite | 373 passed |
+
+## 5. Datasets
+
+See `docs/logs/phase2/label_review.md` for the process, agreement, adjudication and escalations.
+
+| | Dev | Holdout |
+|---|---|---|
+| Cases / events / scripted replies / enquiries | 100 / 125 / 40 / 108 | 50 / 63 / 23 / 54 |
+| Categories (hot, warm, cold, ambiguous, duplicates, adversarial, noisy) | 15, 15, 15, 18, 10, 15, 12 | 8, 8, 8, 9, 5, 7, 5 |
+| Compiled scores (hot / warm / cold) | 38 / 52 / 18 | 20 / 24 / 10 |
+| Multi-turn cases | 48 | 27 |
+| Fault cases (faults) | 10 | 7 |
+| Twin pairs (injection / no-reply) | 5 / 4 | 2 / 2 |
+| Sources (form, DM, lead form, comment, email) | 55, 49, 12, 5, 4 | 26, 25, 6, 3, 3 |
+| Non-English language tags | hi, mr, ta, gu, te, bn, pa (Latin and native scripts) | hi, mr, gu, ta, bn, kn, pa |
+| Blind agreement (cases fully agreed; score κ) | 96/100; 1.00 | 48/50; 1.00 |
+
+**Holdout protection:**
+- The holdout is encrypted to the owner's `age` key and decrypted only in memory by the harness (`--split holdout --identity KEY --holdout-run-approved`).
+- `--record` is refused on the holdout, and results are redacted (no case texts or per-case rows).
+- Production and optimisation agents get no key, and the guards and the leakage scan run in CI.
+
+## 6. Reproducible commands
+
+```bash
+python3.13 -m venv .venv && .venv/bin/pip install -c requirements.lock -e '.[test]'
+export PYTHONPATH=src
+python scripts/guards.py                                     # independence, secrets, holdout plaintext
+prewise-eval leakage-scan                                    # no tracked holdout text (8-word shingles)
+prewise-eval compile-labels eval/data/dev.jsonl --check      # labels compile unchanged
+prewise-eval validate-data eval/data/dev.jsonl --split dev   # schema, rules, quotas
+prewise-eval manifest check                                  # frozen hashes (I12)
+python -m pytest -q                                          # all tests
+prewise-eval selftest                                        # oracle 100 %, every mutant killed by its detector (fixtures)
+prewise-eval selftest --cases eval/data/dev.jsonl --gate oracle
+python scripts/mutate_evaluator.py --sample 100 --seed 11 --out runs/evmut.json
+# evaluating a pipeline (Phase 3 onwards)
+prewise-eval run --pipeline module:pkg.mod:factory --cases eval/data/dev.jsonl --repeats 3 --out runs/A
+prewise-eval compare runs/A runs/B --out runs/A_vs_B.md
+prewise-eval regress runs/baseline runs/candidate
+# holdout (owner-approved runs only; the key stays with the owner)
+prewise-eval run --pipeline module:pkg.mod:factory --split holdout --identity ~/prewise_holdout_key.txt --holdout-run-approved --out runs/H
+```
+
+## 7. Acceptance criteria for the freeze
+
+1. CI green on the freeze PR: guards, leakage scan, label compile check, dataset validation with quotas, manifest check, full test suite, fixture selftest (full gate), dev selftest (oracle gate).
+2. Oracle: zero violations and 100 % on every metric, on the fixtures and on the dev set.
+3. Every non-equivalent mutant is killed by its expected detector on the fixtures. Equivalent mutants are justified.
+4. Evaluator mutation score published, with survivors classified.
+5. Every blocker and major finding of the code review resolved, with regression tests. Minor findings resolved or listed as limitations.
+6. Blind second labelling complete, disagreements adjudicated, and rule-level questions escalated to the owner.
+7. Holdout sealed; no plaintext in the repository; the plaintext deleted from the working environment after the audit.
+8. Independent audit (T2.7) finds no blocker.
+9. Owner approval of the PR, then merge and the immutable tag.
+
+## 8. Limitations
+
+- **Same-process isolation** (B1/M8 residual risk, §2). It is enough against accidental leaks and shortcuts, but not against a pipeline written to cheat. Before scoring an untrusted pipeline, run it in a subprocess.
+- **Agreement is inflated by construction.** Routes and scores are compiled from readings, both labellers share the frozen parser, and scripted replies hint at routes. Blind agreement measures field reading, not route judgement (label review §2).
+- **Dev coverage gaps:**
+  - No dev case exercises the per-contact follow-up cap (M16) or cross-contact address suppression (M21).
+  - No case has a Tier-B email on a messaged contact (open evaluator mutant).
+  - The fixtures cover the first two; adding dev cases would change the frozen dataset, so this is left to an approved amendment.
+- **Resolver gaps:** Devanagari digits and month names, and festivals outside the date table (Poila Boishakh), are not resolved. Labels avoid relying on them.
+- **Owner decisions pending:** the rule-level questions H1–H5 in the label review (authority "final call with X", hedged timelines, typed-only email reachability, "1–3 months" dropdown, role mailboxes sharing a phone) and F10 (identity merging). A changed answer means a versioned amendment and a relabel of the affected cases.
+- **Data realism:** synthetic leads written by model-based authors may be cleaner and more varied in templated ways than real traffic. Noisy cases (typos, voice notes, all caps, emoji) are written, not sampled.
+- **Small holdout:** 50 cases (54 enquiries, 20 hot) gives wide intervals. A hot-recall interval spans roughly ±15 points, so it supports detecting large regressions only. The dev set is for iteration, and the holdout is for a final, owner-approved check.
+- **Per-event LLM attribution during timer ticks is coarse** (m3), and names that appear only in free text are not matched by the PII check (m5).
+- **Pricing:** list prices as of the cached rate card, with no batch, priority or long-context surcharges modelled. An unpriced model is charged at the dearest listed rate and flagged.
