@@ -22,7 +22,7 @@ def test_prompt_states_the_v1_1_reading_rules():
                  "need unknown, not\n  out_of_scope",
                  "Possession or membership alone",
                  "a form's company field gives the full name",
-                 "A\n  neighbourhood, area or landmark inside a city",
+                 "A\n  neighbourhood, area or landmark that does not name its city",
                  "Quarters are Indian\n  financial-year quarters",
                  "a stated date or period wins",
                  "Set `quote` to the exact clause"):

@@ -93,8 +93,9 @@ explicit statement wins; within one submission, free text beats a structured for
 - company: the lead's OWN business name as written; a form's company field gives the full name (a shorter mention of the
   same business in the text does not replace it). location: city / country / in_service_region (service region:
   {region}); a stated city with an unambiguous country gives the country too. Only if stated or in a form field. A
-  neighbourhood, area or landmark inside a city, or a hint in a handle, is not a stated city; a named city or town where
-  the business is or works is stated, even when mentioned in passing.
+  neighbourhood, area or landmark that does not name its city, or a hint in a handle, is not a stated city; a city or
+  town named as where the lead or the business is (even in passing or inside a longer place name) is stated, whoever
+  the sender is.
 
 # Judgements (read literally, whoever the sender is; cite spans when set)
 - need_detail: specific = in-scope need with at least one concrete detail beyond the business type (platform, feature,
