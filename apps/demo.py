@@ -137,6 +137,8 @@ def main() -> int:
         (run_dir / f).unlink(missing_ok=True)
     world = LocalWorld(run_dir, transport=a.transport, start=START)
     pipe = make_pipeline()
+    (run_dir / "crm.sqlite").unlink(missing_ok=True)
+    pipe.db_path = str(run_dir / "crm.sqlite")          # SQLite CRM (prewise.store), written after every driver call
     pipe.reset(world.ports())
     lines = ["# Demo run", "", f"Model `{pipe.settings.model}` · prompt `{pipe.settings.prompt_version}` · transport `{a.transport}`"
              f" · simulated clock from {START.isoformat()} · outbound delivery simulated (outbox log)", ""]
@@ -212,13 +214,7 @@ def main() -> int:
               f"LLM calls {len(calls)} · tokens in {sum(c.input_tokens + c.cache_read + c.cache_write for c in calls)}"
               f" / out {sum(c.output_tokens for c in calls)} · cost ${sum(c.cost_usd for c in calls):.3f}"
               f" · mean latency {sum(c.latency_ms for c in calls) / max(1, len(calls)) / 1000:.1f} s per call"]
-    try:
-        from prewise.store import SQLiteStore            # track-2 persistence, when present
-        store = SQLiteStore(run_dir / "crm.sqlite")
-        store.save_snapshot(snap)
-        lines.append(f"SQLite CRM written to {run_dir / 'crm.sqlite'}")
-    except ImportError:
-        pass
+    lines.append(f"SQLite CRM written to {run_dir / 'crm.sqlite'} (inspect: python scripts/crm_query.py {run_dir / 'crm.sqlite'} leads)")
     try:
         from dashboard import render_dashboard
         (run_dir / "dashboard.html").write_text(render_dashboard(snap, calls))

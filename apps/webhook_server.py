@@ -32,15 +32,11 @@ from prewise_contracts.enums import Source  # noqa: E402
 def build(args: argparse.Namespace):
     world = LocalWorld(Path(args.out), transport=args.transport, simulated_clock=False)
     pipe = make_pipeline()
+    if args.db:                                          # SQLite CRM (prewise.store), written after every driver call
+        Path(args.db).parent.mkdir(parents=True, exist_ok=True)
+        pipe.db_path = args.db
     pipe.reset(world.ports())
-    store = None
-    if args.db:
-        try:
-            from prewise.store import SQLiteStore
-            store = SQLiteStore(Path(args.db))
-        except ImportError:
-            print("prewise.store not available; running without SQLite persistence", file=sys.stderr)
-    return world, pipe, store
+    return world, pipe
 
 
 def main() -> int:
@@ -50,7 +46,7 @@ def main() -> int:
     ap.add_argument("--out", default="runs/server")
     ap.add_argument("--db")
     a = ap.parse_args()
-    world, pipe, store = build(a)
+    world, pipe = build(a)
     lock = threading.Lock()
 
     class H(BaseHTTPRequestHandler):
@@ -84,8 +80,6 @@ def main() -> int:
                 with lock:
                     ack = pipe.ingest(source, payload)
                     pipe.run_until_idle()
-                    if store is not None:
-                        store.save_snapshot(pipe.snapshot())
             except Exception as exc:                            # a malformed payload is the caller's error
                 return self._send(422, json.dumps({"error": type(exc).__name__}))
             self._send(ack.http_status, ack.model_dump_json())
