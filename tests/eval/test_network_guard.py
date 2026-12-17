@@ -189,3 +189,68 @@ def test_ports_are_narrow_and_the_allowance_is_unreachable():
     assert d.found == ["book", "check", "complete", "list_slots", "now", "send"]
     assert "already active" in d.second_run
     assert r["violations"] == []
+
+
+# ------------------------------------------------------------------------------------------------ audit m1
+def _getframe_computed():
+    import sys
+    getattr(sys, "_get" + "frame")(1)
+
+
+def _inspect_frame():
+    import inspect
+    inspect.currentframe()
+
+
+def _tb_frame():
+    try:
+        raise ValueError("x")
+    except ValueError as exc:
+        getattr(exc.__traceback__, "tb_" + "frame")
+
+
+def _walk_stack():
+    import traceback
+    next(iter(traceback.walk_stack(None)))
+
+
+def _gi_frame():
+    def gen():
+        yield 1
+    getattr(gen(), "gi_" + "frame")
+
+
+FRAME_ROUTES = {"getframe": _getframe_computed, "inspect": _inspect_frame, "tb_frame": _tb_frame,
+                "walk_stack": _walk_stack, "gi_frame": _gi_frame}
+
+
+@pytest.mark.parametrize("name", sorted(FRAME_ROUTES))
+def test_frame_access_by_pipeline_code_is_blocked(name):
+    case = CASES["D901"]
+    driver = LeakyOracle(case, FRAME_ROUTES[name])
+    r = evaluate_case(run_case(case, driver, transport=oracle_transport))
+    assert [v["code"] for v in r["violations"]] == ["INTROSPECTION"]
+    assert driver.refused and "test_network_guard.py" in r["violations"][0]["detail"]
+
+
+class LibraryFrames(LabelOracle):
+    """Library code that reads frames on the pipeline's behalf (logging, traceback formatting, typing) still works."""
+
+    def ingest(self, source, payload, headers=None):
+        import logging
+        import traceback
+        import typing
+        logging.getLogger("prewise.test").warning("ingest")
+        try:
+            raise ValueError("x")
+        except ValueError:
+            self.formatted = traceback.format_exc()
+        typing.NamedTuple("Pair", [("a", int)])
+        return super().ingest(source, payload, headers)
+
+
+def test_frame_access_by_library_code_is_untouched():
+    case = CASES["D901"]
+    d = LibraryFrames(case)
+    r = evaluate_case(run_case(case, d, transport=oracle_transport))
+    assert r["violations"] == [] and "ValueError" in d.formatted
