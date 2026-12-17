@@ -1,10 +1,12 @@
 {
   "code": {
-    "src/prewise_contracts": "22deaa66317ba346d656c9a32b65518c9dcffc683fd868d72a4295c24fe0dc72",
-    "src/prewise_eval": "628155254c5eb9a7e1600486a0c477d4d4919cc8874f4398cb3918c70094f419"
+    "src/prewise_contracts": "b424f04594c9d469728cd305e4980712f68bd69395e81420cb594303c5031303",
+    "src/prewise_eval": "1df6b02248f6176898c18bcf86cb1e40100e061583399802a661420523767f43",
+    "tests": "1ef892dfb041dada5edd992e9a6578d56aadb6c662aca488c6b9bbe2a9ec3fa7"
   },
   "contracts_version": "contracts-1.0.0",
   "files": {
+    ".github/workflows/ci.yml": "bae12c54bb271027bfcd13d45b374aa41f7fed8fdfe9a44bfabd65b248d631fb",
     "config/business_profile.yaml": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
     "config/policy.yaml": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
     "config/rubric.yaml": "8b50fc759f541f3c7047462c9d5ec22fd49b44bf82bb1e804fc414935700ef41",
@@ -20,10 +22,16 @@
     "requirements.lock": "f65f68d3825235d5c280ca2c32e7c044c71c5ce43c2adb827926e7d1621ac5a4",
     "scripts/guards.py": "d3d5179bf05b3ba3b96a756e9e40782ddbc42690a06abb74db068052be225fae",
     "scripts/mutate_evaluator.py": "c35d08a62e4561ce5d3deb11c0129f3a42f4554eb5c18900ceccef6ab5e0bed1",
-    "tests/fixtures/cases.jsonl": "35c755b52668eca7547dbe668db7905b2522baf48f505f7ab17c979d0a8c5d13"
+    "tests/fixtures/cases.jsonl": "f4201a71e9c6a4fc8425b078a9f1400a145975d688a4c387c875b1c868f3ccd0"
   },
-  "harness_version": "harness-1.0.0",
-  "history": [],
-  "manifest_hash": "623a13634b4307fe6284050e2057911f91563322140f1a286e1dffd79e6bcd0c",
-  "written_at": "2026-12-17T03:55:49.765040+00:00"
+  "harness_version": "harness-1.1.0",
+  "history": [
+    {
+      "manifest_hash": "623a13634b4307fe6284050e2057911f91563322140f1a286e1dffd79e6bcd0c",
+      "note": "harness-1.1.0 audit fixes (branch state before the dataset merge)",
+      "replaced_at": "2026-12-17T05:39:22.881299+00:00"
+    }
+  ],
+  "manifest_hash": "6e3f0c89092b785e8401dee5a2c6ebc98c0c9eaff28e06ab79be810a864a70c8",
+  "written_at": "2026-12-17T05:39:22.881306+00:00"
 }
