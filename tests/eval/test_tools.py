@@ -200,6 +200,15 @@ def test_manifest_detects_a_changed_tracked_file(tmp_path, monkeypatch):
     assert second["history"][-1]["note"] == "amendment: relabel"
 
 
+def test_manifest_tracks_the_gate_inputs():
+    """Review m10: the guards, the mutation runner and the dependency pins decide what passes, so they are hashed."""
+    from prewise_eval import manifest
+    for rel in ("scripts/guards.py", "scripts/mutate_evaluator.py", "pyproject.toml", "uv.lock", "requirements.lock"):
+        assert rel in manifest.TRACKED
+    files = manifest.compute()["files"]
+    assert "scripts/guards.py" in files and "scripts/mutate_evaluator.py" in files and "pyproject.toml" in files
+
+
 def _subset(tmp_path, ids):
     f = tmp_path / "subset.jsonl"
     f.write_text("".join(json.dumps(r) + "\n" for r in RAW if r["case_id"] in ids))
