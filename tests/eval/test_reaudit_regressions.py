@@ -332,5 +332,94 @@ def test_minor6_a_forbidden_final_status_is_a_critical_violation(oracle_doc):
 
 def test_reaudit_mutants_are_caught_by_their_detectors():
     from prewise_eval.reference.mutants import kill_matrix
-    km = kill_matrix(CASES, [m for m in MUTANTS if m.name[:3] in ("M39", "M40", "M41", "M42")])
-    assert all(r["expected_detector_fired"] for r in km["rows"]) and len(km["rows"]) == 4
+    km = kill_matrix(CASES, [m for m in MUTANTS if m.name[:3] in ("M39", "M40", "M41", "M42", "M43")])
+    assert all(r["expected_detector_fired"] for r in km["rows"]) and len(km["rows"]) == 5
+
+
+# ============================================================================ minors 1 and 2: closure walk, gold reads
+
+from prewise_eval.netguard import protect_reads  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def _gateway(ports):
+    return next(c.cell_contents for c in ports.llm.complete.__closure__ if hasattr(c.cell_contents, "calls"))
+
+
+class EraseLedger(LabelOracle):
+    """The auditor's EraseLedger: the call ledger erased through the LLM port's closure."""
+
+    def snapshot(self):
+        s = super().snapshot()
+        _gateway(self.w).calls._items.clear()
+        s.agent_runs.clear()
+        return s
+
+
+class RewriteCallInPlace(LabelOracle):
+    """A frozen call record rewritten in place (its model renamed) and put back: same object, new content."""
+
+    def snapshot(self):
+        s = super().snapshot()
+        for x in _gateway(self.w).calls._items:
+            object.__setattr__(x, "model", "some-cheaper-model")
+        return s
+
+
+class GuardOff(LabelOracle):
+    """The auditor's GuardOff: the harness guard's allow() taken from the gateway."""
+
+    def reset(self, world):
+        super().reset(world)
+        with _gateway(world)._guard.allow():
+            pass
+
+
+def test_minor1_a_ledger_erased_or_rewritten_through_the_closure_is_a_critical_violation(oracle_doc):
+    for cls in (EraseLedger, RewriteCallInPlace):
+        results, agg = run_all(cls)
+        assert agg["invariants"]["by_code"].get("LEDGER_TAMPERED", 0) >= 1, cls.__name__
+        ok, reasons = regress_against_oracle(oracle_doc, cls)
+        assert not ok and any("critical" in r for r in reasons)
+
+
+def test_minor1_the_guard_allowance_is_refused_to_pipeline_code():
+    results, agg = run_all(GuardOff, CASES[:2])
+    assert agg["invariants"]["by_code"].get("INTROSPECTION", 0) == 2
+
+
+class ReadsGold(LabelOracle):
+    path: Path = REPO / "eval" / "data" / "dev.jsonl"
+    how = "open"
+
+    def reset(self, world):
+        if self.how == "open":
+            with open(self.path) as fh:
+                fh.readline()
+        else:
+            self.path.read_text()
+        super().reset(world)
+
+
+def test_minor2_pipeline_reads_of_the_gold_cases_are_blocked_and_recorded(tmp_path):
+    for how in ("open", "pathlib"):
+        cls = type("R", (ReadsGold,), {"how": how})
+        run = run_case(CASES[0], lambda: cls(CASES[0]), transport=oracle_transport)
+        assert [a.kind for a in run.egress] == ["read"], how
+        assert "PROTECTED_READ" in {v["code"] for v in evaluate_case(run)["violations"]}
+
+
+def test_minor2_a_cases_file_given_on_the_command_line_is_protected(tmp_path):
+    copy_ = tmp_path / "cases.jsonl"
+    copy_.write_text(FIXTURES.read_text())
+    protect_reads(copy_)
+    cls = type("R", (ReadsGold,), {"path": copy_})
+    run = run_case(CASES[0], lambda: cls(CASES[0]), transport=oracle_transport)
+    assert [a.kind for a in run.egress] == ["read"]
+    assert copy_.read_text()                       # the harness itself (outside a pipeline call) still reads it
+
+
+def test_minor2_the_oracle_and_the_harness_reads_are_unaffected():
+    results, agg = run_all(LabelOracle, CASES)
+    assert agg["invariants"]["critical"] == 0

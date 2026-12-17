@@ -1097,6 +1097,7 @@ def check_world(c: Ctx) -> list[Violation]:
     v += [Violation("LLM_SCOPE_VIOLATION", x) for x in c.run.world.llm.scope_violations]
     v += [Violation("DRIVER_ERROR", e.splitlines()[0]) for e in c.run.driver_errors]
     v += egress_violations(c.run)
+    v += [Violation("LEDGER_TAMPERED", x) for x in getattr(c.run, "ledger_tampered", [])]   # re-audit minor 1
     if c.has_snapshot and c.snap.pipeline.config_hashes != c.cfg.hashes:
         diff = sorted(k for k in set(c.cfg.hashes) | set(c.snap.pipeline.config_hashes)
                       if c.cfg.hashes.get(k) != c.snap.pipeline.config_hashes.get(k))

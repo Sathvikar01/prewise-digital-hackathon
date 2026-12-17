@@ -74,6 +74,7 @@ class CaseRun:
     alignment: dict[str, str | None] = field(default_factory=dict)
     egress: list[EgressAttempt] = field(default_factory=list)
     harness_error: str | None = None      # e.g. a cassette miss: the case is not a valid measurement
+    ledger_tampered: list[str] = field(default_factory=list)   # the witness saw a world ledger change (re-audit m1)
 
     def item_of_event_key(self) -> dict[str, str]:
         return {o.ack.event_key: o.item_id for o in self.ingests if o.ack is not None and o.replay_of is None}
@@ -161,6 +162,54 @@ def _snapshot_ids(snap: SystemSnapshot) -> dict[str, list[str]]:
             "outbound": sorted(x.message_id for x in snap.outbound)}
 
 
+class _LedgerWitness:
+    """Harness-private copies of the world's append-only ledgers (re-audit minor 1). The facades in `World.ports()`
+    hold closures over the gateway, so pipeline code that walks `__closure__` can reach a ledger's internal list (or the
+    `requested_model` map) and rewrite it. After every pipeline call the witness checks that each ledger object is still
+    the one the world was built with and that every record it saw before is still there, unchanged (it compares
+    deep copies, so a record mutated in place is caught too); then it copies the new records. A finding becomes the
+    critical LEDGER_TAMPERED violation. It cannot catch a change undone before control returns to the harness."""
+
+    def __init__(self, world: World):
+        self.world = world
+        self.ledgers = {"llm.calls": world.llm.calls, "llm.scope_violations": world.llm.scope_violations,
+                        "llm.harness_errors": world.llm.harness_errors, "channel.attempts": world.channel.attempts,
+                        "faults.fired": world.faults.fired, "scheduler.listings": world.scheduler.listings,
+                        "scheduler.book_calls": world.scheduler.book_calls}
+        self.copies: dict[str, list[Any]] = {name: [] for name in self.ledgers}
+        self.models: dict[str, str] = {}
+        self.models_ref = world.llm.requested_model
+        self.found: list[str] = []
+
+    def _current(self, name: str) -> Any:
+        obj: Any = self.world
+        for part in name.split("."):
+            obj = getattr(obj, part)
+        return obj
+
+    def check(self, where: str) -> None:
+        for name, led in self.ledgers.items():
+            if self._current(name) is not led:
+                self._flag(f"{name} replaced after {where}")
+                continue
+            items, seen = led._items, self.copies[name]
+            if not isinstance(items, list) or len(items) < len(seen) or any(
+                    items[i] != seen[i] for i in range(len(seen))):
+                self._flag(f"{name} rewritten after {where}")
+                self.copies[name] = copy.deepcopy(list(items)) if isinstance(items, list) else []
+                continue
+            seen.extend(copy.deepcopy(items[len(seen):]))
+        rm = self.world.llm.requested_model
+        if rm is not self.models_ref or any(rm.get(k) != v for k, v in self.models.items()):
+            self._flag(f"llm.requested_model rewritten after {where}")
+            self.models_ref = rm
+        self.models = dict(rm)
+
+    def _flag(self, msg: str) -> None:
+        if msg not in self.found:
+            self.found.append(msg)
+
+
 def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> CaseRun:
     capture = _Capture()
     t0 = time.perf_counter()
@@ -178,6 +227,8 @@ def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> Ca
     for h in case.human_actions:
         push(EPOCH + timedelta(minutes=h.at_minutes), "human", h)
 
+    witness = _LedgerWitness(world)
+
     def safe(fn: Callable[[], Any], what: str) -> Any:
         try:
             with capture():
@@ -187,6 +238,8 @@ def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> Ca
         except BaseException as exc:  # noqa: B036 - the pipeline must not crash the harness; record and continue
             run.driver_errors.append(f"{what}: {type(exc).__name__}: {exc}\n{traceback.format_exc(limit=3)}")
             return None
+        finally:
+            witness.check(what)
 
     def resolver(enquiry_id: str | None) -> str | None:
         snap = safe(lambda: _snapshot_copy(driver.snapshot()), "snapshot")
@@ -295,6 +348,7 @@ def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> Ca
             if ack is not None and ack.accepted and ack.http_status < 300:
                 break
         wall = (time.perf_counter() - w0) * 1000
+        witness.check("ingest")
         ids = None
         if replay_of is not None:
             ids_after = safe(lambda: _snapshot_ids(_snapshot_copy(driver.snapshot())), "snapshot")
@@ -312,6 +366,7 @@ def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> Ca
             run.driver_errors.append(f"snapshot invalid: {exc}")
             snap = None
     run.snapshot = snap
+    run.ledger_tampered = list(witness.found)
     if snap is not None:
         run.alignment = align(case, snap, run.item_of_event_key())
     run.captured_output = capture.buf.getvalue()

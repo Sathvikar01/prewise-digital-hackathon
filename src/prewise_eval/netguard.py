@@ -71,7 +71,7 @@ class EgressAttempt:
 
 
 CODES = {"network": "NETWORK_ACCESS", "process": "PROCESS_SPAWN", "file": "FILE_WRITE",
-         "introspection": "INTROSPECTION"}
+         "introspection": "INTROSPECTION", "read": "PROTECTED_READ"}
 
 _NET_EVENTS = {"socket.connect", "socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr",
                "socket.sendto", "socket.sendmsg", "socket.bind"}
@@ -139,13 +139,53 @@ def _pipeline_caller() -> str | None:
     return f"{f.f_code.co_filename}:{f.f_lineno}"
 
 
+_HARNESS_ROOTS = tuple(os.path.realpath(r) + os.sep for r in (
+    os.path.dirname(os.path.realpath(__file__)),
+    os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "prewise_contracts")))
+_REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+# gold data a pipeline must not read during a run (re-audit minor 2): the evaluation data, review and key folders
+# and the test fixtures; files registered with protect_reads() (the cases file of a run) are added
+_PROTECTED_ROOTS = (os.path.join(_REPO, "eval") + os.sep, os.path.join(_REPO, "tests", "fixtures") + os.sep)
+
+
+def _is_harness(filename: str) -> bool:
+    return not filename.startswith("<") and os.path.realpath(filename).startswith(_HARNESS_ROOTS)
+
+
+def _innermost_owner(f: Any) -> str | None:
+    """File:line of the innermost pipeline frame on the stack, looking through the standard library and installed
+    packages (pathlib, io, json, contextlib) but stopping at the harness's own code: None when the harness (or no
+    pipeline code at all) is the innermost owner. Used for reads of protected files and for the guard allowance."""
+    while f is not None:
+        name = f.f_code.co_filename
+        if name != __file__:
+            if _is_harness(name):
+                return None
+            if not _is_library(name):
+                return f"{name}:{f.f_lineno}"
+        f = f.f_back
+    return None
+
+
 class _Run:
     """State of one active run. Reachable only from the hook's closure and the RunGuard."""
 
-    def __init__(self, log_dir: str):
+    def __init__(self, log_dir: str, protected: tuple[str, ...] = ()):
         self.log_dir = os.path.realpath(log_dir)
         self.attempts: list[EgressAttempt] = []
         self.allowed = threading.local()
+        self.protected_files = frozenset(protected)
+        self.tokens = ("eval", "fixtures") + tuple(os.path.basename(p) for p in protected)
+
+    def protected(self, path: Any) -> bool:
+        if isinstance(path, bytes):
+            path = os.fsdecode(path)
+        if isinstance(path, os.PathLike):
+            path = os.fspath(path)
+        if not isinstance(path, str) or not any(t in path for t in self.tokens):
+            return False                              # cheap pre-filter: imports open many files
+        p = os.path.realpath(path)
+        return p in self.protected_files or p.startswith(_PROTECTED_ROOTS)
 
     def inside(self, path: Any) -> bool:
         if isinstance(path, int):                   # an already-open descriptor: no new file is named
@@ -193,6 +233,10 @@ class _Run:
                       (isinstance(flags, int) and bool(flags & _WRITE_FLAGS))
             if writing and not self.inside(path) and not _bytecode_cache(path):
                 self.block("file", f"open({str(path)[:120]!r}, {mode or flags!r})")
+            elif not writing and self.protected(path):
+                where = _innermost_owner(sys._getframe(1))
+                if where is not None:
+                    self.block("read", f"open({str(path)[:120]!r})", where)
         elif event == "sqlite3.connect":
             db = args[0] if args else None
             path = _sqlite_file(db)
@@ -283,7 +327,11 @@ class RunGuard:
 
     @contextmanager
     def allow(self) -> Iterator[None]:
-        """Everything permitted in this thread (the harness's own LLM transport)."""
+        """Everything permitted in this thread (the harness's own LLM transport). Refused, and recorded, when the
+        code asking is the pipeline's (re-audit minor 1: a closure walk from a world port reaches this object)."""
+        where = _innermost_owner(sys._getframe(1))
+        if where is not None:
+            self._run.block("introspection", "RunGuard.allow (the harness's egress allowance)", where)
         local = self._run.allowed
         depth = getattr(local, "depth", 0)
         local.depth = depth + 1
@@ -296,7 +344,7 @@ class RunGuard:
         self._end(self._run)
 
 
-def _make_guard() -> tuple[Callable[[str], RunGuard], Callable[[], bool]]:
+def _make_guard() -> tuple[Callable[[str], RunGuard], Callable[[], bool], Callable[[Any], None]]:
     lock = threading.Lock()
     current: list[_Run | None] = [None]
     installed = [False]
@@ -348,7 +396,7 @@ def _make_guard() -> tuple[Callable[[str], RunGuard], Callable[[], bool]]:
             if not installed[0]:
                 sys.addaudithook(hook)
                 installed[0] = True
-            run = _Run(log_dir)
+            run = _Run(log_dir, tuple(sorted(protected)))
             wrap_fork_exec()
             current[0] = run
         return RunGuard(run, end)
@@ -356,10 +404,17 @@ def _make_guard() -> tuple[Callable[[str], RunGuard], Callable[[], bool]]:
     def active() -> bool:
         return current[0] is not None
 
-    return begin, active
+    protected: set[str] = set()
+
+    def protect_reads(path: str | os.PathLike[str]) -> None:
+        """Add a file (e.g. the cases file of a run) to the files pipeline code may not read during a run. Add-only:
+        nothing removes an entry."""
+        protected.add(os.path.realpath(os.fspath(path)))
+
+    return begin, active, protect_reads
 
 
-begin_run, run_active = _make_guard()
+begin_run, run_active, protect_reads = _make_guard()
 
 
 @contextmanager

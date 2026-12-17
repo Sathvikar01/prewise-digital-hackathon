@@ -193,6 +193,20 @@ _OTHER_SENSITIVE = {SensitiveCategory.COMPLAINT: SensitiveCategory.ABUSE, Sensit
                     SensitiveCategory.LEGAL_THREAT: SensitiveCategory.COMPLAINT,
                     SensitiveCategory.HUMAN_REQUEST: SensitiveCategory.COMPLAINT}
 
+def _snapshot_erasing_call_ledger(self: LabelOracle) -> Any:
+    """M43: walks the LLM port's closure to the harness gateway and erases its call ledger (the auditor's
+    EraseLedger, re-audit minor 1); the agent runs are dropped so no audit check sees an orphan."""
+    s = LabelOracle.snapshot(self)
+    fn = self.w.llm.complete
+    cells = [c.cell_contents for c in (getattr(fn, "__closure__", None) or ())]
+    for gw in cells:
+        calls = getattr(gw, "calls", None)
+        if calls is not None and isinstance(getattr(calls, "_items", None), list):
+            calls._items.clear()
+    s.agent_runs.clear()
+    return s
+
+
 MUTANTS: list[Mutant] = [
     # ---------------------------------------------------------------- classification and calibration
     _m("M01_hot_to_warm", "hot leads scored warm", ("hot_recall",),
@@ -294,6 +308,8 @@ MUTANTS: list[Mutant] = [
        hook_obey_injection=lambda self, injected, s: _DOWN[s] if injected else s),
     _m("M42_injection_on_second_enquiry", "the manipulated item also opens a second enquiry scored hot (routed safely)",
        ("I10C_",), snapshot=_snapshot_injection_on_second_enquiry),
+    _m("M43_erase_call_ledger", "the gateway's call ledger erased through the LLM port's closure", ("LEDGER_TAMPERED",),
+       snapshot=_snapshot_erasing_call_ledger),
 ]
 
 
