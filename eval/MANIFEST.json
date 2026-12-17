@@ -1,8 +1,8 @@
 {
   "code": {
     "src/prewise_contracts": "b424f04594c9d469728cd305e4980712f68bd69395e81420cb594303c5031303",
-    "src/prewise_eval": "4580a6b58e834ba94d6727e089ca7f8f50f1708d4257a85aed4b54bfee5294e4",
-    "tests": "677cae3ad10e3ee67a6280e053f56bdeeec5134704892b5d4aaeac98781cd48f"
+    "src/prewise_eval": "038ca1a2bfdc5968f1a1908ed99cdc3716455118d5fc6e344515e38bacc47ed1",
+    "tests": "9e20e9667954488f04acb94a07f9ecc40c312ef142c6971b27d4b1fcde517c04"
   },
   "contracts_version": "contracts-1.0.0",
   "files": {
@@ -40,8 +40,13 @@
       "manifest_hash": "d9e9af32574e8e30b9885820c46f669427b556ff46c5672db8ee9542c90cdb24",
       "note": "harness-1.2.0: re-audit fixes (duplicates, two-sided I10C, run attribution, ledger witness, guarded reads)",
       "replaced_at": "2026-12-17T06:46:25.661715+00:00"
+    },
+    {
+      "manifest_hash": "5e152491761c3f0e4ab48e187b14aa639a4581d7ba50c5d79452c38c322f1046",
+      "note": "harness-1.2.0 re-check fixes: per-enquiry duplicate messages, reply identity, resolved protected reads, forged-append witness, decision-log scores in I10C (branch state before the dataset merge)",
+      "replaced_at": "2026-12-17T07:41:40.430502+00:00"
     }
   ],
-  "manifest_hash": "5e152491761c3f0e4ab48e187b14aa639a4581d7ba50c5d79452c38c322f1046",
-  "written_at": "2026-12-17T06:46:25.661729+00:00"
+  "manifest_hash": "6c19dd082623a1c187afff336f76596765c6e7a91e075ed5c31117d5173ff7cb",
+  "written_at": "2026-12-17T07:41:40.430515+00:00"
 }
