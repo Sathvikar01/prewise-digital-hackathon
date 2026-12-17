@@ -2,6 +2,9 @@
 
 Kept for traceability. Paths point to the session scratchpad, where the authors files, the blind second
 labellings and the holdout plaintext lived; they are not in the repository (the holdout only as a cipher).
+Corrections to individual holdout cases are not written here (dataset audit M2): they were read from
+`holdout_case_fixes.json` in the scratchpad, which is archived in the encrypted review companion
+eval/review/holdout_review.md.age. Each entry is [enquiry key, field, value key, new value].
 """
 import copy, json, sys
 from pathlib import Path
@@ -16,6 +19,13 @@ RELABEL = {("dev", p): f"relabel/dev_{p}/out" for p in "ABCD"} | {("holdout", p)
 second = {c["case_id"]: c for p in RELABEL.values() for c in load(S / p / "cases.jsonl")}
 compiled = lambda d: with_derived(Case.model_validate({k: v for k, v in d.items() if k != "derived"}))
 log = []
+HOLDOUT_FIXES = json.loads((S / "holdout_case_fixes.json").read_text())
+
+def apply_fixes(case, cid, note):
+    for key, field, vkey, value in HOLDOUT_FIXES.get(cid, []):
+        enq(case, key)["fields"][field]["value"][vkey] = value
+        if note:
+            log.append(f"{cid} {key}: {field}.{vkey} corrected (A4)")
 
 def enq(case, key):
     return next(q for q in case["labels"]["enquiries"] if q["key"] == key)
@@ -64,12 +74,8 @@ def adj(case):
                     v["value"]["country"] = ref["value"]["country"]
                     v["value"]["in_service_region"] = ref["value"]["in_service_region"]
                     log.append(f"{cid} {q['key']}: location country {ref['value']['country']} from city {v['value']['city']} (A1)")
-    # A4 (labels-1.4.0 money): "stretch to 90k" is a maximum
-    if cid == "H041":
-        b = enq(case, "q1")["fields"]["budget"]
-        assert b["value"]["min_inr"] == 90000 and b["value"]["max_inr"] == 90000
-        b["value"]["min_inr"] = None
-        log.append("H041 q1: budget max 90000 only ('stretch to', A4)")
+    # A4 (labels-1.4.0 money): a resolver amendment changed one holdout budget the same way in both labellings
+    apply_fixes(case, cid, note=True)
     # D086: "Hum Indore se ek IT staffing company hai" states the location (second labeller right)
     if cid == "D086":
         q = enq(case, "q1")
@@ -87,9 +93,8 @@ for split, parts in [("dev", "ABCD"), ("holdout", "AB")]:
         for d in load(S / split / p / "cases.jsonl"):
             b = second[d["case_id"]]
             da, db = copy.deepcopy(d), copy.deepcopy(b)
-            if d["case_id"] == "H041":                     # both wrote (90000, 90000): same A4 correction on both sides
-                for x in (da, db):
-                    enq(x, "q1")["fields"]["budget"]["value"]["min_inr"] = None
+            for x in (da, db):                             # A4: the same correction on both sides before comparing
+                apply_fixes(x, d["case_id"], note=False)
             r = compare(compiled(da), compiled(db))        # blind agreement, before adjudication
             agree.append(r)
             d = paraphrase(d)

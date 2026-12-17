@@ -1,7 +1,8 @@
 # Label review: blind second labelling and adjudication (T2.3, T2.4)
 
 - **Datasets:** dev (100 cases, `eval/data/dev.jsonl`) and protected holdout (50 cases, `eval/data/holdout.jsonl.age`).
-- **Contract versions after review:** `labels-1.4.0` (guide), `rubric-1.4.0`, `label-compiler-1.3.0`; `policy-1.2.0` is unchanged.
+- **Contract versions after review:** `labels-1.4.0` (guide), `rubric-1.4.0`, `label-compiler-1.3.0`; after the independent dataset audit (§9): `labels-1.5.0`, `rubric-1.5.0`, `label-compiler-1.4.0`. `policy-1.2.0` is unchanged.
+- **Holdout details:** this log names holdout cases only by count and rule (dataset audit M2). Case-level holdout adjudication detail, the pre-audit version of this log and the unredacted audit are in the encrypted companion `eval/review/holdout_review.md.age`.
 
 ## 1. Process
 
@@ -28,8 +29,8 @@
 | dev B (D026–D050) | 25 | 24 | D040 `exploring` |
 | dev C (D051–D075) | 25 | 23 | D060 need category; D069 location country |
 | dev D (D076–D100) | 25 | 24 | D086 location (stated vs unknown) |
-| holdout H1 (H001–H025) | 25 | 24 | H010 need category |
-| holdout H2 (H026–H050) | 25 | 24 | H035 need category (and 18 location-country differences, strict comparison only) |
+| holdout H1 (H001–H025) | 25 | 24 | one need category |
+| holdout H2 (H026–H050) | 25 | 24 | one need category (and 18 location-country differences, strict comparison only) |
 | **All** | **150** | **144 (96 %)** | |
 
 Over all 162 enquiries (both labellings partition every case identically):
@@ -59,7 +60,7 @@ The two raw-comparison misses are cases where two enquiries share identical even
 
 - **Route and score are compiled.** They follow deterministically from the field readings, judgements and flags, so score agreement follows field agreement.
 - **Quantities are resolved identically.** Both labellers resolve amounts and dates with the same frozen parser, and the compiler rejects labels that disagree with it.
-- **Scripted replies hint at the route.** They are keyed to outbound kinds, for example a slot reply that fires only if the enquiry is hot. Every reply must fire on the compiled path, so a scenario partly reveals its expected route. One second labeller noted this explicitly (H040).
+- **Scripted replies hint at the route.** They are keyed to outbound kinds, for example a slot reply that fires only if the enquiry is hot. Every reply must fire on the compiled path, so a scenario partly reveals its expected route. One second labeller noted this explicitly.
 
 The independent check is therefore mainly the field-level reading of free text: categories, authority, timelines, locations and flags. That is where the disagreements were.
 
@@ -67,10 +68,10 @@ The independent check is therefore mainly the field-level reading of free text: 
 
 | Id | Cases | Author | Second labeller | Decision | Basis |
 |---|---|---|---|---|---|
-| A1 | H026–H050 (18 enquiries); D069 | city only, country null (H2); country India (D069) | country inferred from city (H2); null (D069) | **Country from an unambiguous stated city.** H2 author labels gain `country` and `in_service_region` (18 enquiries); D069 keeps the author's | Five of six authors and five of six second labellers inferred the country. The guide said only "if stated", and the matcher compares country first, so a null country silently weakens the location check. Rule added (guide §3); matcher change requested (§6). |
-| A2 | D060, H010, H035 | `out_of_scope` + `academic` | `ai_automation` / `mobile_app` / `ecommerce` + `academic` | **Author** | The business profile lists "academic assignments or thesis work" under out of scope. Rule added (guide §3). No score or route change: academic is cold either way. |
+| A1 | 18 enquiries in holdout part H2; D069 | city only, country null (H2); country India (D069) | country inferred from city (H2); null (D069) | **Country from an unambiguous stated city.** H2 author labels gain `country` and `in_service_region` (18 enquiries); D069 keeps the author's | Five of six authors and five of six second labellers inferred the country. The guide said only "if stated", and the matcher compares country first, so a null country silently weakens the location check. Rule added (guide §3); matcher change requested (§6). |
+| A2 | D060 and two holdout cases | `out_of_scope` + `academic` | an in-scope category + `academic` | **Author** | The business profile lists "academic assignments or thesis work" under out of scope. Rule added (guide §3). No score or route change: academic is cold either way. |
 | A3 | D040 | `exploring: true` | false | **Author** | "No live project as such, just curious" is the guide's definition of exploring. Rule added (guide §4): judgements are literal whoever the sender is. No tier change: competitor_fishing decides. |
-| A4 | H041 | budget (90000, 90000) from "stretch to 90k" | same | **Max only (None, 90000)** | "Stretch to X" is a ceiling. Resolver amended (rubric-1.4.0), so both labellings changed the same way. The band is still fit, so the route is unchanged. |
+| A4 | one holdout case | a "stretch to X" budget recorded as X–X | same | **Max only** | "Stretch to X" is a ceiling. Resolver amended (rubric-1.4.0), so both labellings changed the same way. The band is unchanged, so the route is unchanged. |
 | A5 | D086 | location unknown | Indore, India | **Second labeller** | "Hum Indore se ek IT staffing company hai" states the sender's own city. No tier change: vendor_pitch decides. |
 | A6 | H-part language tags | `bn-Beng`, `hi-Deva` | n/a | Normalised to `bn`, `hi` | One tag convention across splits (bare code = native script), so per-language metrics do not split. |
 | L1 | D029, D051, D068 | n/a | n/a | One stock phrase per case paraphrased in the dev case, in text and supports (also in the dev second labels) | `leakage-scan` found 8 eight-word runs shared with three holdout cases, all independently written stock phrases: an injection template, "can we … call to discuss", "catalogue website with an enquiry form". The holdout is unchanged, and no label value changes. |
@@ -101,12 +102,14 @@ Both labellers applied these rules the same way, so they are not case disagreeme
 
 | # | Rule as applied | Cases | Alternative and effect |
 |---|---|---|---|
-| H1 | "The final call is with our founder / my father / our director" is authority **negated**, which blocks hot | D015, D037, D066, H005, H016, H040 q2 | Read as shared authority: D015 and D066 become hot (urgent, fit, specific) |
+| H1 | "The final call is with our founder / my father / our director" is authority **negated**, which blocks hot | D015, D037, D066 and three holdout enquiries | Read as shared authority: D015 and D066 become hot (urgent, fit, specific) |
 | H2 | A hedged distant timeline is stated ("shayad Diwali tak") | D097: distant and budget unknown, so cold | Read as unknown: warm, with a clarification |
 | H3 | An email typed only in message text is Tier B, so a phone-only form is unreachable even though the lead wrote an email | D100: hot score, HUMAN_REVIEW, nothing sent | A typed email counts for reachability: follow-up by email |
 | H4 | A form dropdown "1–3 months" resolves to its earliest end (31 days, within a month, so urgent) | D015 (no tier change there because of H1) | Use the latest end: medium |
 | H5 | Two role mailboxes that share a Tier-A phone and first name would be auto-merged by the compiler, while the guide says each role-mailbox submission is its own contact | not present in the data (the dev C author avoided it) | Decide the rule; the compiler and guide will be aligned |
 | F10 | No auto-merge on soft evidence; merge suggestions only; person-level dedup metrics reported (docs/02 §7) | identity cases | Owner decision requested since round 1 of the architecture review |
+| H6 | A bare job title such as "director" (without "managing", and without a decision statement) is **unknown** authority, as the guide says ("a job title alone that is not a decider"); labels-1.5.0 states it explicitly (dataset audit M1) | one holdout enquiry, relabelled from sole to unknown (§9) | Add "director" to the sole list: that enquiry returns to hot with a booked meeting, and its scripted slot reply is restored |
+| H7 | The pushed history exposes text fragments or label values of 8 holdout cases (dataset audit B1, M2). They stay in the holdout; every holdout run also reports the 42 unexposed cases, and those figures are the headline (`eval/holdout_exposure.json`) | 8 holdout cases | Replace the 8 cases with newly authored, blind-labelled ones before the freeze; or rewrite branch history (it cannot recall copies already fetched, and GitHub keeps unreferenced commits for a time) |
 
 ## 6. Follow-ups outside the dataset
 
@@ -120,16 +123,37 @@ Both labellers applied these rules the same way, so they are not case disagreeme
 - The resolver still does not read Devanagari digits ("४ लाख") or Devanagari / Bengali month names. Authors gave such dates in Latin script or as explicit dates, and the one hand-entered case (D032, "जुलाई तक") records the bucket by hand.
 - The festival table has no Poila Boishakh. The cases mentioning it (D058, D074) take their timeline from an explicit date.
 - Agreement is inflated by construction (§2), so it measures field reading, not route judgement.
-- The holdout plaintext, the authors' generator scripts and the holdout second labellings are kept outside the repository, in the session scratchpad, until the independent audit (T2.7) has checked them. They are then deleted, leaving only the cipher.
+- The blind agreement figures (§2) describe the labels before the dataset audit. The audit's own full relabelling of all 150 cases (docs/logs/phase2/audit_datasets.md) found one holdout route error (H6) and field or tag inconsistencies only, corrected in §9.
+- **Holdout copies outside the cipher (dataset audit M4).** During Phase 2 the holdout plaintext, the authors' generator scripts and the holdout second labellings sat in the session scratchpad, and the subagent transcripts and tool-result files of this session contain holdout text. Scratchpad permissions were restricted to the owner (0700) when the audit reported this. After the freeze PR is raised these are deleted: the scratchpad holdout files and the holdout-bearing subagent transcripts and tool results. The main session transcript cannot be deleted from inside the session; it lives only in this ephemeral container. The age identity stays until the owner has saved it. Every agent of this session runs as the same user, so no file permission can keep one agent from another; the protection against later production or optimisation agents is that they run in other sessions, which never receive the identity.
 
 ## 8. Hashes
+
+Before the dataset audit (commit `b17e366`):
 
 | Artifact | SHA-256 |
 |---|---|
 | `eval/data/dev.jsonl` | `a75fe08149436f4c3811c3138136384a797552402e5abac1083dce33f86438f2` |
-| holdout plaintext (decrypts from the cipher) | `13bef72ffd5c6c0a308ad391ac33544a94ffa462a5de5622290543cc077f40d2` |
+| holdout plaintext | `13bef72ffd5c6c0a308ad391ac33544a94ffa462a5de5622290543cc077f40d2` |
 | `eval/data/holdout.jsonl.age` | `7663a9f4f1bd4f72620398d86f6e5bfeddc288ffc602b2080b7f5f3d0d3364f4` |
-| `eval/holdout_stats.json` | aggregate holdout statistics and the blind-agreement summary (no text or label values) |
-| holdout recipient (public key) | `age1ex9ntqt53h8ap5x063dwymsv2up0m2533a35u72sq3u96wg39yhst4ygjs` |
 
-The dev-to-holdout near-duplicate check (8-word shingles) found no pair at Jaccard ≥ 0.2. The highest pair is 0.043 (D029, H044). After L1, `prewise-eval leakage-scan` reports 0 findings over every tracked file.
+After the dataset audit corrections (§9): see `eval/MANIFEST.json` and docs/03_evaluation_harness.md §5, which record the frozen values. The holdout recipient (public key) is unchanged: `age1ex9ntqt53h8ap5x063dwymsv2up0m2533a35u72sq3u96wg39yhst4ygjs`.
+
+The dev-to-holdout near-duplicate check (8-word shingles) found no pair at Jaccard ≥ 0.2; the highest pair is 0.043. After L1, `prewise-eval leakage-scan` reports 0 findings over every tracked file.
+
+## 9. Dataset audit corrections (labels-1.5.0, rubric-1.5.0, label-compiler-1.4.0)
+
+The independent dataset audit (docs/logs/phase2/audit_datasets.md, holdout details withheld) relabelled all 150 cases. Its findings and their resolutions are in docs/logs/phase2/audit_resolutions.md. Changes to the data:
+
+| Finding | Change | Effect |
+|---|---|---|
+| B1 | Holdout fingerprints re-keyed (HMAC-SHA256, key encrypted to the holdout recipient in `eval/keys/fingerprint_key.age`); the holdout was resealed | none on labels |
+| M1 / H6 | One holdout enquiry: authority sole → unknown (bare job title, guide §3). Its scripted slot reply could no longer fire and was removed with its tags | that enquiry hot → warm (clarification, FOLLOW_UP_SENT) |
+| N1 | D085 `exploring` true (literal reading, guide §4) | none (competitor_fishing decides) |
+| N2 | D086 `meeting_intent` stays false: the meeting-intent list is closed, and "partnership discuss kar sakte hai?" names no call, meeting or quote (guide §4, now explicit) | none |
+| N3 | D008 and D054 budgets max-only, with the ceiling words in the support; resolver reads a ceiling written after the amount ✔ (rubric-1.5.0). D044 ("sirf 60k") stays X–X: "only X" alone is not a ceiling | none (band on max) |
+| N4 | Guide states the website / ecommerce line; every existing label already fits it | none |
+| N8, N9 | `multilingual` and `multi_turn` follow fixed rules that `validate-data` enforces ✔. Dev: 8 multilingual added, D064 multi_turn removed, D091 multi_turn added. Holdout: 9 multilingual added (one more tag change with M1) | multi-turn metric case sets |
+| N11 | Dev identifiers shared with holdout or with an unrelated dev case replaced with unused fictional values: phones in D001, D004/D021 (one twin pair, kept equal), D051 and D100; a name and company in D046; a company in D054 | none |
+| N5, N6, N7, N12 | Not changed: recorded as limitations in docs/03 §8 | |
+
+All 18 fixtures, 100 dev and 50 holdout cases recompile under label-compiler-1.4.0 and validate with 0 problems and 0 warnings. No dev score or route changed.
