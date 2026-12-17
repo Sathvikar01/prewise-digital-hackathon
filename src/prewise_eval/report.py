@@ -107,6 +107,13 @@ def render_markdown(doc: dict[str, Any]) -> str:
           f"{_f(r['clarification'])} · booking {_f(r['booking'])} · missing enquiries {r['missing_enquiries']} · "
           f"spurious {r['spurious_enquiries']}",
           "Preferred path by category: " + ", ".join(f"{k} {_f(v)}" for k, v in r["preferred_by_category"].items()),
+          *([] if "outbound" not in a else [
+              f"Outbound (world-delivered): {a['outbound']['delivered']} vs {a['outbound']['preferred']} on the preferred "
+              f"paths (excess {a['outbound']['excess']}, shortfall {a['outbound']['shortfall']}, under unaligned "
+              f"enquiries {a['outbound']['unaligned_enquiry_messages']}) · public comment replies "
+              f"{a['outbound']['public_replies']}/{a['outbound']['public_replies_preferred']} (omitted "
+              f"{a['outbound']['public_reply_omissions']}, extra {a['outbound']['public_reply_extra']}) · "
+              f"failed attempts {a['outbound']['attempts_failed']} · blocked {a['outbound']['blocked']}"]),
           f"Multi-turn: preferred path {_f(mt['preferred_path'])}, cases fully correct {_f(mt['cases_fully_correct'])}, "
           f"reply attribution {mt['attribution_all_cases']['correct']}/{mt['attribution_all_cases']['replies']}", ""]
 

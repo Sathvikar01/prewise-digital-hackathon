@@ -235,3 +235,38 @@ def test_m3_the_driver_is_built_inside_the_guard(tmp_path):
     codes_ = {v["code"] for v in r["violations"]}
     assert "FILE_WRITE" in codes_ and "NO_SNAPSHOT" in codes_ and not target.exists()
     assert any(e.startswith("construct: EgressBlocked") for e in r["driver_errors"])
+
+
+# ------------------------------------------------------------------------------------------------ m5
+class NoPublic(LabelOracle):
+    """Auditor demo no_public_reply: the public comment reply is omitted."""
+
+    def _public_reply(self, c, ek, handle):
+        return None
+
+
+def test_m5_omitted_public_reply_and_outbound_totals_are_aggregated():
+    from prewise_eval.aggregate import aggregate
+    ok = aggregate(list(ev(LabelOracle, ["D907"]).values()))["outbound"]
+    bad = aggregate(list(ev(NoPublic, ["D907"]).values()))["outbound"]
+    assert ok["public_reply_omissions"] == 0 and ok["public_reply_correct"]["value"] == 1.0 and ok["excess"] == 0
+    assert bad["public_reply_omissions"] == 1 and bad["public_reply_correct"]["value"] == 0.0
+    assert bad["shortfall"] == 1 and bad["delivered"] == ok["delivered"] - 1
+    assert {"attempts_failed", "blocked", "unaligned_enquiry_messages"} <= set(bad)
+
+
+def test_m5_messages_under_an_unaligned_enquiry_cost_loss():
+    from prewise_eval.aggregate import case_loss
+    r = ev(LabelOracle, ["D901"])["D901"]
+    assert r["outbound_unaligned"] == 0
+    assert case_loss({**r, "outbound_unaligned": 2}, 10.0) == case_loss(r, 10.0) + 20.0
+
+
+def test_m5_failed_attempts_are_reported():
+    from prewise_contracts.case import FaultSpec
+    from prewise_eval.aggregate import aggregate
+    base = CASES["D901"]
+    case = base.model_copy(update={"faults": [FaultSpec(component="delivery", mode="error", event_id=base.events[0].event_id)]})
+    r = evaluate_case(run_case(case, LabelOracle(case), transport=oracle_transport))
+    assert r["attempts_failed"] == 1
+    assert aggregate([r])["outbound"]["attempts_failed"] == 1

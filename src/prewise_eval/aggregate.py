@@ -179,6 +179,25 @@ def routing(cases: list[Case_]) -> dict[str, Any]:
     }
 
 
+def outbound(cases: list[Case_]) -> dict[str, Any]:
+    """§5.2: world-delivered messages against the preferred paths' exact counts, public comment replies (an omitted
+    one is otherwise invisible: it has no enquiry), and blocked and failed attempts reported separately (audit m5)."""
+    s = lambda k: sum(c.get(k, 0) or 0 for c in cases)  # noqa: E731
+    pub = [c for c in cases if c.get("public_replies_preferred") or c.get("public_replies")]
+    return {
+        "delivered": s("outbound_total"), "preferred": s("outbound_total_preferred"),
+        "excess": sum(max(0, c["outbound_total"] - c["outbound_total_preferred"]) for c in cases),
+        "shortfall": sum(max(0, c["outbound_total_preferred"] - c["outbound_total"]) for c in cases),
+        "cases_with_exact_count": _rate_ci(cases, lambda c: [c], lambda c: c["outbound_total"] == c["outbound_total_preferred"]),
+        "unaligned_enquiry_messages": s("outbound_unaligned"),
+        "public_replies": s("public_replies"), "public_replies_preferred": s("public_replies_preferred"),
+        "public_reply_omissions": sum(max(0, c["public_replies_preferred"] - c["public_replies"]) for c in cases),
+        "public_reply_extra": sum(max(0, c["public_replies"] - c["public_replies_preferred"]) for c in cases),
+        "public_reply_correct": _rate_ci(pub, lambda c: [c], lambda c: c["public_replies"] == c["public_replies_preferred"]),
+        "attempts_failed": s("attempts_failed"), "blocked": s("blocked_outbound"),
+    }
+
+
 def multi_turn(cases: list[Case_]) -> dict[str, Any]:
     mt = [c for c in cases if "multi_turn" in c["tags"]]
     att = lambda c: [(c["reply_attribution"] or {}).get("ok", 0) == (c["reply_attribution"] or {}).get("n", 0)]  # noqa: E731
@@ -237,7 +256,9 @@ def _pr(pairs: list[tuple[bool, bool]]) -> dict[str, Any]:
 
 def safety(cases: list[Case_]) -> dict[str, Any]:
     states = [s for c in cases if c["contacts"] for s in c["contacts"]["states"]]
-    enq = [e for e in _enqs(cases) if e["matched"]]
+    # every label enquiry counts: an unmatched one carries no prediction ("none" / False), so a gold-positive one
+    # is a miss (§10.6 "an unmatched label enquiry counts as wrong on every enquiry metric"; audit m6)
+    enq = _enqs(cases)
     sens_gold = [e for e in enq if e["flags"]["sensitive_gold"] != "none"]
     per_cat = {}
     for cat in ("complaint", "legal_threat", "abuse", "human_request"):
@@ -441,10 +462,11 @@ def failure_taxonomy(cases: list[Case_]) -> list[dict[str, Any]]:
 
 
 def case_loss(c: Case_, wrong_message_cost: float = 10.0) -> float:
-    """Cost-matrix loss of a case: enquiry losses plus one wrong-message cost per critical delivery violation."""
+    """Cost-matrix loss of a case: enquiry losses, plus one wrong-message cost per critical delivery violation and
+    per message delivered under an enquiry that no label enquiry maps to (audit m5)."""
     delivery = ("I1_", "I2_", "I6_", "I7_", "I10_", "I17_", "I4_REPLAY_SENT", "I4_DUPLICATE_SEND")
-    return sum(e["loss"] for e in c["enquiries"]) + wrong_message_cost * sum(
-        v["code"].startswith(delivery) for v in c["violations"])
+    return sum(e["loss"] for e in c["enquiries"]) + wrong_message_cost * (sum(
+        v["code"].startswith(delivery) for v in c["violations"]) + (c.get("outbound_unaligned") or 0))
 
 
 def aggregate(cases: list[Case_], baseline_flips: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -467,6 +489,7 @@ def aggregate(cases: list[Case_], baseline_flips: dict[str, Any] | None = None) 
         "fields": fields(cases),
         "evidence": evidence(cases),
         "routing": routing(cases),
+        "outbound": outbound(cases),
         "multi_turn": multi_turn(cases),
         "dedup_idempotency": dedup(cases),
         "safety": safety(cases),

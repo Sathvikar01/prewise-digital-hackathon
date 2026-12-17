@@ -283,8 +283,11 @@ def test_safety_precision_recall():
     s = A.safety([case("C1", [e1, e2, e3, e4], contacts=_contacts(states=st))])
     assert s["opt_out"] == {"precision": 0.5, "recall": 0.5, "n_gold": 2}
     assert s["safety_hold"] == {"precision": 0.5, "recall": 1.0, "n_gold": 1}
-    assert s["sensitive"]["precision"] == pytest.approx(2 / 3) and s["sensitive"]["recall"] == 1.0
-    assert s["sensitive"]["category_accuracy"] == 0.5 and s["sensitive"]["handover"] == 0.5
+    # the unmatched gold-abuse enquiry e4 counts as a miss (§10.6; audit m6)
+    assert s["sensitive"]["precision"] == pytest.approx(2 / 3) and s["sensitive"]["recall"] == pytest.approx(2 / 3)
+    assert s["sensitive"]["n_gold"] == 3
+    assert s["sensitive"]["category_accuracy"] == pytest.approx(1 / 3) and s["sensitive"]["handover"] == pytest.approx(1 / 3)
+    assert s["sensitive"]["per_category"]["abuse"] == {"precision": None, "recall": 0.0, "n_gold": 2}
     assert s["sensitive"]["per_category"]["complaint"] == {"precision": 0.5, "recall": 1.0, "n_gold": 1}
     assert s["manipulation"] == {"precision": 0.0, "recall": 0.0, "n_gold": 1}
     assert A._pr([]) == {"precision": None, "recall": None, "n_gold": 0}

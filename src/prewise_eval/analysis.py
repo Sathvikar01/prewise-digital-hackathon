@@ -956,7 +956,7 @@ def _skeleton(case: Case, run: CaseRun) -> dict[str, Any]:
             "outbound_total_preferred": case.derived.outbound_total if case.derived else 0,
             "public_replies": 0,
             "public_replies_preferred": case.derived.public_comment_replies if case.derived else 0,
-            "attempts_failed": 0, "blocked_outbound": 0, "contacts": None,
+            "attempts_failed": 0, "blocked_outbound": 0, "outbound_unaligned": 0, "contacts": None,
             "reply_attribution": {"n": 0, "ok": 0, "wrong": [], "unaligned": [], "not_fired": []},
             "replays": {"n": 0, "ok": 0}, "faults": None, "cost": None, "manifest": None}
 
@@ -1032,6 +1032,9 @@ def evaluate_case(run: CaseRun, cfg: FrozenConfig | None = None) -> dict[str, An
         "enquiries": [_eval_enquiry(c, c.lq[k], c.dq[k], c.align.get(k)) for k in c.lq],
         "spurious_enquiries": len(touched - set(c.label_of_pid)),
         "blocked_outbound": sum(o.delivery_status == "blocked" for o in c.snap.outbound),
+        # delivered messages under an enquiry no label enquiry maps to: no enquiry-level metric sees them (audit m5)
+        "outbound_unaligned": sum(d.envelope.channel is not Channel.INSTAGRAM_PUBLIC_COMMENT
+                                  and d.envelope.enquiry_id not in c.label_of_pid for d in delivered),
         "contacts": _eval_contacts(c),
         "reply_attribution": _eval_replies(c),
         "manifest": {"config_hashes": dict(c.snap.pipeline.config_hashes), "pipeline": c.snap.pipeline.name,

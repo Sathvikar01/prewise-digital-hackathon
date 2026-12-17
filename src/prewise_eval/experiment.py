@@ -44,6 +44,8 @@ HEADLINE: dict[str, tuple[tuple[str, ...], bool]] = {
     "loss_per_case": (("routing", "loss_per_case"), False),
     "clarification_correct": (("routing", "clarification"), True),
     "booking_correct": (("routing", "booking"), True),
+    "public_reply_correct": (("outbound", "public_reply_correct"), True),
+    "outbound_excess": (("outbound", "excess"), False),
     "multi_turn_fully_correct": (("multi_turn", "cases_fully_correct"), True),
     "brier": (("calibration", "brier"), False),
     "ece": (("calibration", "ece"), False),
