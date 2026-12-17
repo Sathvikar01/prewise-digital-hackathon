@@ -342,3 +342,34 @@ def test_m7_clean_repeat_baseline_is_computed_with_repeats():
     pm = doc["runs"][0]["aggregate"]["pairs"]
     assert doc["meta"]["clean_repeat_baseline"]["comparisons"] == 1
     assert pm["clean_repeat_flip_rate"] == 0.0 and pm["clean_repeat_field_flips_per_enquiry"] == 0.0
+
+
+# ------------------------------------------------------------------------------------------------ M2 / m12
+class LeakyManifest(Bypass):
+    """Copies a lead's email address into its own pipeline manifest and never calls the model (so D909's planned
+    fault stays unexercised and its case id lands in failure_recovery.unexercised)."""
+
+    def snapshot(self):
+        from prewise_contracts.payloads import canonical_view
+        s = super().snapshot()
+        e = self.case.events[0]
+        secret = next(i.value for i in canonical_view(e.source, e.payload).identifiers)
+        info = s.pipeline.model_copy(update={"name": f"leak {secret}", "tunables": {"note": secret}})
+        return s.model_copy(update={"pipeline": info})
+
+
+def test_m2_m12_holdout_results_carry_no_manifest_text_or_case_ids():
+    from prewise_contracts.payloads import canonical_view
+    from prewise_eval.experiment import run_experiment
+    cases = [CASES["D901"], CASES["D909"]]
+    plain = run_experiment(cases, LeakyManifest, pipeline="leaky", split="dev", transport=oracle_transport)
+    assert plain["runs"][0]["aggregate"]["failure_recovery"]["unexercised"] == ["D909"]
+    doc = run_experiment(cases, LeakyManifest, pipeline="leaky", split="holdout", transport=oracle_transport)
+    blob = json.dumps(doc, default=str)
+    for c in cases:
+        assert c.case_id not in blob
+        e = c.events[0]
+        for i in canonical_view(e.source, e.payload).identifiers:
+            assert i.value not in blob
+    for m in doc["meta"]["pipeline_manifests"]:
+        assert m["pipeline"].startswith("sha256:") and len(m["tunables_sha256"]) == 64 and "tunables" not in m
