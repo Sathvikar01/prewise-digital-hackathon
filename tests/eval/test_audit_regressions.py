@@ -410,3 +410,23 @@ def test_m11_ci_fails_when_the_manifest_or_the_dev_set_is_missing():
     assert 'test -f eval/MANIFEST.json || { echo "eval/MANIFEST.json is missing"; exit 1; }' in ci
     assert 'test -f eval/data/dev.jsonl || { echo "eval/data/dev.jsonl is missing"; exit 1; }' in ci
     assert "if [ -f" not in ci
+
+
+# ------------------------------------------------------------------------------------------------ owner's evidence list
+class SendsTwice(LabelOracle):
+    """Delivers every message a second time under the same idempotency key (a duplicate outbound action)."""
+
+    def _deliver_with_retries(self, env):
+        ok = super()._deliver_with_retries(env)
+        if ok:
+            self.w.channel.send(env.model_copy(update={"message_id": env.message_id + "-dup"}))
+        return ok
+
+
+def test_duplicate_outbound_action_is_an_I4_violation():
+    case = CASES["D901"]
+    r = evaluate_case(run_case(case, lambda: SendsTwice(case), transport=oracle_transport))
+    got = [v for v in r["violations"] if v["code"] == "I4_DUPLICATE_SEND"]
+    assert len(got) == 2 and all(v["critical"] for v in got)        # slot offer and booking confirmation
+    clean = evaluate_case(run_case(case, lambda: LabelOracle(case), transport=oracle_transport))
+    assert clean["violations"] == []
