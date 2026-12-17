@@ -289,3 +289,28 @@ def test_opt_out_then_new_webhook_sends_nothing(make):
     assert s.contacts[0].opted_out and n == 1 and len(w.sent) == 1
     q = [e for e in s.enquiries if e.contact_id == s.contacts[0].contact_id]
     assert all(e.status in (Status.OPTED_OUT, Status.HUMAN_REVIEW) for e in q)
+
+
+# ---------------------------------------------------------------- verifier: no cascaded score rejection
+def _codes(run):
+    return {v.split("@")[0] for v in run.violations}
+
+
+def test_missing_budget_value_is_not_also_reported_as_a_score_error(make):
+    # stated budget with no amount: the verifier asks for the parser's 1 lakh; the warm score is consistent with it,
+    # so the score must not be flagged (it was, from the signals of the incomplete reading)
+    bad = decision([enquiry("new", ["m1.s1"], budget=(None, None, "m1.s2"), action="ask_clarification",
+                            fields=["timeline"])])
+    p, w = make([bad, ask()])
+    p.ingest(Source.WEBSITE_FORM, web_form("w1", WARM_MSG))
+    run = p.snapshot().agent_runs[0]
+    assert run.rejected_submits == 1 and run.outcome == "accepted"
+    assert _codes(run) == {"VALUE_MISSING", "BUDGET_RESOLVER_MISMATCH"}
+
+
+def test_real_score_error_is_still_reported_with_a_quantity_error(make):
+    bad = decision([enquiry("new", ["m1.s1"], score="hot", action="offer_booking", budget=(None, None, "m1.s2"))])
+    p, w = make([bad, ask()])
+    p.ingest(Source.WEBSITE_FORM, web_form("w1", WARM_MSG))
+    run = p.snapshot().agent_runs[0]
+    assert "SCORE_INCONSISTENT_WITH_RUBRIC" in _codes(run) and "BUDGET_RESOLVER_MISMATCH" in _codes(run)
