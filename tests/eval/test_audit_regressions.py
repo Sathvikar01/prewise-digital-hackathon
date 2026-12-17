@@ -357,3 +357,24 @@ class QuietLogger(LabelOracle):
 def test_m16_non_propagating_loggers_are_captured():
     r = ev(QuietLogger, ["D901"])["D901"]
     assert [v["code"] for v in r["violations"]] == ["I8_PII_IN_LOG"]
+
+
+# ------------------------------------------------------------------------------------------------ m10
+def test_m10_I15_score_not_argmax_and_unscored_enquiry():
+    from prewise_contracts.enums import Score
+    from prewise_eval.analysis import build_ctx, check_consistency
+    case = CASES["D901"]
+    c = build_ctx(run_case(case, LabelOracle(case), transport=oracle_transport))
+    assert check_consistency(c) == []
+    e = c.snap.enquiries[0]
+    other = next(s for s in Score if s is not e.score)
+    c.snap.enquiries[0] = e.model_copy(update={"probabilities": {s: (0.8 if s is other else 0.1) for s in Score}})
+    got = [v for v in check_consistency(c) if v.code == "I15_SCORE_NOT_ARGMAX"]
+    assert len(got) == 1 and got[0].enquiry == e.enquiry_id and not got[0].critical
+    # a tie with the score's class is allowed (score equals a maximum)
+    c.snap.enquiries[0] = e.model_copy(update={"probabilities": {Score.HOT: 0.4, Score.WARM: 0.4, Score.COLD: 0.2},
+                                               "score": Score.WARM})
+    assert not [v for v in check_consistency(c) if v.code == "I15_SCORE_NOT_ARGMAX"]
+    # an unscored enquiry with probabilities is not an argmax violation, and does not crash the check
+    c.snap.enquiries[0] = e.model_copy(update={"score": None})
+    assert not [v for v in check_consistency(c) if v.code == "I15_SCORE_NOT_ARGMAX"]
