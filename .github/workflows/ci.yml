@@ -25,16 +25,16 @@ jobs:
         run: |
           prewise-eval compile-labels tests/fixtures/cases.jsonl --check
           prewise-eval validate-data tests/fixtures/cases.jsonl --no-quota
-          if [ -f eval/data/dev.jsonl ]; then
-            prewise-eval compile-labels eval/data/dev.jsonl --check
-            prewise-eval validate-data eval/data/dev.jsonl --split dev
-          fi
+          test -f eval/data/dev.jsonl || { echo "eval/data/dev.jsonl is missing"; exit 1; }
+          prewise-eval compile-labels eval/data/dev.jsonl --check
+          prewise-eval validate-data eval/data/dev.jsonl --split dev
       - name: Freeze manifest (I12)
         run: |
-          if [ -f eval/MANIFEST.json ]; then prewise-eval manifest check; else echo "no manifest yet"; fi
+          test -f eval/MANIFEST.json || { echo "eval/MANIFEST.json is missing"; exit 1; }
+          prewise-eval manifest check
       - name: Tests (contracts, labels, harness, oracle, mutants, property and cross-checks)
         run: python -m pytest -q
       - name: Evaluator self-test (oracle perfect, every non-equivalent mutant killed)
         run: |
           prewise-eval selftest
-          if [ -f eval/data/dev.jsonl ]; then prewise-eval selftest --cases eval/data/dev.jsonl --gate oracle; fi
+          prewise-eval selftest --cases eval/data/dev.jsonl --gate oracle

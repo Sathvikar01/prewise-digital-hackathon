@@ -203,10 +203,48 @@ def test_manifest_detects_a_changed_tracked_file(tmp_path, monkeypatch):
 def test_manifest_tracks_the_gate_inputs():
     """Review m10: the guards, the mutation runner and the dependency pins decide what passes, so they are hashed."""
     from prewise_eval import manifest
-    for rel in ("scripts/guards.py", "scripts/mutate_evaluator.py", "pyproject.toml", "uv.lock", "requirements.lock"):
+    for rel in ("scripts/guards.py", "scripts/mutate_evaluator.py", "pyproject.toml", "requirements.lock",
+                ".github/workflows/ci.yml"):
         assert rel in manifest.TRACKED
+    assert "uv.lock" not in manifest.TRACKED and manifest.missing() == []     # audit m11: no silently skipped file
     files = manifest.compute()["files"]
     assert "scripts/guards.py" in files and "scripts/mutate_evaluator.py" in files and "pyproject.toml" in files
+    assert ".github/workflows/ci.yml" in files and "eval/holdout_exposure.json" in files     # optional: hash or None
+
+
+def test_manifest_hashes_tests_and_non_python_package_files(tmp_path, monkeypatch):
+    """Audit m11: tests/**/*.py and every file under the code packages (not only *.py) are hashed, and a missing
+    tracked file fails `check` and blocks `write`."""
+    from prewise_eval import manifest
+    root = tmp_path
+    (root / "src" / "pkg").mkdir(parents=True)
+    (root / "src" / "pkg" / "a.py").write_text("x = 1\n")
+    (root / "src" / "pkg" / "py.typed").write_text("")
+    (root / "tests").mkdir()
+    (root / "tests" / "test_a.py").write_text("def test(): pass\n")
+    (root / "t.txt").write_text("v1\n")
+    monkeypatch.setattr(manifest, "ROOT", root)
+    monkeypatch.setattr(manifest, "MANIFEST", root / "MANIFEST.json")
+    monkeypatch.setattr(manifest, "TRACKED", ["t.txt"])
+    monkeypatch.setattr(manifest, "OPTIONAL", ["opt.json"])
+    monkeypatch.setattr(manifest, "CODE_DIRS", ["src/pkg"])
+    monkeypatch.setattr(manifest, "TEST_DIRS", ["tests"])
+    manifest.write("initial")
+    assert manifest.check() == (True, [])
+    (root / "src" / "pkg" / "py.typed").write_text("partial\n")
+    assert manifest.check() == (False, ["code src/pkg"])
+    manifest.write("typed")
+    (root / "tests" / "test_a.py").write_text("def test(): assert True\n")
+    assert manifest.check() == (False, ["code tests"])
+    manifest.write("tests")
+    (root / "opt.json").write_text("{}")
+    assert manifest.check() == (False, ["file opt.json"])
+    manifest.write("optional file added")
+    (root / "t.txt").unlink()
+    ok, diffs = manifest.check()
+    assert not ok and diffs[0] == "missing file t.txt"
+    with pytest.raises(manifest.ManifestError):
+        manifest.write("should refuse")
 
 
 def _subset(tmp_path, ids):

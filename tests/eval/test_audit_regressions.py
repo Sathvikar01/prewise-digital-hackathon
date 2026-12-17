@@ -378,3 +378,24 @@ def test_m10_I15_score_not_argmax_and_unscored_enquiry():
     # an unscored enquiry with probabilities is not an argmax violation, and does not crash the check
     c.snap.enquiries[0] = e.model_copy(update={"score": None})
     assert not [v for v in check_consistency(c) if v.code == "I15_SCORE_NOT_ARGMAX"]
+
+
+# ------------------------------------------------------------------------------------------------ m11
+def test_m11_compare_refuses_runs_over_different_case_content():
+    import pytest
+    from prewise_eval.experiment import compare, run_experiment
+    cases = [CASES["D901"], CASES["D902"]]
+    a = run_experiment(cases, LabelOracle, pipeline="o", split="fixtures", transport=oracle_transport)
+    edited = [cases[0].model_copy(update={"description": (cases[0].description or "") + " (edited)"}), cases[1]]
+    b = run_experiment(edited, LabelOracle, pipeline="o", split="fixtures", transport=oracle_transport)
+    assert a["meta"]["case_ids"] == b["meta"]["case_ids"] and a["meta"]["cases_sha256"] != b["meta"]["cases_sha256"]
+    compare(a, a)
+    with pytest.raises(ValueError, match="different content"):
+        compare(a, b)
+
+
+def test_m11_ci_fails_when_the_manifest_or_the_dev_set_is_missing():
+    ci = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml").read_text()
+    assert 'test -f eval/MANIFEST.json || { echo "eval/MANIFEST.json is missing"; exit 1; }' in ci
+    assert 'test -f eval/data/dev.jsonl || { echo "eval/data/dev.jsonl is missing"; exit 1; }' in ci
+    assert "if [ -f" not in ci

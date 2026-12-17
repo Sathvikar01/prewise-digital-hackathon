@@ -192,7 +192,11 @@ def cmd_report(a: argparse.Namespace) -> int:
 def cmd_manifest(a: argparse.Namespace) -> int:
     from . import manifest
     if a.action == "write":
-        body = manifest.write(a.note)
+        try:
+            body = manifest.write(a.note)
+        except manifest.ManifestError as exc:
+            print(f"manifest write REFUSED: {exc}")
+            return 1
         print(json.dumps({k: body[k] for k in ("manifest_hash", "harness_version", "contracts_version")}, indent=2))
         return 0
     ok, diffs = manifest.check()

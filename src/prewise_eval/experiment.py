@@ -84,6 +84,15 @@ def metric(d: Any, path: tuple[str, ...]) -> Any:
     return d
 
 
+def cases_hash(cases: list[Case]) -> str:
+    """SHA-256 over the cases' full content in run order (scenario, labels and compiled labels): `compare` and
+    `regress` refuse runs whose case content differs even when the ids agree (audit m11). It reveals no text."""
+    h = hashlib.sha256()
+    for c in cases:
+        h.update(hashlib.sha256(json.dumps(c.model_dump(mode="json"), sort_keys=True, ensure_ascii=False).encode()).digest())
+    return h.hexdigest()
+
+
 def run_one(case: Case, make_driver: Callable[[Case], PipelineDriver], transport: Transport | None, cfg: Any) -> dict[str, Any]:
     """One case: the driver is built inside the runtime guard (audit m3), and a crash of the harness itself (the
     runner already contains every pipeline exception) becomes a harness-error result instead of ending the run
@@ -154,7 +163,8 @@ def run_experiment(cases: list[Case], make_driver: Callable[[Case], PipelineDriv
     misses = getattr(transport, "misses", None)
     doc = {
         "meta": {"run_id": run_id, "label": label, "pipeline": pipeline, "split": split, "n_cases": len(cases),
-                 "case_ids": [c.case_id for c in cases], "repeats_requested": repeats, "repeats": len(runs),
+                 "case_ids": [c.case_id for c in cases], "cases_sha256": cases_hash(cases),
+                 "repeats_requested": repeats, "repeats": len(runs),
                  "manifest_hash": current_hash(), "harness_version": HARNESS_VERSION,
                  "config_versions": cfg.versions, "config_hashes": cfg.hashes,
                  "pipeline_manifests": [json.loads(m) for m in sorted(manifests)],
@@ -255,6 +265,10 @@ def compare(a: dict[str, Any], b: dict[str, Any], allow_manifest_mismatch: bool 
         raise ValueError("runs were produced under different manifests (I12); re-run both under the same manifest")
     if a["meta"]["case_ids"] != b["meta"]["case_ids"]:
         raise ValueError("runs cover different cases; a paired comparison needs identical case sets")
+    ha, hb = a["meta"].get("cases_sha256"), b["meta"].get("cases_sha256")
+    if ha != hb:
+        raise ValueError("runs cover cases with different content (cases_sha256 differs, or one run does not record "
+                         "it); a paired comparison needs identical cases")
     rows = {}
     for name, (path, hib) in HEADLINE.items():
         ma = _mean([metric(r["aggregate"], path) for r in a["runs"] if r["complete"]])
