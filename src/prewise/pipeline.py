@@ -20,6 +20,7 @@ from prewise_contracts.enums import (
     Actor, Channel, EventOutcome, FaultComponent, FieldName, HumanActionKind, IdentifierType, MessageKind, Score,
     SensitiveCategory, Source, Status, Tier,
 )
+from prewise_contracts.normalise import normalise_identifier
 from prewise_contracts.payloads import CanonicalView, canonical_view, event_key, same_event
 from prewise_contracts.snapshot import (
     AgentRun, DecisionRecord, Enquiry, EventResult, EvidenceRef, InboundRecord, Meeting, Notification, Outbound,
@@ -117,6 +118,10 @@ class LeadPipeline:
         self.slot_cache: dict[str, Any] = {}
         self.listing_cache: list | None = None
         self.n_msg = 0
+        self.n_contacts = 0
+        self.n_enqs = 0
+        self.item_ctx_contact: dict[str, str] = {}
+        self.current_run: tuple[str, str] | None = None
         self.seq = 0
         self.last_block: str | None = None
         self.current_ek: str | None = None
@@ -156,6 +161,7 @@ class LeadPipeline:
             if len(self.outbound) == sends_before:
                 self._state_restore(backup)
             self._log(f"error processing {ek}: {type(exc).__name__}")
+            self._record_orphan_calls(ek)
             self.errors.append(QueueItem(event_key=ek, reason=f"processing_error:{type(exc).__name__}",
                                          component="pipeline", attempts=1, at=self._now()))
             self.results.append(EventResult(event_key=ek, outcome=EventOutcome.ERROR_QUEUE))
@@ -200,9 +206,9 @@ class LeadPipeline:
                 self._move(e, Status.OPTED_OUT, "opted out", ek)
             else:
                 self._tier_route(e, ek, None)
-        elif action.kind is HumanActionKind.TAKE_OVER and e.status not in TERMINAL:
+        elif action.kind is HumanActionKind.TAKE_OVER and Status.HANDED_OVER in self.cfg.allowed_transitions()[e.status]:
             self._move(e, Status.HANDED_OVER, "human took over", ek, Actor.HUMAN)
-        elif action.kind is HumanActionKind.CLOSE and e.status not in TERMINAL:
+        elif action.kind is HumanActionKind.CLOSE and Status.CLOSED in self.cfg.allowed_transitions()[e.status]:
             self._move(e, Status.CLOSED, "human closed", ek, Actor.HUMAN)
         elif action.kind is HumanActionKind.OVERRIDE_SCORE and action.args.get("score") in ("hot", "warm", "cold"):
             e.score = Score(action.args["score"])
@@ -221,11 +227,17 @@ class LeadPipeline:
         for sp in build_spans(tag, ek, view):
             self.spans[sp.span_id] = sp
         typed = typed_identifiers(view)
-        cid, _ = self.ident.resolve(view, ek, typed, now, f"C{len(self.contacts) + 1}")
+        self.n_contacts += 1
+        cid, merged = self.ident.resolve(view, ek, typed, now, f"C{self.n_contacts}")
         self.item_contact[tag] = cid
         contact = self.contacts[cid]
         first_message = not any(self._root(e.contact_id) == cid for e in self.enqs.values())
         attributed = self._attribute(cid, source, view)
+        if attributed and self._root(self.enqs[attributed[0]].contact_id) != cid:
+            cid = self._root(self.enqs[attributed[0]].contact_id)     # e.g. a reply from a shared role mailbox
+            first_message = False
+            self.item_ctx_contact[tag] = cid
+            contact = self.contacts[cid]
         rec = InboundRecord(record_id=f"in-{len(self.inbound) + 1}", event_key=ek, source=source,
                             provider_event_id=view.provider_event_id, received_at=now, contact_id=cid,
                             enquiry_ids=[], text=view.text, form_fields=dict(view.form_fields))
@@ -238,6 +250,7 @@ class LeadPipeline:
                   f"{sorted(k for k, v in hits.items() if v)}")
         was_opted_out = contact.rec.opted_out
         run_id = f"run-{len(self.runs) + 1}"
+        self.current_run = (run_id, ek)
         vctx = self._verify_context(cid, tag, first_message, attributed, hits)
         outcome = self.agent.run(event_key=ek, run_id=run_id, context=self._agent_context(cid, tag, attributed, hits,
                                                                                           first_message),
@@ -254,20 +267,21 @@ class LeadPipeline:
                 contact.rec.opted_out, contact.rec.opted_out_at = True, now
             self.suppressed |= {(i.type, i.value) for i in contact.rec.identifiers if i.tier is Tier.A
                                 and i.type in (IdentifierType.EMAIL, IdentifierType.IG_HANDLE)}
-        sens = None
+        cats = set()
         if d and d.screening.sensitive.category != "none":
-            sens = SensitiveCategory(d.screening.sensitive.category)
-        elif hits["legal_threat"]:
-            sens = SensitiveCategory.LEGAL_THREAT
-        elif hits["human_request"]:
-            sens = SensitiveCategory.HUMAN_REQUEST
+            cats.add(d.screening.sensitive.category)
+        if hits["legal_threat"]:
+            cats.add("legal_threat")
+        if hits["human_request"]:
+            cats.add("human_request")
+        sens = next((SensitiveCategory(c) for c in self.pol["safety"]["sensitive_priority"] if c in cats), None)
         if sens:
             contact.rec.safety_hold = True
         manip = bool(d and d.screening.manipulation.flag) or hits["manipulation"]
         if d:
-            for v in d.not_own_identifiers:
-                contact.rec.identifiers = [i for i in contact.rec.identifiers
-                                           if not (i.tier is Tier.B and i.origin_event_key == ek and i.value == v.lower().lstrip("@"))]
+            drop = {normalise_identifier(t, v) for v in d.not_own_identifiers for t in IdentifierType} - {None}
+            contact.rec.identifiers = [i for i in contact.rec.identifiers
+                                       if not (i.tier is Tier.B and i.origin_event_key == ek and i.value in drop)]
         # ---- enquiry targets
         by_ref: dict[str, EnquiryDecision] = {}
         targets: list[Enq] = []
@@ -297,6 +311,10 @@ class LeadPipeline:
         rec.enquiry_ids = [e.id for e in targets]
         scope = targets or [e for e in self._contact_enqs(cid) if e.status not in TERMINAL]
         self._annotate = bool(scope) and all(e.status in HUMAN for e in scope)
+        if merged and contact.rec.opted_out:                      # a merge brought an opt-out: automation stops
+            for e in self._contact_enqs(cid):
+                if e not in targets and e.status not in HUMAN and e.status not in TERMINAL:
+                    self._move(e, Status.OPTED_OUT, "opted out (merged contact)", ek)
         for e in targets:
             if e.id in by_ref:
                 self._apply_readings(e, by_ref[e.id], cid)
@@ -369,6 +387,8 @@ class LeadPipeline:
         if e.status is Status.BOOKING:
             if e.score is not Score.HOT:                          # R7
                 return self._to_review(e, "booking_regression", ek, "R7", run_id, ed)
+            if e.confidence is not None and e.confidence < self.settings.tau:   # R8 (no clarification in BOOKING)
+                return self._to_review(e, "low_confidence", ek, "R8", run_id, ed)
             a = ed.action
             if a.type == "confirm_booking":
                 self._decide_record(e, ek, run_id, ed, "confirm_booking", "R9")
@@ -537,7 +557,7 @@ class LeadPipeline:
             return False
         caps = self.pol["caps"]
         enq_sent = sum(1 for o in self.outbound if o.enquiry_id == e.id and o.delivery_status == "sent")
-        contact_sent = sum(1 for o in self.outbound if o.contact_id == c.rec.contact_id and o.delivery_status == "sent"
+        contact_sent = sum(1 for o in self.outbound if self._root(o.contact_id) == c.rec.contact_id and o.delivery_status == "sent"
                            and o.enquiry_id is not None and self._now() - o.created_at < timedelta(days=30))
         kmax = self.pol["message_kind_rules"][kind.value].get("max_per_enquiry")
         if enq_sent >= caps["automated_per_enquiry"] or contact_sent >= caps["automated_per_contact_30d"] \
@@ -664,7 +684,8 @@ class LeadPipeline:
     # ---------------------------------------------------------------- bookkeeping
     def _new_enquiry(self, cid: str, source: Source, ek: str) -> Enq:
         now = self._now()
-        eid = f"Q{len(self.enqs) + 1}"
+        self.n_enqs += 1
+        eid = f"Q{self.n_enqs}"
         e = Enq(eid, cid, now, source, self.seq, updated_at=now, last_change_seq=self.seq)
         self.enqs[eid] = e
         self.transitions.append(Transition(enquiry_id=eid, from_status=None, to_status=Status.NEW, at=now,
@@ -714,7 +735,8 @@ class LeadPipeline:
 
     def _contact_tags(self, cid: str) -> list[str]:
         r = self._root(cid)
-        return [t for t in self.item_tags if self._root(self.item_contact[t]) == r]
+        return [t for t in self.item_tags
+                if self._root(self.item_ctx_contact.get(t, self.item_contact[t])) == r]
 
     def _contactable(self, cid: str) -> bool:
         return any(i.type in (IdentifierType.EMAIL, IdentifierType.PHONE) for i in self.contacts[self._root(cid)].rec.identifiers)
@@ -772,6 +794,19 @@ class LeadPipeline:
         res = EventOutcome.REVIEW if any(e.status is Status.HUMAN_REVIEW for e in targets) else EventOutcome.APPLIED
         self.results.append(EventResult(event_key=ek, outcome=res))
 
+    def _record_orphan_calls(self, ek: str) -> None:
+        """Audit: gateway calls made for an item whose processing crashed are still listed in one agent run."""
+        if not self.current_run:
+            return
+        run_id, key = self.current_run
+        if any(r.run_id == run_id for r in self.runs):
+            return
+        ids = list(getattr(self.llm, "call_log", {}).get(run_id, []))
+        if ids:
+            self.runs.append(AgentRun(run_id=run_id, event_key=key, llm_turns=len(ids), outcome="invalid",
+                                      model=self.settings.model, prompt_version=self.settings.prompt_version,
+                                      input_hash="", llm_call_ids=ids, violations=["PROCESSING_ERROR"]))
+
     def _known_pii(self) -> set[str]:
         known: set[str] = set()
         for c in self.contacts.values():
@@ -791,7 +826,8 @@ class LeadPipeline:
 
     def _state_backup(self) -> dict[str, Any]:
         keys = ("contacts", "merges", "suggestions", "enqs", "inbound", "transitions", "review", "notifications",
-                "timers", "suppressed")
+                "timers", "suppressed", "item_tags", "item_contact", "item_ctx_contact", "item_view", "item_key",
+                "spans")
         return {k: copy.deepcopy(getattr(self, k)) for k in keys}
 
     def _state_restore(self, b: dict[str, Any]) -> None:

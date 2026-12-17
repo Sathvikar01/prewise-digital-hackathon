@@ -131,6 +131,7 @@ class LLMClient:
     def call(self, event_key: str, run_id: str, system: str, tools: list[ToolSpec],
              messages: list[dict[str, Any]], purpose: str = "agent_turn") -> tuple[ModelReply, CallRecord]:
         rec = CallRecord([], 0, [])
+        log = self.__dict__.setdefault("call_log", {}).setdefault(run_id, [])
         body = self.fmt.request_body(self.model, system, tools, messages, self.max_tokens, self.effort)
         for _ in range(1 + self.retries):
             rec.attempts += 1
@@ -150,6 +151,7 @@ class LLMClient:
                     body = self.fmt.request_body(self.model, system, tools, messages, self.max_tokens, self.effort)
                 continue
             rec.call_ids.append(resp.call_id)
+            log.append(resp.call_id)
             try:
                 return self.fmt.parse(resp.body), rec
             except MalformedOutput as exc:

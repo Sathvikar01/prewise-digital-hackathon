@@ -92,6 +92,8 @@ def main() -> int:
         while pending:
             fin, pending = wait(pending, return_when=FIRST_COMPLETED)
             for f in fin:
+                if f.cancelled():
+                    continue
                 rep, i, r = f.result()
                 done[(rep, i)] = r
                 spent += float((r.get("cost") or {}).get("cost_usd", 0.0) or 0.0)
@@ -106,8 +108,9 @@ def main() -> int:
     calls: dict[str, int] = {}
 
     def replay_one(case, make_driver, transport, cfg):        # noqa: ARG001 (signature of experiment.run_one)
-        rep = calls.get(case.case_id, 0)
-        calls[case.case_id] = rep + 1
+        k = calls.get(case.case_id, 0)
+        calls[case.case_id] = k + 1
+        rep = rep_map[k]
         idx = next(i for i, c in enumerate(cases) if c.case_id == case.case_id)
         r = done.get((rep, idx))
         if r is None:
@@ -119,10 +122,12 @@ def main() -> int:
         n_rep = max(r for r, _ in done) + 1
         complete_reps = [r for r in range(n_rep) if all((r, i) in done for i in range(len(cases)))]
         reps = len(complete_reps)
+        rep_map = complete_reps
         if reps == 0:
             raise SystemExit("spend guard stopped the run before one full repeat finished; partial results not saved")
     else:
         reps = a.repeats
+        rep_map = list(range(reps))
     label = (a.label or "") + f" [parallel x{a.workers}]"
     doc = experiment.run_experiment(cases, _driver_factory(a.pipeline), pipeline=a.pipeline, split=split,
                                     transport=None, repeats=reps, label=label)

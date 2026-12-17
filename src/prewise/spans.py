@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from prewise_contracts.payloads import CanonicalView
 
-_SENT = re.compile(r"[^.!?\n।]+[.!?।]*", re.U)
+_ABBREV = {"rs", "pvt", "ltd", "dr", "mr", "mrs", "ms", "no", "etc", "inc", "co", "st", "approx", "vs", "e.g", "i.e"}
 
 
 @dataclass(frozen=True)
@@ -30,8 +30,28 @@ class Span:
 def split_text(text: str) -> list[tuple[int, int]]:
     """Sentence-like pieces with their offsets; leading/trailing whitespace trimmed; empty pieces dropped."""
     out = []
-    for m in _SENT.finditer(text):
-        s, e = m.start(), m.end()
+    pieces: list[tuple[int, int]] = []
+    start, i, n = 0, 0, len(text)
+    while i < n:
+        ch = text[i]
+        cut = ch in "!?\n।"
+        if ch == ".":
+            prev_word = re.findall(r"[\w.]+$", text[start:i])
+            w = prev_word[0].lower() if prev_word else ""
+            nxt = text[i + 1] if i + 1 < n else " "
+            ends = nxt.isspace() or nxt in "\"')]}.!?"          # "1.2 lakh", "lotus.example", "v2.0" stay whole
+            cut = ends and w not in _ABBREV and not (len(w) == 1 and w.isalpha())
+        if cut:
+            j = i + 1
+            while j < n and text[j] in ".!?।":
+                j += 1
+            pieces.append((start, j))
+            start, i = j, j
+            continue
+        i += 1
+    if start < n:
+        pieces.append((start, n))
+    for s, e in pieces:
         while s < e and text[s].isspace():
             s += 1
         while e > s and text[e - 1].isspace():

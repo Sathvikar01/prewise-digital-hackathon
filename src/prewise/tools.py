@@ -70,8 +70,8 @@ class ToolBackend:
             return json.dumps({"error": f"unknown tool {name}"}), False
         try:
             return json.dumps(fn(**args), ensure_ascii=False, default=str), True
-        except TypeError as exc:
-            return json.dumps({"error": f"bad arguments: {exc}"}), False
+        except Exception as exc:                          # a tool error is a result, never a crash
+            return json.dumps({"error": f"{type(exc).__name__}: {exc}"}), False
 
     # ------------------------------------------------------------------ tools
     def t_get_thread(self, scope: str = "contact", id: str | None = None, page: int = 1) -> dict[str, Any]:

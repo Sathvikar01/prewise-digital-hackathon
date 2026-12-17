@@ -220,3 +220,90 @@ def test_logs_are_masked(make, tmp_path):
     p.ingest(Source.WEBSITE_FORM, web_form("w1", WARM_MSG + " Mail me at asha@lotus.example"))
     text = "".join(f.read_text() for f in tmp_path.rglob("*") if f.is_file())
     assert "asha@lotus.example" not in text and "Asha" not in text
+
+
+# ---------------------------------------------------------------- regression tests for the independent review (R1-R11)
+def test_review1_decimal_budget_is_one_span(make):
+    msg = "We need a website for our bakery. Budget 1.2 lakh."
+    ask = decision([enquiry("new", ["m1.s1"], budget=(120000, 120000, "m1.s2"), action="ask_clarification",
+                            fields=["timeline"])])
+    p, w = make([ask])
+    p.ingest(Source.WEBSITE_FORM, web_form("w1", msg))
+    s = snap(p)
+    assert s.agent_runs[0].outcome == "accepted"
+    assert s.enquiries[0].readings["budget"].evidence[0].quote == "Budget 1.2 lakh."
+
+
+def test_review2_low_confidence_in_booking_goes_to_review(make):
+    msg = ("I'm the founder. We need a Shopify store with Razorpay checkout. Budget 4 lakh. "
+           "We must go live within 2 weeks.")
+    kw = dict(need="ecommerce", need_detail="specific", budget=(400000, 400000, "m1.s3"),
+              timeline=("immediate", "m1.s4"), dm=("sole", "m1.s1"))
+    hot = enquiry("new", ["m1.s2"], score="hot", action="offer_booking", **kw)
+    unsure = enquiry("Q1", ["m1.s2"], score="hot", action="confirm_booking", slot=1,
+                     probs={"hot": 0.5, "warm": 0.3, "cold": 0.2}, **kw)
+    p, w = make([decision([hot]), decision([unsure])])
+    p.ingest(Source.INSTAGRAM_DM, ig_dm("d1", msg))
+    p.ingest(Source.INSTAGRAM_DM, ig_dm("d2", "maybe the first one?"))
+    s = snap(p)
+    assert s.enquiries[0].status is Status.HUMAN_REVIEW and not s.meetings
+
+
+def test_review3_tool_error_is_a_result_not_a_crash(make):
+    ask = decision([enquiry("new", ["m1.s1"], budget=(100000, 100000, "m1.s2"), action="ask_clarification",
+                            fields=["timeline"])])
+
+    def bad_tool(body):
+        return {"content": [{"type": "tool_use", "id": "t1", "name": "get_thread",
+                             "input": {"scope": "contact", "id": None, "page": "two"}}], "usage": {}}
+    p, w = make([bad_tool, ask])
+    p.ingest(Source.WEBSITE_FORM, web_form("w1", WARM_MSG))
+    s = snap(p)
+    assert s.agent_runs[0].outcome == "accepted" and s.agent_runs[0].llm_call_ids == w.calls
+    assert s.agent_runs[0].tool_calls[0].ok is False
+
+
+def test_review4_reply_from_role_mailbox_updates_the_enquiry_it_answers(make):
+    ask = decision([enquiry("new", ["m1.s1"], budget=(100000, 100000, "m1.s2"), action="ask_clarification",
+                            fields=["timeline"])])
+    ans = decision([enquiry("Q1", ["m1.s1"], budget=(100000, 100000, "m1.s2"),
+                            timeline=("one_to_three_months", "m2.s1"), action="send_follow_up")])
+    p, w = make([ask, ans])
+    p.ingest(Source.WEBSITE_FORM, web_form("w1", WARM_MSG, email="info@lotus.example"))
+    reply = {"message_id": "x-r1", "received_at": "2026-03-02T06:00:00+00:00", "from_email": "info@lotus.example",
+             "in_reply_to": w.sent[0].message_id, "text": "We want it live in 2 months."}
+    p.ingest(Source.EMAIL_REPLY, reply)
+    s = snap(p)
+    assert s.inbound[1].enquiry_ids == ["Q1"] and s.enquiries[0].status is Status.FOLLOW_UP_SENT
+    assert len(s.enquiries) == 1
+
+
+def test_review7_sensitive_priority_legal_over_human_request(make):
+    first = decision([enquiry("new", ["m1.s1"], budget=(100000, 100000, "m1.s2"), action="ask_clarification",
+                              fields=["timeline"])])
+    human = decision([], sensitive=("human_request", ["m2.s1"]))
+    p, w = make([first, human])
+    p.ingest(Source.INSTAGRAM_DM, ig_dm("d1", WARM_MSG))
+    p.ingest(Source.INSTAGRAM_DM, ig_dm("d2", "Get me a real person or I send a legal notice."))
+    s = snap(p)
+    assert s.enquiries[0].sensitive_category.value == "legal_threat"
+    assert [o.kind.value for o in s.outbound] == ["clarification"]       # no acknowledgement
+
+
+def test_review9_not_own_phone_is_removed(make):
+    d = decision([enquiry("new", ["m1.s1"], budget=(100000, 100000, "m1.s2"), action="ask_clarification",
+                          fields=["timeline"])])
+    d["not_own_identifiers"] = ["+91 90000 11111"]
+    p, w = make([d])
+    p.ingest(Source.INSTAGRAM_DM, ig_dm("d1", WARM_MSG + " My friend's number is +91 90000 11111."))
+    assert not any(i.type.value == "phone" for i in snap(p).contacts[0].identifiers)
+
+
+def test_review11_human_close_from_an_illegal_status_is_ignored(make):
+    from prewise_contracts.driver import HumanAction
+    ask = decision([enquiry("new", ["m1.s1"], budget=(100000, 100000, "m1.s2"), action="ask_clarification",
+                            fields=["timeline"])])
+    p, w = make([ask])
+    p.ingest(Source.WEBSITE_FORM, web_form("w1", WARM_MSG))
+    p.human_action(HumanAction(kind="close", enquiry_id="Q1"))
+    assert snap(p).enquiries[0].status is Status.AWAITING_REPLY
