@@ -262,7 +262,7 @@ class LabelOracle:
             if b.status is FieldStatus.STATED else None)
         if band:
             s.add("budget_" + band)
-        if r["timeline"].status is FieldStatus.STATED:
+        if r["timeline"].status is FieldStatus.STATED and not (r["timeline"].value or {}).get("hedged"):   # H2
             s.add({"immediate": "timeline_urgent", "within_month": "timeline_urgent",
                    "one_to_three_months": "timeline_medium", "later": "timeline_distant"}[r["timeline"].value["bucket"]])
         if r["decision_maker"].status is FieldStatus.STATED:

@@ -122,3 +122,13 @@ def test_role_mailbox_submissions_never_merge_in_oracle():
     c = c.model_copy(update={"derived": compile_case(c)})
     run = run_case(c, lambda: LabelOracle(c), transport=oracle_transport)
     assert evaluate_case(run)["violations"] == []
+
+
+def test_oracle_applies_the_hedged_timeline_rule():
+    """H2 in the reference oracle (CI dev selftest found D097 diverging): the oracle's own signals must also drop
+    a hedged timeline, or it asks a clarification the labels rule ineligible."""
+    from prewise_eval.analysis import evaluate_case
+    from prewise_eval.reference.oracle import LabelOracle, oracle_transport
+    from prewise_eval.runner import run_case
+    c = _dev()["D097"]
+    assert evaluate_case(run_case(c, lambda: LabelOracle(c), transport=oracle_transport))["violations"] == []
