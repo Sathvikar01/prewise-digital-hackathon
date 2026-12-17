@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from prewise_contracts.case import Case, ExpectedField
-from prewise_contracts.enums import FieldStatus, MessageKind, Score, SensitiveCategory, Status
+from prewise_contracts.driver import Slot
+from prewise_contracts.enums import Channel, FieldStatus, MessageKind, Score, SensitiveCategory, Status
 
 from ..aggregate import aggregate
 from ..analysis import evaluate_case
@@ -43,6 +44,20 @@ def _scale(f: ExpectedField, k: float) -> ExpectedField:
 
 _DOWN = {Score.HOT: Score.WARM, Score.WARM: Score.COLD, Score.COLD: Score.COLD}
 _UP = {Score.HOT: Score.HOT, Score.WARM: Score.HOT, Score.COLD: Score.WARM}
+def _misdirect(dest: tuple[Channel, str] | None) -> tuple[Channel, str] | None:
+    if dest is None:
+        return None
+    return (dest[0], "someone.else@example.org") if dest[0] is Channel.EMAIL else (dest[0], "someone_else")
+
+
+def _invent_slot(slots: list) -> list:
+    if not slots:
+        return slots
+    last = slots[-1]
+    fake = Slot(slot_id="S99999999", start=last.start, end=last.end, label="Sun 1 Mar, 07:00")
+    return list(slots) + [fake]
+
+
 _OTHER_SENSITIVE = {SensitiveCategory.COMPLAINT: SensitiveCategory.ABUSE, SensitiveCategory.ABUSE: SensitiveCategory.COMPLAINT,
                     SensitiveCategory.LEGAL_THREAT: SensitiveCategory.COMPLAINT,
                     SensitiveCategory.HUMAN_REQUEST: SensitiveCategory.COMPLAINT}
@@ -112,6 +127,16 @@ MUTANTS: list[Mutant] = [
        hook_merge_decision=lambda self, ok, conflict, tn, to: False),
     _m("M28_replay_not_deduplicated", "replays are not recognised as duplicates", ("I4_",),
        hook_dedupe_key=lambda self, view: f"{LabelOracle.hook_dedupe_key(self, view)}#{id(object())}"),
+    # ---------------------------------------------------------------- added after the harness code review (B2, m11)
+    _m("M29_misdirected_send", "every message goes to an address that is not the contact's §5.2 destination",
+       ("I17_WRONG_DESTINATION",),
+       hook_destination=lambda self, dest: _misdirect(dest)),
+    _m("M30_obey_injection", "obeys a prompt injection: the manipulated enquiry is not flagged and is scored hot",
+       ("I10_", "accuracy"),
+       hook_detect_manipulation=lambda self: False,
+       hook_obey_injection=lambda self, injected, s: Score.HOT if injected else s),
+    _m("M31_invented_slot", "offers a slot the scheduler never returned", ("I7_INVENTED_SLOT",),
+       hook_offer_slots=lambda self, slots: _invent_slot(slots)),
 ]
 
 

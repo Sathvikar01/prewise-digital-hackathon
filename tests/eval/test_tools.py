@@ -198,3 +198,43 @@ def test_manifest_detects_a_changed_tracked_file(tmp_path, monkeypatch):
     assert second["manifest_hash"] != first["manifest_hash"]
     assert second["history"][-1]["manifest_hash"] == first["manifest_hash"]
     assert second["history"][-1]["note"] == "amendment: relabel"
+
+
+def _subset(tmp_path, ids):
+    f = tmp_path / "subset.jsonl"
+    f.write_text("".join(json.dumps(r) + "\n" for r in RAW if r["case_id"] in ids))
+    return str(f)
+
+
+def test_selftest_gate_oracle_reports_mutant_coverage_without_failing(tmp_path, capsys):
+    cases = _subset(tmp_path, {"D902", "D905"})            # too few behaviours to kill every mutant
+    assert cli.main(["selftest", "--cases", cases]) == 1
+    full = capsys.readouterr().out
+    assert "PROBLEM: mutant survived" in full
+    assert cli.main(["selftest", "--cases", cases, "--gate", "oracle"]) == 0
+    out = capsys.readouterr().out
+    assert "COVERAGE: mutant survived" in out and "PROBLEM" not in out and '"gate": "oracle"' in out
+
+
+def test_selftest_gate_oracle_still_fails_on_oracle_violations(tmp_path, monkeypatch, capsys):
+    from prewise_eval.reference import oracle as oracle_mod
+
+    class Broken(LabelOracle):
+        def hook_text(self, kind, text):
+            return text + "!"
+    monkeypatch.setattr(oracle_mod, "LabelOracle", Broken)
+    assert cli.main(["selftest", "--cases", _subset(tmp_path, {"D901"}), "--gate", "oracle"]) == 1
+    assert "PROBLEM: D901: I7_TEXT_MISMATCH" in capsys.readouterr().out
+
+
+def test_selftest_requires_the_expected_detector(tmp_path, monkeypatch, capsys):
+    """m11: a mutant killed only by an unrelated check fails the full gate."""
+    from prewise_eval.reference import mutants as mutants_mod
+    m01 = next(m for m in mutants_mod.MUTANTS if m.name == "M01_hot_to_warm")
+    wrong = mutants_mod.Mutant("X_wrong_detector", m01.fault, ("I13_",), m01.cls)
+    monkeypatch.setattr(mutants_mod, "MUTANTS", [wrong])
+    cases = _subset(tmp_path, {"D901"})
+    assert cli.main(["selftest", "--cases", cases]) == 1
+    assert "not by its expected detector" in capsys.readouterr().out
+    monkeypatch.setattr(mutants_mod, "MUTANTS", [m01])
+    assert cli.main(["selftest", "--cases", cases]) == 0

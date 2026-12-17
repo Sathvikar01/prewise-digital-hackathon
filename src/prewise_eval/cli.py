@@ -14,7 +14,7 @@ Harness (docs/02 §10):
     prewise-eval report RUN/results.json
     prewise-eval manifest write [--note TEXT] | manifest check
     prewise-eval kill-matrix [--cases FILE] [--out FILE]
-    prewise-eval selftest [--cases FILE]
+    prewise-eval selftest [--cases FILE] [--gate all|oracle]
     prewise-eval seal-holdout PLAINTEXT --recipient age1...
     prewise-eval leakage-scan [PATH ...] [--against-dev FILE --holdout-plaintext FILE]
 Label review:
@@ -211,8 +211,12 @@ def cmd_kill_matrix(a: argparse.Namespace) -> int:
 
 
 def cmd_selftest(a: argparse.Namespace) -> int:
-    """Known-correct and known-incorrect validation in one command (CI): the oracle is perfect and every
-    non-equivalent mutant is killed."""
+    """Known-correct and known-incorrect validation in one command (CI).
+
+    --gate all (default): fail unless the oracle is perfect AND every non-equivalent mutant is killed by a
+    detector it names (a kill by an unrelated check alone does not count; review m11).
+    --gate oracle: fail only on oracle violations, imperfect oracle metrics or harness errors; the mutant kill
+    results are printed as coverage information (for case sets that do not exercise every mutant's behaviour)."""
     from .aggregate import aggregate
     from .analysis import evaluate_case
     from .reference.mutants import kill_matrix
@@ -222,16 +226,27 @@ def cmd_selftest(a: argparse.Namespace) -> int:
     res = [evaluate_case(run_case(c, LabelOracle(c), transport=oracle_transport)) for c in cases]
     agg = aggregate(res)
     problems = [f"{r['case_id']}: {v['code']} {v['detail']}" for r in res for v in r["violations"]]
+    problems += [f"{r['case_id']}: harness error {r['harness_error']}" for r in res if r.get("harness_error")]
     for path in (("classification", "accuracy"), ("classification", "hot_recall"), ("routing", "preferred_path"),
                  ("fields", "_overall")):
         v = agg[path[0]][path[1]]["value"]
         if v not in (None, 1.0):
             problems.append(f"oracle {'.'.join(path)} = {v}")
     km = kill_matrix(cases)
-    problems += [f"mutant survived: {m}" for m in km["survivors"]]
-    print(json.dumps({"cases": len(cases), "oracle_violations": agg["invariants"]["total"],
+    coverage = [f"mutant survived: {m}" for m in km["survivors"]]
+    coverage += [f"mutant killed, but not by its expected detector {r['expected']}: {r['mutant']} "
+                 f"(caught by {', '.join(r['violations'] + r['worse_metrics'])})"
+                 for r in km["rows"] if not r["equivalent"] and r["killed"] and not r["expected_detector_fired"]]
+    coverage += [f"evaluator crashed on mutant {r['mutant']}: {r['evaluator_crashes'][0]}"
+                 for r in km["rows"] if r["evaluator_crashes"]]
+    print(json.dumps({"cases": len(cases), "gate": a.gate, "oracle_violations": agg["invariants"]["total"],
                       "mutants": km["mutants"], "killed": km["killed"], "equivalent": km["equivalent"],
                       "expected_detector_rate": km["expected_detector_rate"]}, indent=2))
+    if a.gate == "all":
+        problems += coverage
+    else:
+        for x in coverage:
+            print("COVERAGE:", x)
     for p in problems:
         print("PROBLEM:", p)
     return 1 if problems else 0
@@ -337,6 +352,9 @@ def build_parser() -> argparse.ArgumentParser:
     km.set_defaults(fn=cmd_kill_matrix)
     st = sub.add_parser("selftest", help="oracle perfect + all non-equivalent mutants killed")
     cases_args(st)
+    st.add_argument("--gate", choices=["all", "oracle"], default="all",
+                    help="all: oracle perfect and every mutant killed by its expected detector; "
+                         "oracle: fail on the oracle only, report mutant kills as coverage")
     st.set_defaults(fn=cmd_selftest)
     se = sub.add_parser("seal-holdout", help="encrypt the holdout and write its fingerprints")
     se.add_argument("plaintext")
