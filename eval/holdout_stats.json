@@ -1,5 +1,5 @@
 {
- "note": "Aggregate statistics of the sealed holdout only; no case text, case ids or label values. Counting rules: scores count score-applicable enquiries; multi_turn and multilingual follow the labelling guide §10 tag rules. blind_agreement records the label review before the dataset audit (one holdout enquiry was relabelled afterwards, docs/logs/phase2/label_review.md §9).",
+ "note": "Aggregate statistics of the sealed holdout only; no case text, case ids or label values. Counting rules: scores count score-applicable enquiries; multi_turn and multilingual follow the labelling guide §10 tag rules. blind_agreement records the label review of holdout v2 before the dataset audit (nine of those cases are now retired, owner decision H7); replacement_agreement records the blind relabel of the nine replacement cases (docs/logs/phase2/label_review.md §10).",
  "cases": 50,
  "events": 63,
  "scripted_replies": 23,
@@ -113,6 +113,28 @@
   "disagreement_kinds": {
    "fields.need": 2,
    "judgement.need_detail": 2
+  }
+ },
+ "replacement_agreement": {
+  "cases": 9,
+  "cases_full_agreement": 8,
+  "enquiries_matched": 10,
+  "score_agreement": 1.0,
+  "score_kappa": 1.0,
+  "hot_agreement": 1.0,
+  "final_status_agreement": 1.0,
+  "field_agreement": {
+   "need": 1.0,
+   "budget": 1.0,
+   "timeline": 1.0,
+   "decision_maker": 1.0,
+   "company": 0.9,
+   "location": 1.0
+  },
+  "contacts_agreement": 1.0,
+  "flags_agreement": 1.0,
+  "disagreement_kinds": {
+   "fields.company": 1
   }
  }
 }

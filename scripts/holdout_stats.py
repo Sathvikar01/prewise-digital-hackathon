@@ -3,8 +3,10 @@ written: counts only. The holdout is decrypted in memory with the age identity.
 
     PYTHONPATH=src python scripts/holdout_stats.py --identity PATH [--write]
 
-The blind-agreement block is carried over from the existing file: it records the label review (before the
-dataset audit), and is not recomputed here.
+The blind_agreement and replacement_agreement blocks are carried over from the existing file and are not
+recomputed here: blind_agreement records the label review of holdout v2 (before the dataset audit; nine of
+those cases have since been retired, owner decision H7); replacement_agreement records the blind relabel of
+the nine replacement cases (label-agreement summary only).
 """
 from __future__ import annotations
 
@@ -58,11 +60,13 @@ def main() -> int:
     old = json.loads(OUT.read_text()) if OUT.exists() else {}
     body = {"note": "Aggregate statistics of the sealed holdout only; no case text, case ids or label values. "
                     "Counting rules: scores count score-applicable enquiries; multi_turn and multilingual follow "
-                    "the labelling guide §10 tag rules. blind_agreement records the label review before the "
-                    "dataset audit (one holdout enquiry was relabelled afterwards, docs/logs/phase2/label_review.md §9).",
+                    "the labelling guide §10 tag rules. blind_agreement records the label review of holdout v2 before "
+                    "the dataset audit (nine of those cases are now retired, owner decision H7); replacement_agreement "
+                    "records the blind relabel of the nine replacement cases (docs/logs/phase2/label_review.md §10).",
             **stats(load_holdout(a.identity))}
-    if "blind_agreement" in old:
-        body["blind_agreement"] = old["blind_agreement"]
+    for block in ("blind_agreement", "replacement_agreement"):
+        if block in old:
+            body[block] = old[block]
     text = json.dumps(body, indent=1, ensure_ascii=False) + "\n"
     if a.write:
         OUT.write_text(text)
