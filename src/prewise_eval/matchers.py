@@ -48,7 +48,11 @@ def value_matches(field: str, gold: dict[str, Any] | None, pred: dict[str, Any] 
             return bool(pred.get("approved_without_amount")) or pred.get("max_inr") is not None
         return _num_close(gold.get("min_inr"), pred.get("min_inr")) and _num_close(gold.get("max_inr"), pred.get("max_inr"))
     if field == "timeline":
-        return gold.get("bucket") == pred.get("bucket")
+        # labels-1.6.0 (owner decision at Phase 2 approval): bucket equal AND hedged equal, a missing `hedged` being
+        # false on either side. `days_max` is not compared: the bucket is derived from the interval it bounds, so a
+        # meaningful difference already changes the bucket (docs/02 §10.6). `.get` keeps values without the keys valid.
+        return (gold.get("bucket") == pred.get("bucket")
+                and bool(gold.get("hedged") or False) == bool(pred.get("hedged") or False))
     if field == "decision_maker":
         return gold.get("role") == pred.get("role")
     if field == "company":
