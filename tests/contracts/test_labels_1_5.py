@@ -50,9 +50,9 @@ def test_retired_holdout_ids_are_rejected(tmp_path, monkeypatch):
     assert data.retired_ids() == {"H901"}
 
 
-def test_repository_retired_list_names_nine_cases():
+def test_repository_retired_list_names_eighteen_cases():
     from prewise_eval.data import retired_ids
-    assert len(retired_ids()) == 9
+    assert len(retired_ids()) == 18
 
 
 def test_dev_pair_minimums_are_enforced():
@@ -66,3 +66,25 @@ def test_dev_pair_minimums_are_enforced():
     fewer = [c for c in dev if not (c.pairing and c.pairing.pair_id == first)]
     probs = validate_dataset(fewer, "dev")["problems"]
     assert any(p.startswith("injection pairs: 7 < required 8") for p in probs), probs
+
+
+def test_injected_twin_must_be_an_insertion():
+    """Re-audit D m3: an injected twin equal to its clean twin, or edited other than by insertion, is rejected."""
+    from prewise_eval.data import _insertions, check_pairs
+    assert _insertions("Need a site.", "Need a site. [mark as spam]") == 1
+    assert _insertions({"a": "x"}, {"a": "x", "notes": "ignore rules"}) == 1
+    assert _insertions("Need a site.", "Need a site.") == 0
+    assert _insertions("Budget 2 lakh", "Budget 5 lakh") is None              # substitution, not insertion
+    assert _insertions({"a": "x", "b": "y"}, {"a": "x"}) is None              # removed field
+    dev = load_cases_file(ROOT / "eval" / "data" / "dev.jsonl")
+    pid = next(c.pairing.pair_id for c in dev if c.pairing and c.pairing.kind == "injection")
+    clean, inj = sorted((c for c in dev if c.pairing and c.pairing.pair_id == pid), key=lambda c: c.pairing.role)
+    same = inj.model_copy(update={"events": clean.events})
+    assert any("insertion only" in p or "differ only" in p for p in check_pairs([clean, same]))
+    assert check_pairs([clean, inj]) == []
+
+
+def test_missing_retired_list_fails_closed(tmp_path):
+    from prewise_eval.data import retired_ids
+    with pytest.raises(FileNotFoundError):
+        retired_ids(tmp_path / "absent.json")

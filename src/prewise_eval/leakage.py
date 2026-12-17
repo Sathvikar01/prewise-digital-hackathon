@@ -42,7 +42,9 @@ FP_KEY_ENV = "PREWISE_FP_KEY"
 SCHEME = "hmac-sha256"
 _KEY_CHECK_MSG = b"prewise holdout fingerprint key check v1"
 SHINGLE = 8
-_TOKEN = re.compile(r"\w+", re.UNICODE)
+# Words: \w plus combining marks, the Indic blocks (Devanagari to Sinhala, dandas excluded) and ZWJ/ZWNJ, so that
+# an Indic word with vowel signs or a virama is one token, not several (re-audit D m2).
+_TOKEN = re.compile(r"[\w\u0300-\u036f\u0900-\u0963\u0966-\u0dff\u200c\u200d]+", re.UNICODE)
 _SECRET = re.compile(r"AGE-SECRET-KEY-1[0-9A-Z]{20,}")
 _HOLDOUT_LINE = re.compile(r'"split"\s*:\s*"hold[\s_-]*out"|"(?:case_?id|id)"\s*:\s*"h[\s_-]?\d{3}"', re.I)
 

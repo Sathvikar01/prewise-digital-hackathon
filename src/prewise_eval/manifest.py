@@ -17,7 +17,8 @@ HARNESS_VERSION = "harness-1.1.0"
 # refuses and `check` fails when one is missing (audit m11; no silent skips).
 TRACKED = [
     "eval/data/dev.jsonl", "eval/data/holdout.jsonl.age", "eval/keys/holdout_recipient.txt",
-    "eval/holdout_fingerprints.json", "eval/pricing.yaml", "tests/fixtures/cases.jsonl",
+    "eval/holdout_fingerprints.json", "eval/holdout_retired.json", "eval/keys/fingerprint_key.age", "eval/pricing.yaml",
+    "tests/fixtures/cases.jsonl",
     "config/business_profile.yaml", "config/rubric.yaml", "config/policy.yaml", "config/templates.yaml",
     "config/transitions.yaml", "docs/labelling_guide.md",
     # the guards, the evaluator mutation runner and CI decide what "passes"; pyproject and the lock pin dependencies

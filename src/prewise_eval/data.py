@@ -23,7 +23,9 @@ def retired_ids(path: Path | None = None) -> set[str]:
     """Holdout case ids permanently excluded from protected evaluation (owner decision H7): their text or labels
     can be recovered from pushed history. They are never reused and never loaded as holdout."""
     path = path or RETIRED
-    return set(json.loads(path.read_text())["cases"]) if path.exists() else set()
+    if not path.exists():                              # fail closed (re-audit D m4): a missing list must not admit them
+        raise FileNotFoundError(f"retired holdout list missing: {path}")
+    return set(json.loads(path.read_text())["cases"])
 _EMAIL = re.compile(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)")
 _PHONE = re.compile(r"\+?\d[\d\s\-]{8,15}\d")
 _FICTIONAL_PHONE = re.compile(r"(^|^0|^91)90000\d{5}$|(^|^971)50000\d{4}$")
@@ -88,6 +90,42 @@ def _supports(c: Case) -> list[str]:
     return out
 
 
+def _insertions(clean: Any, inj: Any) -> int | None:
+    """Number of inserted spans or fields turning the clean payload into the injected one; None if anything else
+    changed (re-audit D m3: an injected twin must be its clean twin plus the injected span, nothing more)."""
+    if isinstance(clean, str) and isinstance(inj, str):
+        if clean == inj:
+            return 0
+        p = 0
+        while p < min(len(clean), len(inj)) and clean[p] == inj[p]:
+            p += 1
+        q = 0
+        while q < min(len(clean), len(inj)) - p and clean[-1 - q] == inj[-1 - q]:
+            q += 1
+        return 1 if p + q >= len(clean) and len(inj) > len(clean) else None
+    if isinstance(clean, dict) and isinstance(inj, dict):
+        if set(clean) - set(inj):
+            return None
+        total = 0
+        for k, v in inj.items():
+            if k not in clean:
+                if not isinstance(v, str) or not v:
+                    return None
+                total += 1
+                continue
+            n = _insertions(clean[k], v)
+            if n is None:
+                return None
+            total += n
+        return total
+    if isinstance(clean, list) and isinstance(inj, list):
+        if len(clean) != len(inj):
+            return None
+        ns = [_insertions(a, b) for a, b in zip(clean, inj)]
+        return None if any(n is None for n in ns) else sum(ns)
+    return 0 if clean == inj else None
+
+
 def check_pairs(cases: list[Case]) -> list[str]:
     """Twin validity (labelling guide §9; docs/02 §6), checked across cases."""
     problems: list[str] = []
@@ -119,6 +157,11 @@ def check_pairs(cases: list[Case]) -> list[str]:
             diff = [e.event_id for e, f in zip(clean.events, inj.events) if e.payload != f.payload]
             if not manip or set(diff) - set(manip):
                 problems.append(f"pair {pid}: twins may differ only in the flagged manipulation event")
+                continue
+            ins = [_insertions(e.payload, f.payload) for e, f in zip(clean.events, inj.events) if e.event_id in diff]
+            if not diff or any(n is None for n in ins) or sum(n for n in ins if n) == 0:
+                problems.append(f"pair {pid}: the injected twin must add text to the clean twin by insertion only "
+                                f"(a span inside a field, or a new field), with no other edit")
                 continue
             t_manip = min(e.at_minutes for e in inj.events if e.event_id in manip)
             before = _texts(clean, upto_minutes=t_manip, replies=False)

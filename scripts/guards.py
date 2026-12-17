@@ -67,7 +67,8 @@ def _check_fingerprints(f: Path) -> list[str]:
     return [] if ok else [f"holdout fingerprint file is not keyed HMAC-SHA256 digests only: {f.relative_to(ROOT)}"]
 
 
-EXPOSURE_REASONS = {"fingerprint_inversion", "label_in_history", "twin_of_exposed"}
+EXPOSURE_REASONS = {"fingerprint_inversion", "label_in_history", "twin_of_exposed", "label_profile_of_retired",
+                    "scenario_pointer_in_history", "withdrawn_replacement"}
 
 
 def _check_exposure(f: Path) -> list[str]:
