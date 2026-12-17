@@ -1,8 +1,12 @@
 """Label <-> system enquiry alignment (docs/02 §10.6): maximum-weight bipartite matching on the Jaccard
-overlap of inbound item sets (case event ids and reply ids), tie-broken by service category."""
+overlap of inbound item sets (case event ids and reply ids), tie-broken by service category.
+
+The matching is exact for any size (scipy's Hungarian solver, `linear_sum_assignment`). Remaining exact ties are
+broken deterministically by input order: label enquiries in label order, system enquiries in snapshot order
+(then enquiries seen only on inbound records, in record order)."""
 from __future__ import annotations
 
-import itertools
+from scipy.optimize import linear_sum_assignment
 
 from prewise_contracts.case import Case
 from prewise_contracts.snapshot import SystemSnapshot
@@ -30,7 +34,7 @@ def _category(snap_enq) -> str | None:
 
 
 def align(case: Case, snap: SystemSnapshot, item_of_key: dict[str, str]) -> dict[str, str | None]:
-    """label enquiry key -> system enquiry id (or None). Exact for <= 4 enquiries per side, greedy beyond."""
+    """label enquiry key -> system enquiry id (or None): a maximum-weight matching; zero-weight pairs stay unmatched."""
     labels = case.labels.enquiries
     sys_sets = system_item_sets(snap, item_of_key)
     sys_ids = list(sys_sets)
@@ -48,25 +52,10 @@ def align(case: Case, snap: SystemSnapshot, item_of_key: dict[str, str]) -> dict
     result: dict[str, str | None] = {lq.key: None for lq in labels}
     if not sys_ids:
         return result
-    if len(labels) <= 4 and len(sys_ids) <= 4:
-        best, best_w = None, -1.0
-        n, m = len(labels), len(sys_ids)
-        cols = list(range(m)) + [None] * n
-        for perm in set(itertools.permutations(cols, n)):
-            w = sum(W[i][j] for i, j in enumerate(perm) if j is not None)
-            if w > best_w + 1e-12:
-                best, best_w = perm, w
-        for i, j in enumerate(best or ()):
-            if j is not None and W[i][j] > 0:
-                result[labels[i].key] = sys_ids[j]
-        return result
-    pairs = sorted(((W[i][j], i, j) for i in range(len(labels)) for j in range(len(sys_ids))), reverse=True)
-    used_i, used_j = set(), set()
-    for w, i, j in pairs:
-        if w > 0 and i not in used_i and j not in used_j:
+    rows, cols = linear_sum_assignment(W, maximize=True)
+    for i, j in zip(rows, cols):
+        if W[i][j] > 0:
             result[labels[i].key] = sys_ids[j]
-            used_i.add(i)
-            used_j.add(j)
     return result
 
 

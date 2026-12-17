@@ -66,3 +66,33 @@ def test_fuzzy_names_for_location():
     assert value_matches("location", {"city": "New Delhi"}, {"city": "Delhi New"})       # token order
     assert value_matches("location", {"city": "Bengaluru"}, {"city": "Bengaluru."})
     assert not value_matches("location", {"city": "Pune"}, {"city": ""})
+
+
+# ------------------------------------------------------------------------------------------------ alignment
+def _align_inputs(label_sets, sys_sets):
+    from types import SimpleNamespace as NS
+    no_need = NS(need=NS(value=None))
+    case = NS(labels=NS(enquiries=[NS(key=f"q{i}", event_ids=sorted(s), fields=no_need) for i, s in enumerate(label_sets)]))
+    inbound = [NS(event_key=f"k{item}", enquiry_ids=[f"S{j}" for j, s in enumerate(sys_sets) if item in s])
+               for item in sorted(set().union(*sys_sets))]
+    snap = NS(enquiries=[NS(enquiry_id=f"S{j}", readings={}) for j in range(len(sys_sets))], inbound=inbound)
+    return case, snap, {f"k{i}": i for s in sys_sets for i in s}
+
+
+def test_alignment_is_maximum_weight_beyond_four_by_four():
+    """m7: a greedy matching takes q0-S0 (0.5) and leaves q1 unmatched; the maximum-weight matching is
+    q0-S1 (0.4) + q1-S0 (0.33). Three disjoint pairs make it 5 x 5 (the old code was greedy beyond 4 x 4)."""
+    from prewise_eval.alignment import align, jaccard
+    labels = [{0, 2, 4, 5}, {1, 2}, {10}, {11}, {12}]
+    system = [{0, 2}, {0, 3, 5}, {10}, {11}, {12}]
+    assert jaccard({0, 2, 4, 5}, {0, 2}) == 0.5 and jaccard(set(), set()) == 0.0
+    got = align(*_align_inputs(labels, system))
+    assert got == {"q0": "S1", "q1": "S0", "q2": "S2", "q3": "S3", "q4": "S4"}
+
+
+def test_alignment_leaves_zero_overlap_unmatched():
+    from prewise_eval.alignment import align, resolve_one
+    case, snap, iok = _align_inputs([{0}, {1}], [{0}, {7}])
+    assert align(case, snap, iok) == {"q0": "S0", "q1": None}
+    assert resolve_one(case, snap, iok, "S0") == "q0"
+    assert resolve_one(case, snap, iok, "S1") is None and resolve_one(case, snap, iok, None) is None
