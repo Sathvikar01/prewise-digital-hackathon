@@ -2,7 +2,7 @@
 
 | # | Launched (UTC) | Purpose | Result |
 |---|---|---|---|
-| P3-S1 | 2026-12-17 ~16:45 | Independent code review of `src/prewise/` and `scripts/run_parallel.py` (fresh context; given the code and the rule documents, not the author's conclusions) | 11 defects (5 confirmed by running code, 6 by reading). 10 fixed in `3870ee5` with regression tests. 1 kept by rule (R6, see below) |
+| P3-S1 | 2026-12-17 16:41:47 | Independent code review of `src/prewise/` and `scripts/run_parallel.py` (fresh context; given the code and the rule documents, not the author's conclusions) | 11 defects (5 confirmed by running code, 6 by reading). 10 fixed in `3870ee5` with regression tests. 1 kept by rule (R6, see below) |
 
 ## P3-S1 prompt (verbatim)
 

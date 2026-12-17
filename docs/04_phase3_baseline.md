@@ -56,14 +56,23 @@ timers: clarification 24 h -> re-score on what was stated (no LLM call); booking
 
 ## 4. Verification so far
 
-- `python -m pytest tests_pipeline -q`: 18 acceptance tests pass. They cover idempotent replay, Tier-A cross-channel merge, malformed-output repair, LLM, CRM and delivery exhaustion routes, verifier rejection and correction, the frozen money parser check, opt-out, the docs/02 §12 checks (multi-enquiry assignment, annotate-mode opt-out on a human-owned enquiry, every LLM call in exactly one agent run), sensitive handover with acknowledgement, the hot path to a booked meeting, the injection detector, code-enforced transitions and masked logs.
+- `python -m pytest tests_pipeline -q`: 25 tests pass: 18 acceptance tests and 7 regression tests for the independent review. They cover idempotent replay, Tier-A cross-channel merge, malformed-output repair, LLM, CRM and delivery exhaustion routes, verifier rejection and correction, the frozen money parser check, opt-out, the docs/02 §12 checks (multi-enquiry assignment, annotate-mode opt-out on a human-owned enquiry, every LLM call in exactly one agent run), sensitive handover with acknowledgement, the hot path to a booked meeting, the injection detector, code-enforced transitions and masked logs.
 - Plumbing run on all 110 dev cases with a scripted stand-in model (`tests_pipeline/stub_model.py`), through the frozen runner and `evaluate_case`: **0** driver errors, harness errors, I3, I4, I5, I7, I8, I15 or AUDIT violations. The remaining violations are semantic, as expected from a stub that reads nothing.
 - `scripts/run_parallel.py` is validated two ways:
   - the oracle scores 100 % with 0 violations through it;
   - on the stub, a serial `run_experiment` and the parallel run give identical aggregates except `cost_latency`, which is wall time.
 - `python scripts/guards.py`: 0 findings. `prewise-eval manifest check`: OK. The frozen suite (`python -m pytest -q`) passes.
 
+- **Independent review** (subagent P3-S1, `docs/logs/archive/phase3/subagents.md`) found 11 defects.
+  - 10 are fixed in `3870ee5`, with regression tests.
+  - R6 is kept by rule (labelling guide §8).
+  - R9 is partly fixed: Tier-B merge suggestions are not deferred.
+
 ## 5. Known limitations (baseline)
+
+- A later manipulation message is assigned to the most recently updated live enquiry (labelling guide §8). An older enquiry the message was really about keeps its pending timer and can still send (review R6).
+- Tier-B identifiers typed in text take part in merge suggestions before the agent marks them as not the lead's own (review R9, residual).
+- An attributed email reply from another contact (a role mailbox) is processed under the attributed enquiry's contact. Screening flags in that reply apply to that contact.
 
 - **No live results yet** (§6).
 - **No persistent database.** The CRM is in memory per case, which is what evaluation needs. Supabase or SQLite persistence for the demo is not built.

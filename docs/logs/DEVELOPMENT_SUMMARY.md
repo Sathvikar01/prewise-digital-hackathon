@@ -1,4 +1,4 @@
-# Development summary: Phase 0 to Phase 2
+# Development summary: Phase 0 to Phase 3
 
 This is the narrative record of the project from Phase 0 through Phase 2, in chronological order. Every statement comes from a primary record:
 - the verbatim archives in [`docs/logs/archive/`](archive/README.md);
@@ -394,4 +394,44 @@ The earlier part of this section described the state at the archive cut-off (202
 
 ## Phase 3: baseline implementation (in progress)
 
-See the Phase 3 section below; it is maintained as the phase proceeds.
+**Session:** started 2026-12-17 16:26:07 UTC by the Phase 2 orchestrator session with the owner's Phase 3 instructions ([archive/phase3/user_prompts.md](archive/phase3/user_prompts.md), Q1). The session started fresh: it holds no holdout material and read no holdout file. Branch: `claude/p3-baseline-pipeline`.
+
+### Decisions
+
+| Decision | Why |
+|---|---|
+| Copy the deterministic skeleton (identity, L1-L3, timers, snapshot) from the frozen rules, using the reference oracle's structure as a guide. The agent supplies all perception | The oracle encodes docs/02 §4-§7 exactly. The pipeline must not import it, so the rules were re-implemented in `src/prewise/` |
+| The verifier checks the agent's score against the rubric tier of the agent's own readings and judgements, and checks budget and timeline values against the frozen resolvers | Cross-field consistency and construct-then-verify. The agent corrects whichever side is wrong. No score is ever substituted |
+| No LLM call on timers. One shared scheduler listing per item | No redundant calls. Fault injection stays deterministic |
+| In-memory CRM with per-item rollback | The harness guard forbids file writes outside `log_dir`. The brief accepts SQLite-class stores. Persistence for the demo is deferred |
+| Pipeline tests in `tests_pipeline/` | The manifest hashes `tests/` and the CI workflow (I12). So these tests are not in CI. Adding them needs an owner-approved amendment |
+| `scripts/run_parallel.py` | The frozen runner is serial. The script calls the frozen `run_one` per case in worker processes and hands the results to the unmodified `run_experiment` and `save` |
+| Default model `claude-opus-5-5`, effort `low` (environment overridable) | Uses the strongest priced model, with low effort to limit latency and cost. Phase 4 track 4D compares cheaper models |
+
+### Blocker: no model credentials
+
+- The live transport needs `ANTHROPIC_API_KEY`.
+- Network secrets cannot hold keys for `api.anthropic.com`. The key must be an environment variable in the environment settings, and only a new session picks it up.
+- The orchestrator session was told at ~16:30 UTC.
+- **No live baseline run has been made.** No baseline metrics exist yet: no accuracy, hot recall, cost or latency figures.
+
+### Experiments and actual results (offline only)
+
+| Run | Pipeline | Transport | Result |
+|---|---|---|---|
+| Plumbing, 110 dev cases | `prewise.driver:make_pipeline` | scripted stub (reads nothing; need "unclear") | **0** driver errors, harness errors, I3, I4, I5, I7, I8, I15 and AUDIT violations. The semantic violations are expected from a stub, for example I17_CLARIFICATION_NOT_ELIGIBLE (73) and I17_FORBIDDEN_FINAL_STATUS (41). These are not baseline figures |
+| Runner equivalence | stub, serial `run_experiment` vs `run_parallel.py` | stub | Identical aggregates except `cost_latency` (wall time) |
+| Runner check | oracle | oracle | 100 % on every headline metric, 0 critical violations |
+
+### Failures and fixes
+
+- Reply attribution and annotate mode, found by the first acceptance tests: an opt-out reply was rejected because the verifier required the attributed enquiry, and annotate mode ignored contacts without targets. Fixed in `25f8fb8`.
+- Independent review P3-S1 ([archive/phase3/subagents.md](archive/phase3/subagents.md)): 11 findings. 10 are fixed in `3870ee5` with regression tests. R6 is kept by the labelling guide's rule.
+
+### Commits
+
+`5ae8500` pipeline · `25f8fb8` tests, parallel runner, fixes · `4a1fe72` docs and archive · `3870ee5` review fixes · later commits on the branch: archive updates. CI runs on every push to `claude/**`. The PR records the CI status.
+
+### DAG progress
+
+T3.1-T3.8 done (offline-verified). T3.9: the smoke run passed with the stub and the parallel runner is validated. **The live baseline is blocked on credentials.** T3.10 (failure analysis) waits for T3.9. T3.S is not started.
