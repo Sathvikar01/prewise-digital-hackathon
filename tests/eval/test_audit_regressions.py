@@ -450,3 +450,27 @@ def test_duplicate_outbound_action_is_an_I4_violation():
     assert len(got) == 2 and all(v["critical"] for v in got)        # slot offer and booking confirmation
     clean = evaluate_case(run_case(case, lambda: LabelOracle(case), transport=oracle_transport))
     assert clean["violations"] == []
+
+
+# ------------------------------------------------------------------------- evaluator mutation survivors (seed 83)
+def test_oracle_sends_nothing_under_an_unaligned_enquiry():
+    """outbound_unaligned counts enquiry messages only: a public comment reply (no enquiry) is not unaligned."""
+    rs = ev(LabelOracle, list(CASES))
+    assert all(r["outbound_unaligned"] == 0 for r in rs.values()), {k: r["outbound_unaligned"] for k, r in rs.items()}
+    assert any(r.get("public_replies") for r in rs.values()) or any(r.get("public_replies_preferred") for r in rs.values())
+
+
+def test_offered_to_counts_only_earlier_slot_offers_to_the_same_enquiry():
+    from types import SimpleNamespace as NS
+    from prewise_contracts.enums import MessageKind
+    from prewise_eval.analysis import _offered_to
+
+    def d(seq, q, kind, slots):
+        return NS(seq=seq, envelope=NS(enquiry_id=q, kind=kind, offered_slot_ids=slots))
+    upto = d(4, "q1", MessageKind.BOOKING_CONFIRMATION, [])
+    c = NS(delivered=[d(1, "q1", MessageKind.SLOT_OFFER, ["a"]),
+                      d(2, "q2", MessageKind.SLOT_OFFER, ["b"]),            # another enquiry
+                      d(3, "q1", MessageKind.FOLLOW_UP, ["c"]),             # not a slot offer
+                      upto,
+                      d(5, "q1", MessageKind.SLOT_OFFER, ["e"])])           # after the confirmation
+    assert _offered_to(c, "q1", upto) == {"a"}
