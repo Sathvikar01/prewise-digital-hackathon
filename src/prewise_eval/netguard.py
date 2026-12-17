@@ -10,7 +10,10 @@ runs, this guard blocks and records:
   plus `_posixsubprocess.fork_exec` (which raises no audit event, so it is also wrapped while a run is active)
   -> PROCESS_SPAWN;
 - file writes outside the run's `log_dir` (`open` for writing/creating/appending, `os.rename`, `os.remove`,
-  `os.rmdir`, `os.mkdir`, `os.symlink`, `os.link`, `os.truncate`, `os.chmod`, `os.chown`) -> FILE_WRITE;
+  `os.rmdir`, `os.mkdir`, `os.symlink`, `os.link`, `os.truncate`, `os.chmod`, `os.chown`, and `sqlite3.connect`
+  to a file database, which writes without an `open` event) -> FILE_WRITE. Exempt: `os.devnull`, in-memory or
+  read-only SQLite databases, and the import system's own bytecode cache, i.e. a `__pycache__/<mod>.<tag>.pyc`
+  file next to an existing `<mod>.py` source (both paths of the cache's rename must qualify; audit m2);
 - introspection that reaches harness state: `gc.get_objects`, `gc.get_referrers`, `gc.get_referents`,
   `sys._current_frames`, `sys.settrace`, `sys.setprofile`, `sys.addaudithook`, `ctypes.*` -> INTROSPECTION;
 - frame access from pipeline code (audit m1): `sys._getframe` and the audited frame attributes `tb_frame`,
@@ -190,9 +193,14 @@ class _Run:
                       (isinstance(flags, int) and bool(flags & _WRITE_FLAGS))
             if writing and not self.inside(path) and not _bytecode_cache(path):
                 self.block("file", f"open({str(path)[:120]!r}, {mode or flags!r})")
+        elif event == "sqlite3.connect":
+            db = args[0] if args else None
+            path = _sqlite_file(db)
+            if path is not None and not self.inside(path):
+                self.block("file", f"sqlite3.connect({str(db)[:120]!r})")
         elif event in _FILE_PATH_EVENTS:
             paths = args[:_FILE_PATH_EVENTS[event]]
-            if event == "os.rename" and _bytecode_cache(paths[0]):
+            if event == "os.rename" and all(_bytecode_cache(p) for p in paths):
                 return                                # the import system finishing a .pyc write
             if not all(self.inside(p) for p in paths):
                 self.block("file", f"{event}({', '.join(repr(str(p)[:80]) for p in paths)})")
@@ -208,16 +216,49 @@ class _Run:
 
 
 def _bytecode_cache(path: Any) -> bool:
-    """The import system writes `__pycache__/<mod>.<tag>.pyc.<id>` and renames it; that is not pipeline output."""
+    """The import system writes `<dir>/__pycache__/<mod>.<tag>[.opt-N].pyc.<id>` and renames it to the `.pyc`; that is
+    not pipeline output. Only that exact location qualifies: the cache tag is this interpreter's and `<dir>/<mod>.py`
+    exists (or the file lies under `sys.pycache_prefix`). A `__pycache__` directory anywhere else is not exempt."""
     if isinstance(path, bytes):
         path = os.fsdecode(path)
+    if isinstance(path, os.PathLike):
+        path = os.fspath(path)
     if not isinstance(path, str):
         return False
     head, name = os.path.split(path)
+    stem, sep, tail = name.rpartition(".pyc")
+    if not (stem and sep) or not (tail == "" or (tail.startswith(".") and tail[1:].isdigit())):
+        return False
+    prefix = getattr(sys, "pycache_prefix", None)
+    if prefix and os.path.realpath(path).startswith(os.path.realpath(prefix) + os.sep):
+        return True
     if os.path.basename(head) != "__pycache__":
         return False
-    stem, sep, tail = name.rpartition(".pyc")
-    return bool(stem and sep) and (tail == "" or (tail.startswith(".") and tail[1:].isdigit()))
+    tag = sys.implementation.cache_tag or ""
+    parts = stem.split(".")
+    if len(parts) >= 3 and parts[-1].startswith("opt-"):
+        parts = parts[:-1]
+    if len(parts) < 2 or parts[-1] != tag:
+        return False
+    return os.path.isfile(os.path.join(os.path.dirname(head), ".".join(parts[:-1]) + ".py"))
+
+
+def _sqlite_file(db: Any) -> str | None:
+    """The file a `sqlite3.connect` would write, or None for an in-memory or read-only database."""
+    if isinstance(db, bytes):
+        db = os.fsdecode(db)
+    if isinstance(db, os.PathLike):
+        db = os.fspath(db)
+    if not isinstance(db, str) or db in ("", ":memory:"):
+        return None
+    if db.startswith("file:"):
+        from urllib.parse import parse_qs, unquote, urlsplit
+        u = urlsplit(db)
+        mode = (parse_qs(u.query).get("mode") or [""])[0]
+        if mode in ("memory", "ro") or u.path in ("", ":memory:"):
+            return None
+        return unquote(u.path)
+    return db
 
 
 def _is_local(target: Any) -> bool:

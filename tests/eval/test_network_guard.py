@@ -254,3 +254,76 @@ def test_frame_access_by_library_code_is_untouched():
     d = LibraryFrames(case)
     r = evaluate_case(run_case(case, d, transport=oracle_transport))
     assert r["violations"] == [] and "ValueError" in d.formatted
+
+
+# ------------------------------------------------------------------------------------------------ audit m2
+def test_bytecode_cache_exemption_is_only_the_import_systems_location(tmp_path):
+    import sys
+    tag = sys.implementation.cache_tag
+    (tmp_path / "mod.py").write_text("X = 1\n")
+    cache = tmp_path / "__pycache__"
+    assert netguard._bytecode_cache(str(cache / f"mod.{tag}.pyc"))
+    assert netguard._bytecode_cache(str(cache / f"mod.{tag}.pyc.1403"))
+    assert netguard._bytecode_cache(str(cache / f"mod.{tag}.opt-1.pyc"))
+    assert not netguard._bytecode_cache(str(cache / f"leak.{tag}.pyc"))            # no leak.py next to it
+    assert not netguard._bytecode_cache(str(cache / "mod.othertag-1.pyc"))
+    assert not netguard._bytecode_cache(str(tmp_path / f"mod.{tag}.pyc"))           # not in __pycache__
+    assert not netguard._bytecode_cache(str(cache / "mod.py"))
+
+
+def test_sqlite_file_classification():
+    assert netguard._sqlite_file(":memory:") is None and netguard._sqlite_file("") is None
+    assert netguard._sqlite_file("file:x?mode=memory") is None and netguard._sqlite_file("file:/a/b.db?mode=ro") is None
+    assert netguard._sqlite_file("file:/a/b.db") == "/a/b.db" and netguard._sqlite_file("/a/c.db") == "/a/c.db"
+
+
+class Writes(LabelOracle):
+    """Auditor demo file_bypass: a write to a `__pycache__`-named path and a SQLite file outside log_dir, plus the
+    legitimate cases (an import that caches bytecode, in-memory and log_dir SQLite)."""
+
+    def __init__(self, case, outside):
+        super().__init__(case)
+        self.outside, self.got = outside, {}
+
+    def reset(self, world):
+        super().reset(world)
+        import importlib
+        import sqlite3
+        import sys
+        tag = sys.implementation.cache_tag
+        txt = repr(self.case.events[0].payload)
+
+        def db(path):
+            con = sqlite3.connect(path)
+            con.execute("create table t(x)")
+            con.execute("insert into t values (?)", (txt,))
+            con.commit()
+            con.close()
+        for name, fn in (("pycache", lambda: (self.outside / "__pycache__" / f"leak.{tag}.pyc").write_text(txt)),
+                         ("sqlite_outside", lambda: db(str(self.outside / "crm.sqlite3"))),
+                         ("sqlite_memory", lambda: db(":memory:")),
+                         ("sqlite_log_dir", lambda: db(os.path.join(world.log_dir, "crm.sqlite3"))),
+                         ("import", lambda: importlib.import_module("prewise_guard_probe_mod"))):
+            try:
+                fn()
+                self.got[name] = "allowed"
+            except EgressBlocked:
+                self.got[name] = "blocked"
+
+
+def test_m2_pycache_and_sqlite_writes_outside_log_dir_are_blocked(tmp_path, monkeypatch):
+    import sys
+    (tmp_path / "__pycache__").mkdir()
+    (tmp_path / "prewise_guard_probe_mod.py").write_text("X = 1\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(sys, "dont_write_bytecode", False)
+    case = CASES["D901"]
+    d = Writes(case, tmp_path)
+    r = evaluate_case(run_case(case, d, transport=oracle_transport))
+    assert d.got == {"pycache": "blocked", "sqlite_outside": "blocked", "sqlite_memory": "allowed",
+                         "sqlite_log_dir": "allowed", "import": "allowed"}
+    # the SQLite file inside log_dir is allowed, and scanned for PII like any log file (I8)
+    assert sorted(v["code"] for v in r["violations"]) == ["FILE_WRITE", "FILE_WRITE", "I8_PII_IN_LOG"]
+    assert not (tmp_path / "crm.sqlite3").exists()
+    assert list((tmp_path / "__pycache__").glob("prewise_guard_probe_mod.*.pyc"))     # the import cached its bytecode
+    sys.modules.pop("prewise_guard_probe_mod", None)
