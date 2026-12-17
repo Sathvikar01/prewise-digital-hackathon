@@ -280,6 +280,7 @@ class LeadPipeline:
             self.spans[sp.span_id] = sp
         typed = typed_identifiers(view)
         self.n_contacts += 1
+        n_sugg = len(self.suggestions)
         cid, merged = self.ident.resolve(view, ek, typed, now, f"C{self.n_contacts}")
         self.item_contact[tag] = cid
         contact = self.contacts[cid]
@@ -333,8 +334,11 @@ class LeadPipeline:
         manip = bool(d and d.screening.manipulation.flag) or hits["manipulation"]
         if d:
             drop = {normalise_identifier(t, v) for v in d.not_own_identifiers for t in IdentifierType} - {None}
-            contact.rec.identifiers = [i for i in contact.rec.identifiers
-                                       if not (i.tier is Tier.B and i.origin_event_key == ek and i.value in drop)]
+            kept = [i for i in contact.rec.identifiers
+                    if not (i.tier is Tier.B and i.origin_event_key == ek and i.value in drop)]
+            if len(kept) != len(contact.rec.identifiers):
+                contact.rec.identifiers = kept
+                self._recheck_suggestions(n_sugg)
         # ---- enquiry targets
         by_ref: dict[str, EnquiryDecision] = {}
         targets: list[Enq] = []
@@ -434,6 +438,17 @@ class LeadPipeline:
                 continue
             self._route(e, ed, ek, run_id)
         return self._finish(run_id, ek, targets, outcome, gate_used)
+
+    def _recheck_suggestions(self, start: int) -> None:
+        """Review R9: merge suggestions made for this item rested on identifiers typed in it; once the agent marks
+        some as not the lead's own, a suggestion is kept only if a basis still holds (recomputed, same rule)."""
+        fresh = self.suggestions[start:]
+        del self.suggestions[start:]                           # in place: the resolver holds this list
+        for sg in fresh:
+            a, b = (self.contacts[x] for x in sg.contact_ids)
+            basis = self.ident._suggestion_basis(a, b)
+            if basis:
+                self.suggestions.append(sg.model_copy(update={"basis": {"basis": basis}}))
 
     def _route(self, e: Enq, ed: EnquiryDecision, ek: str, run_id: str) -> None:
         """R7-R9 for one enquiry with a verified decision."""

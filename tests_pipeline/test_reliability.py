@@ -314,3 +314,31 @@ def test_real_score_error_is_still_reported_with_a_quantity_error(make):
     p.ingest(Source.WEBSITE_FORM, web_form("w1", WARM_MSG))
     run = p.snapshot().agent_runs[0]
     assert "SCORE_INCONSISTENT_WITH_RUBRIC" in _codes(run) and "BUDGET_RESOLVER_MISMATCH" in _codes(run)
+
+
+# ---------------------------------------------------------------- review residual R9
+def test_review9_not_own_identifier_does_not_leave_a_merge_suggestion(make):
+    first = decision([enquiry("new", ["m1.s1"], budget=(100000, 100000, "m1.s2"), action="ask_clarification",
+                              fields=["timeline"])])
+    other = decision([enquiry("new", ["m2.s1"], need="mobile_app", action="ask_clarification", fields=["budget"])])
+    other["not_own_identifiers"] = ["asha@lotus.example"]
+    p, w = make([first, other])
+    p.ingest(Source.WEBSITE_FORM, web_form("w1", WARM_MSG))
+    p.ingest(Source.INSTAGRAM_DM, ig_dm("d1", "We need an app. My agency contact is asha@lotus.example, she "
+                                              "referred me.", handle="ravi.k"))
+    s = p.snapshot()
+    assert len([c for c in s.contacts if c.merged_into is None]) == 2
+    ravi = next(c for c in s.contacts if any(i.value == "ravi.k" for i in c.identifiers))
+    assert not any(i.value == "asha@lotus.example" for i in ravi.identifiers)
+    assert s.merge_suggestions == []
+
+
+def test_review9_suggestion_with_an_own_identifier_is_kept(make):
+    first = decision([enquiry("new", ["m1.s1"], budget=(100000, 100000, "m1.s2"), action="ask_clarification",
+                              fields=["timeline"])])
+    other = decision([enquiry("new", ["m2.s1"], need="mobile_app", action="ask_clarification", fields=["budget"])])
+    p, w = make([first, other])
+    p.ingest(Source.WEBSITE_FORM, web_form("w1", WARM_MSG))
+    p.ingest(Source.INSTAGRAM_DM, ig_dm("d1", "We need an app. Write to me at asha@lotus.example", handle="ravi.k"))
+    s = p.snapshot()
+    assert [x.basis for x in s.merge_suggestions] == [{"basis": "claimed_identifier"}]
