@@ -71,7 +71,7 @@ Report: [audit_datasets.md](audit_datasets.md) (holdout details withheld; unreda
 | N10 counts | Fixed: counting rules written in `holdout_stats.json` and docs/03 §5; counts regenerated | `99eef6c`, docs/03 | `scripts/holdout_stats.py` |
 | N11 identifier reuse | Fixed on the dev side (phones, a name, a company); holdout-internal reuse accepted (recorded in the companion) | `99eef6c` | dev diff: events and derived only, no score or route change |
 | N12 similar scenarios across splits | Accepted limitation (docs/03 §8): dev tuning may transfer to the holdout more than real variety would | docs/03 | — |
-| N13 unreachable local blobs | Pruned before the final push (`git gc --prune=now` after expiring reflogs) | — | `git fsck --unreachable`: none |
+| N13 unreachable local blobs | Pruned on 2026-12-17 after the last subagent finished: audit worktrees removed, reflogs expired, `git gc --prune=now` | — | `git fsck --unreachable --no-reflogs`: 88 before, 0 after (final_verification.md) |
 | N14 auditor's tool-result slip | Covered by the M4 cleanup | — | — |
 
 **Owner decisions applied (Phase 2 audit resolution):**
@@ -98,7 +98,7 @@ ready to freeze.
 | m2 shingle tokenizer splits Indic words | `_TOKEN` keeps combining marks and Indic ranges | `775060e` | `test_indic_words_are_single_tokens` |
 | m3 pair validator weaker than guide §9 | Injected twin must equal the clean twin plus inserted text only | `775060e` | `test_injected_twin_must_be_an_insertion` |
 | m4 retired-id guard fails open; list not pinned | Missing list raises; list and key are in the manifest | `775060e` | `test_missing_retired_list_fails_closed` |
-| m5 unreachable objects still in the local store | Stashes dropped, reflogs expired, `git gc --prune=now` after all worktrees were idle (local store only; GitHub never had these objects) | — | development_log, final verification |
+| m5 unreachable objects still in the local store | No stashes remained; audit worktrees removed, reflogs expired, `git gc --prune=now` once no agent was running (local store only; GitHub never had these objects) | — | `git fsck --unreachable --no-reflogs`: 88 before, 0 after |
 | m6 tracked docs give label hints about replacement cases | label_review §10 rewritten with counts and rules only | this commit | label_review §10 |
 | m7 identifier shared across splits | Renamed on the holdout side inside the sealed file; cross-split identity check added to `near_duplicates.py` | `775060e`, `a0adc9c` | 0 shared identities |
 | m8 within-dev near-duplicate (D100 ~ D101/D102) | Resolved by the D101–D104 re-authoring | `ecb5248` | near-duplicate check |
@@ -152,4 +152,21 @@ An independent re-check of `harness-1.2.0` before the freeze (archived with the 
 - `selftest --cases <committed 110-case dev> --split dev --gate oracle`: 110 cases, 0 oracle violations; 43 of 45 non-equivalent mutants killed by their expected detector (rate 0.956). M16 and M21 survive (known dev coverage gap; the fixtures cover them).
 - Kill matrix, new mutants (fixtures and dev): M44, M45 and M46 killed by their expected detectors.
 - `scripts/guards.py`: 86 tracked files checked, 0 findings.
+
+## Dataset re-check (n1–n8)
+
+Report: `recheck_datasets.md` (redacted; unredacted in the encrypted companion, section G). Verdict at `238375e`:
+**ready to freeze**, no blocker or major; the independent relabel of the nine current replacements and D101–D104
+agreed in full with the stored labels.
+
+| Finding | Resolution | Commit | Evidence |
+|---|---|---|---|
+| n1 coarse structural hints about holdout cases in tracked docs | docs/03 §8 sentence about one holdout pair replaced by a count-level statement; three more retained-case lines withheld in `reaudit_datasets.md` | `77106a9` | — |
+| n2 stale figures and broken references | docs/03 keyed-scan record has date and blob count; near-duplicate figure 12; §4/§5 references fixed; `final_verification.md` written; N13/m5 rows updated; duplicated phrase removed; `eval/holdout_stats.json` pinned in the manifest | `77106a9`, `a34e8b4`, `4e7e54b`, this commit | `manifest check` |
+| n3 unreachable local objects include one holdout 8-word run | Pruned (see m5) | — | `git fsck --unreachable --no-reflogs`: 0 |
+| n4 retired-profile check exact-match only and recorded against v2 only | Run against both retired revisions (`bdd4392`, `5d540ab`): 0 matches. The re-check's 24-field distance measure found the closest current case 3 fields from any retired profile. A minimum-distance floor is not added: a floor would need an arbitrary threshold and the quotas force shared fields | — | docs/03 §4 |
+| n5 retained-case similarity understated | docs/03 §8 states 12 above p90, three above p95, the closest closer than any dev pair, and 20 of 41 above p90 on at least one of four measures | `77106a9` | docs/03 §8 |
+| n6 template-level resemblance of new cases to dev | Recorded in docs/03 §8; not a near-copy on any measure | `77106a9` | — |
+| n7 fewer holdout cases exercise the security route | Recorded in docs/03 §8 (holdout pair coverage) | `77106a9` | `eval/holdout_stats.json` situations |
+| n8 the v3→v4 stats diff lets a reader estimate the label mix of the nine new cases | Accepted: aggregate counts are published by design (docs/03 §5); no case-level value follows from them | — | — |
 

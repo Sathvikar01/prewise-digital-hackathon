@@ -16,6 +16,8 @@ Everything that decided something is preserved here and in the archived reviews 
 | Independent audits (T2.7): harness (verbatim), datasets (holdout details withheld) | `docs/logs/phase2/audit_harness.md`, `audit_datasets.md` |
 | Audit resolutions | `docs/logs/phase2/audit_resolutions.md` |
 | Re-audits of the revised harness and datasets | `docs/logs/phase2/reaudit_harness.md`, `reaudit_datasets.md` |
+| Pre-freeze re-checks of both components | `docs/logs/phase2/recheck_harness.md`, `recheck_datasets.md` |
+| Final verification: commands and actual outputs | `docs/logs/phase2/final_verification.md` |
 | Case-level holdout detail: corrections, replacement adjudication, unredacted dataset audit (encrypted to the holdout recipient) | `eval/review/holdout_review.md.age` |
 | Second labels and agreement for the dev set | `eval/review/dev_second_labels.jsonl`, `eval/review/agreement_dev*.json` |
 
@@ -34,6 +36,10 @@ Everything that decided something is preserved here and in the archived reviews 
 | T2.7 | Dataset audit fixes: keyed fingerprints, labels-1.5.0, encrypted companion | `claude/p2-datasets` | `0578ea4`, `99eef6c`, `bdd4392`, `cdc06d9` | datasets PR | keyed scan 0 findings |
 | T2.7 | Owner decisions H7/H8: retired ids, holdout v3, dev 110 | `claude/p2-datasets` | `b801426`, `1329066`, `5d540ab`, `bcedd66` | datasets PR | holdout 50, dev 110, 8 injection / 6 no-reply dev pairs |
 | T2.7 | Integration, final runs, freeze-candidate manifest | `claude/p2-datasets` | `d5a659a`, `96d5f41`, `e3d928e`, `169e002`, `ec544a3` | datasets PR | CI green |
+| T2.7 | Harness re-audit fixes: duplicates (I4), two-sided I10C, run attribution, ledger witness, guarded reads; harness-1.2.0 | `claude/p2-audit-harness-fixes` | `55bf55d`, `b0f9569`, `38a2e53`, `5d1d1e4`, `d9339c8` | harness-fixes PR | fixture selftest 42/42 non-equivalent killed |
+| T2.7 | Dataset re-audit fixes: tooling (m2–m4, near-duplicate gate), D101–D104 re-authored, holdout v4 (18 retired ids) | `claude/p2-datasets` | `775060e`, `ecb5248`, `a0adc9c`, `4fe6fe0` | datasets PR | keyed history scan 0; blind agreement 9/9 and 4/4 |
+| T2.7 | Harness re-check fixes (N-1..N-9) | `claude/p2-audit-harness-fixes` | `518664c`, `a34e8b4`, `af2756e` | harness-fixes PR | fixture selftest 45/45 non-equivalent killed |
+| T2.7 | Re-check archives, dataset re-check resolutions, merges, freeze candidate 3 | `claude/p2-datasets` | `7df66d7`, `77106a9`, `4e7e54b`, `f33d1eb` | datasets PR | final_verification.md |
 | Freeze | Final evaluation-harness PR to `main` | `claude/laughing-euler-5v7x4d` | branch tip | final PR | awaiting owner approval |
 
 ## 2. Chronology
