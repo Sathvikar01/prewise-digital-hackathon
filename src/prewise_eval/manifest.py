@@ -11,7 +11,7 @@ from prewise_contracts import CONTRACTS_VERSION
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "eval" / "MANIFEST.json"
-HARNESS_VERSION = "harness-1.1.0"
+HARNESS_VERSION = "harness-1.2.0"
 # Everything a result depends on, except production tunables (config/tunables.yaml), which the pipeline under
 # test may change between runs without changing what the results mean. Every TRACKED file must exist: `write`
 # refuses and `check` fails when one is missing (audit m11; no silent skips).

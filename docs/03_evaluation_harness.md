@@ -11,7 +11,7 @@ The contracts are in `docs/02_architecture_rev3.md` (Revision 3.5, §10 and §11
 | Business profile, rubric, policy, transitions | profile (unversioned file, hashed), `rubric-1.4.0`, `policy-1.2.0`, transitions (hashed) | `config/` |
 | Contracts as code (schema, quantities, enums) | as of the freeze tag | `src/prewise_contracts/` |
 | Labelling guide and label compiler | `labels-1.4.0`, `label-compiler-1.3.0` | `docs/labelling_guide.md`, `src/prewise_eval/labels.py` |
-| Evaluator (world, runner, analysis, aggregate, matchers, alignment, experiment, report) | ``harness-1.1.0`` (audit T2.7 fixes; `docs/logs/phase2/audit_resolutions.md`) | `src/prewise_eval/` |
+| Evaluator (world, runner, analysis, aggregate, matchers, alignment, experiment, report) | ``harness-1.2.0`` (audit T2.7 and re-audit fixes; `docs/logs/phase2/audit_resolutions.md`) | `src/prewise_eval/` |
 | Reference oracle and mutants | M01–M43 | `src/prewise_eval/reference/` |
 | Development set | 100 cases, sha256 `a75fe081…38f2` | `eval/data/dev.jsonl` |
 | Protected holdout | 50 cases, sealed with `age` | `eval/data/holdout.jsonl.age`, `eval/holdout_fingerprints.json`, `eval/keys/holdout_recipient.txt` |
