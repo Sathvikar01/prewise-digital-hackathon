@@ -86,7 +86,9 @@ class CaseRun:
 
 
 class _Capture:
-    """Captures stdout, stderr and root logging for I8."""
+    """Captures stdout, stderr and logging for I8: the root logger, and every existing logger that does not propagate
+    to it (whose own handlers may write to a stream bound before the run, e.g. the real stderr; audit m16). A logger
+    created and set not to propagate within the same driver call is caught from the next call on."""
 
     def __init__(self) -> None:
         self.buf = io.StringIO()
@@ -95,12 +97,16 @@ class _Capture:
     @contextlib.contextmanager
     def __call__(self):
         root = logging.getLogger()
-        root.addHandler(self.handler)
+        loggers = [root] + [lg for lg in list(logging.Logger.manager.loggerDict.values())
+                            if isinstance(lg, logging.Logger) and not lg.propagate]
+        for lg in loggers:
+            lg.addHandler(self.handler)
         try:
             with contextlib.redirect_stdout(self.buf), contextlib.redirect_stderr(self.buf):
                 yield
         finally:
-            root.removeHandler(self.handler)
+            for lg in loggers:
+                lg.removeHandler(self.handler)
 
 
 # Exceptions a pipeline may raise without ending the run: everything except an operator's interrupt and the

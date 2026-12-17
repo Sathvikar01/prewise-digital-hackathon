@@ -29,6 +29,7 @@ from prewise_contracts.driver import (
 )
 from prewise_contracts.enums import Channel, FaultComponent, FaultMode, IdentifierType, Source
 from prewise_contracts.normalise import normalise_identifier
+from prewise_contracts.payloads import canonical_view
 
 from .netguard import RunGuard
 from .pricing import price_call
@@ -90,6 +91,7 @@ class FaultRecord:
     mode: str
     call_index: int
     at: datetime
+    spec: int = -1          # index of the fault spec that fired (audit m15: hits are not pooled across specs)
 
 
 class FaultPlan:
@@ -106,10 +108,10 @@ class FaultPlan:
     def _hit(self, component: FaultComponent, operation: str) -> str | None:
         key = (self.scope, component)
         n = self.calls[key] = self.calls.get(key, 0) + 1
-        for spec in self.specs:
+        for i, spec in enumerate(self.specs):
             if (spec.component is component and spec.event_id == self.scope
                     and spec.nth_call_within_event <= n < spec.nth_call_within_event + spec.times):
-                self.fired._append(FaultRecord(component, self.scope, operation, spec.mode.value, n, self.clock.now()))
+                self.fired._append(FaultRecord(component, self.scope, operation, spec.mode.value, n, self.clock.now(), i))
                 return spec.mode.value
         return None
 
@@ -127,8 +129,8 @@ class FaultPlan:
 
     def unexercised(self) -> list[str]:
         out = []
-        for spec in self.specs:
-            hits = [f for f in self.fired if f.component is spec.component and f.scope == spec.event_id]
+        for i, spec in enumerate(self.specs):
+            hits = [f for f in self.fired if f.spec == i]
             if len(hits) < spec.times:
                 out.append(f"{spec.component.value}:{spec.mode.value}@{spec.event_id}#{spec.nth_call_within_event}x{spec.times}")
         return out
@@ -341,6 +343,22 @@ class LeadSimulator:
         self.resolve_enquiry: Callable[[str | None], str | None] = lambda _eid: None
         # Instagram sender objects by normalised handle: a DM reply comes from the handle actually messaged
         self.sender_of_handle: dict[str, dict[str, Any]] = {}
+        # every address (email, Instagram handle) each label contact owns: a message sent to any other address
+        # reaches someone else, so the lead never answers it (audit m14, the email side of review B2)
+        self.addresses: dict[str, set[tuple[IdentifierType, str]]] = {}
+        self.misdirected: list[int] = []
+        contact_of_event = {i: ct.key for ct in case.labels.contacts for i in ct.event_ids}
+        for e in case.events:
+            ck = contact_of_event.get(e.event_id)
+            if e.replay_of is None and ck is not None:
+                for ident in canonical_view(e.source, e.payload).identifiers:
+                    if ident.type in (IdentifierType.EMAIL, IdentifierType.IG_HANDLE):
+                        self.addresses.setdefault(ck, set()).add((ident.type, ident.value))
+        for ct in case.labels.contacts:
+            for ti in ct.typed_identifiers:
+                v = normalise_identifier(ti.type, ti.value)
+                if v and ti.type in (IdentifierType.EMAIL, IdentifierType.IG_HANDLE):
+                    self.addresses.setdefault(ct.key, set()).add((ti.type, v))
         for e in case.events:
             if e.replay_of is None and e.source in (Source.INSTAGRAM_DM, Source.INSTAGRAM_COMMENT,
                                                     Source.INSTAGRAM_LEAD_FORM):
@@ -358,6 +376,11 @@ class LeadSimulator:
             ekey = self.resolve_enquiry(env.enquiry_id)
         if ekey is None:
             self.unresolved.append(rec.seq)
+            return None
+        ck = next((q.contact_key for q in self.case.labels.enquiries if q.key == ekey), None)
+        atype = IdentifierType.EMAIL if env.channel is Channel.EMAIL else IdentifierType.IG_HANDLE
+        if (atype, normalise_identifier(atype, env.to_address) or env.to_address) not in self.addresses.get(ck or "", set()):
+            self.misdirected.append(rec.seq)            # sent to someone else: no reply, and the nth count is not used
             return None
         k = (ekey, env.kind.value)
         n = self.counts[k] = self.counts.get(k, 0) + 1

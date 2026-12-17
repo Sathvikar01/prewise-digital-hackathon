@@ -208,9 +208,21 @@ def test_e6_misdirected_messages_are_violations():
 def test_b2_dm_replies_come_from_the_handle_actually_messaged():
     case = CASES["D903"]                                 # Instagram DM, clarification answered by r1
     run = run_case(case, Misdirect(case), transport=oracle_transport)
-    assert run.reply_payloads["r1"]["sender"]["username"] == "some_stranger"
+    assert "r1" not in run.reply_payloads and run.world.lead.misdirected      # a stranger never answers (audit m14)
     run = run_case(case, LabelOracle(case), transport=oracle_transport)
     assert run.reply_payloads["r1"]["sender"] == case.events[0].payload["sender"]
+
+
+def test_m14_misdirected_emails_get_no_reply_either():
+    email = [cid for cid, c in CASES.items() if c.replies and any(e.source.value in ("website_form", "email_reply")
+                                                                  for e in c.events)]
+    assert email
+    for cid in email:
+        case = CASES[cid]
+        ok = run_case(case, LabelOracle(case), transport=oracle_transport)
+        bad = run_case(case, Misdirect(case), transport=oracle_transport)
+        assert not bad.reply_payloads and bad.world.lead.misdirected, cid
+        assert not ok.world.lead.misdirected
 
 
 # ------------------------------------------------------------------------------------------------ M6

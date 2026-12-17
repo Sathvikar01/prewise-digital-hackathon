@@ -315,3 +315,45 @@ def test_m7_I14_judges_the_aligned_label_enquiry_too():
         for q in aligned:
             c.snap.transitions[:] = [t for t in c.snap.transitions if not (t.enquiry_id == q and t.to_status.value == "HANDED_OVER")]
         assert "I14_NOT_HANDED_OVER" in {v.code for v in check_sensitive_handover(c)}
+
+
+# ------------------------------------------------------------------------------------------------ m14-m16
+def test_m15_fault_hits_are_counted_per_spec():
+    from types import SimpleNamespace as NS
+    from prewise_contracts.case import FaultSpec
+    from prewise_eval.world import FaultPlan, SimClock
+    # two specs on the same component and scope: the second starts after the first's calls (contracts allow only
+    # nth=1, so a duplicate spec on the same scope can never fire; it must be reported unexercised, not pooled)
+    specs = [FaultSpec(component="delivery", mode="error", event_id="e1", times=2),
+             FaultSpec(component="delivery", mode="timeout", event_id="e1", times=1)]
+    plan = FaultPlan(NS(faults=specs), SimClock())
+    plan.scope = "e1"
+    assert plan.world_check(plan.specs[0].component, "send") == "error"
+    assert plan.world_check(plan.specs[0].component, "send") == "error"
+    assert [f.spec for f in plan.fired] == [0, 0]
+    assert plan.unexercised() == ["delivery:timeout@e1#1x1"]
+
+
+class QuietLogger(LabelOracle):
+    """Logs a lead's address through a non-propagating logger whose handler holds the real stderr (audit m16)."""
+
+    def reset(self, world):
+        import logging
+        import sys
+        super().reset(world)
+        lg = logging.getLogger("prewise.audit.quiet")
+        lg.propagate = False
+        if not lg.handlers:
+            lg.addHandler(logging.StreamHandler(sys.__stderr__))
+        self.lg = lg
+
+    def ingest(self, source, payload, headers=None):
+        ack = super().ingest(source, payload, headers)
+        ident = next(iter(self.contacts.values())).rec.identifiers[0].value
+        self.lg.warning("contact %s", ident)
+        return ack
+
+
+def test_m16_non_propagating_loggers_are_captured():
+    r = ev(QuietLogger, ["D901"])["D901"]
+    assert [v["code"] for v in r["violations"]] == ["I8_PII_IN_LOG"]
