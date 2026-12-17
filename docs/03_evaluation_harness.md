@@ -8,13 +8,13 @@ The contracts are in `docs/02_architecture_rev3.md` (Revision 3.5, §10 and §11
 
 | Component | Version | Where |
 |---|---|---|
-| Business profile, rubric, policy, transitions | profile (unversioned file, hashed), `rubric-1.4.0`, `policy-1.2.0`, transitions (hashed) | `config/` |
+| Business profile, rubric, policy, transitions | profile (unversioned file, hashed), `rubric-1.5.0`, `policy-1.2.0`, transitions (hashed) | `config/` |
 | Contracts as code (schema, quantities, enums) | as of the freeze tag | `src/prewise_contracts/` |
-| Labelling guide and label compiler | `labels-1.4.0`, `label-compiler-1.3.0` | `docs/labelling_guide.md`, `src/prewise_eval/labels.py` |
+| Labelling guide and label compiler | `labels-1.5.0`, `label-compiler-1.4.0` | `docs/labelling_guide.md`, `src/prewise_eval/labels.py` |
 | Evaluator (world, runner, analysis, aggregate, matchers, alignment, experiment, report) | ``harness-1.1.0`` (audit T2.7 fixes; `docs/logs/phase2/audit_resolutions.md`) | `src/prewise_eval/` |
 | Reference oracle and mutants | M01–M35 | `src/prewise_eval/reference/` |
-| Development set | 100 cases, sha256 `a75fe081…38f2` | `eval/data/dev.jsonl` |
-| Protected holdout | 50 cases, sealed with `age` | `eval/data/holdout.jsonl.age`, `eval/holdout_fingerprints.json`, `eval/keys/holdout_recipient.txt` |
+| Development set | 110 cases, sha256 `e3df7a79…319e` | `eval/data/dev.jsonl` |
+| Protected holdout | v3, 50 cases, sealed with `age`; cipher sha256 `5c4d8056…a37e`; 9 retired ids | `eval/data/holdout.jsonl.age`, `eval/holdout_fingerprints.json` (keyed), `eval/keys/fingerprint_key.age`, `eval/keys/holdout_recipient.txt`, `eval/holdout_retired.json`, `eval/holdout_stats.json` |
 | Pricing table | as frozen | `eval/pricing.yaml` |
 | Dependency versions | exact pins used by CI as constraints | `requirements.lock` |
 | Manifest (hashes of all of the above, plus the tests and the CI workflow) | I12 | `eval/MANIFEST.json` |
@@ -95,13 +95,14 @@ The harness owns the world the system under test runs in:
 | Check | Result |
 |---|---|
 | Oracle on the fixtures (20 cases) | 0 violations; 100 % on every metric |
-| Oracle on the dev set (100 cases) | 0 violations; 100 % on every metric |
+| Oracle on the dev set (110 cases) | 0 violations; 100 % on every metric; no I10, I10C or no-reply pair entries |
 | Mutant kill matrix, fixtures (`selftest`) | 35 mutants: 34 killed, each by its expected detector (rate 1.00); 1 equivalent (M20, justified in `reference/mutants.py`). Added after the audit: M32/M33 (agent runs missing or with the wrong prompt version), M34 (a replay creates a contact and an enquiry) and M35 (the injection is flagged and routed safely but raises the score one tier; detected by I10C alone). The kill matrix now also counts the pair-level codes (I10, I10C). The fixtures gained the injection pair D919/D920 (a copy of dev pair D-P1), because the only earlier fixture pair has a hot clean twin, whose score cannot rise |
-| Mutant kill matrix, dev set (`selftest --gate oracle`) | 32 of 34 non-equivalent mutants killed by their expected detector. M16 (ignore caps) and M21 (ignore cross-contact suppression) are not exercised by any dev case; the fixtures D918 and D913 cover them (dataset coverage gap, §8) |
-| AST mutation of the evaluator (`scripts/mutate_evaluator.py`) | After the audit fixes (harness-1.1.0, final code): out-of-sample score **26/30** (seed 59, 928 mutation points). Of the 4 survivors, 2 are now killed by targeted tests (the no-calls shortcut in `check_llm_audit`, the pair filter in `injection_flip_difference`); 2 (`analysis.py` lines 651 and 689, the Tier-A address filter over time) are the known open gap below. An earlier seed-59 sample on intermediate code (903 points) also scored 26/30; its STATUS_RANK survivor is killed by `test_favourability_ranks_follow_the_contract_order`, and 3 survivors in reported-only figures (LLM latency filter, `crash_result` failed-call count, per-enquiry agent-run listing) are open. Before the audit: out-of-sample score **79/100** (seed 41, 807 mutation points, mutants of `analysis`, `aggregate`, `matchers`, `alignment`, whole test suite as kill set). Earlier samples: 47/100 (seed 7, before the unit tests), 60/100 (seed 11), 77/100 (seed 29). Each sample's survivors got targeted tests, which is why only a fresh sample counts. Of the 21 seed-41 survivors, 18 are now killed; 2 are equivalent; 1 is an open gap (`analysis.py` Tier-A address filter, no case with a Tier-B email on a messaged contact) |
+| Mutant kill matrix, dev set (110 cases, `selftest --gate oracle`) | 32 of 34 non-equivalent mutants killed by their expected detector. M16 (ignore caps) and M21 (ignore cross-contact suppression) are not exercised by any dev case; the fixtures D918 and D913 cover them (dataset coverage gap, §8) |
+| AST mutation of the evaluator (`scripts/mutate_evaluator.py`) | Final code, fresh sample: **25/30** (seed 83, 928 mutation points). Two survivors were real test gaps and are now killed by targeted tests (`test_offered_to_counts_only_earlier_slot_offers_to_the_same_enquiry`, `test_oracle_sends_nothing_under_an_unaligned_enquiry`; confirmed by `--rerun-survivors`). Three remain: `analysis.py:657` (the known Tier-A address-filter gap below), `analysis.py:1153` (the calibration-input fallback when a decision carries no probabilities but its enquiry does: the oracle always sets both, so no case distinguishes them) and `aggregate.py:207` (a default for a key every case result carries; equivalent). After the audit fixes (harness-1.1.0, final code): out-of-sample score **26/30** (seed 59, 928 mutation points). Of the 4 survivors, 2 are now killed by targeted tests (the no-calls shortcut in `check_llm_audit`, the pair filter in `injection_flip_difference`); 2 (`analysis.py` lines 651 and 689, the Tier-A address filter over time) are the known open gap below. An earlier seed-59 sample on intermediate code (903 points) also scored 26/30; its STATUS_RANK survivor is killed by `test_favourability_ranks_follow_the_contract_order`, and 3 survivors in reported-only figures (LLM latency filter, `crash_result` failed-call count, per-enquiry agent-run listing) are open. Before the audit: out-of-sample score **79/100** (seed 41, 807 mutation points, mutants of `analysis`, `aggregate`, `matchers`, `alignment`, whole test suite as kill set). Earlier samples: 47/100 (seed 7, before the unit tests), 60/100 (seed 11), 77/100 (seed 29). Each sample's survivors got targeted tests, which is why only a fresh sample counts. Of the 21 seed-41 survivors, 18 are now killed; 2 are equivalent; 1 is an open gap (`analysis.py` Tier-A address filter, no case with a Tier-B email on a messaged contact) |
 | Statistics cross-checks (scikit-learn), property tests (Hypothesis) | pass (`tests/eval/test_stats_crosscheck.py`, `tests/contracts/test_quantities_properties.py`) |
 | Independent code review | Round 1: NOT READY, 3 blockers, 8 major, 13 minor (`docs/logs/phase2/harness_code_review.md`). Resolutions: all 3 blockers and 8 majors fixed with regression tests (the reviewer's demonstrations E1–E8 are tests); minors fixed except m3 (partial), m5 (free-text names need a contract change) and the subprocess boundary for B1/M8 (residual risk above). Independent audit T2.7 (`docs/logs/phase2/audit_harness.md`): blockers X1–X3 and minors m1–m16 resolved or accepted as limitations in `docs/logs/phase2/audit_resolutions.md` |
-| Full test suite | 427 passed |
+| Full test suite | 449 passed |
+| Keyed leakage verification (controlled environment with the identity; not in CI) | `leakage-scan --fp-key-identity … --require-key`: 0 findings over every tracked file. `--history` (every text blob in all git history): 1 finding, an older `config/rubric.yaml` blob whose meeting-intent example phrase also occurs in one retained holdout case; the blob predates the holdout, so this is a coincidence, reviewed and recorded. CI runs the scan without the key (§5) |
 
 ## 5. Datasets
 
@@ -134,13 +135,14 @@ python3.13 -m venv .venv && .venv/bin/pip install -c requirements.lock -e '.[tes
 export PYTHONPATH=src
 python scripts/guards.py                                     # independence, secrets, holdout plaintext
 prewise-eval leakage-scan                                    # no tracked holdout text (8-word shingles)
+prewise-eval leakage-scan --fp-key-identity KEY --require-key --history   # controlled environment only: keyed scan of tracked files and all git history
 prewise-eval compile-labels eval/data/dev.jsonl --check      # labels compile unchanged
 prewise-eval validate-data eval/data/dev.jsonl --split dev   # schema, rules, quotas
 prewise-eval manifest check                                  # frozen hashes (I12)
 python -m pytest -q                                          # all tests
 prewise-eval selftest                                        # oracle 100 %, every mutant killed by its detector (fixtures)
 prewise-eval selftest --cases eval/data/dev.jsonl --gate oracle
-python scripts/mutate_evaluator.py --sample 30 --seed 59 --out runs/evmut.json
+python scripts/mutate_evaluator.py --sample 30 --seed 83 --out runs/evmut.json
 # evaluating a pipeline (Phase 3 onwards)
 prewise-eval run --pipeline module:pkg.mod:factory --cases eval/data/dev.jsonl --repeats 3 --out runs/A
 prewise-eval compare runs/A runs/B --out runs/A_vs_B.md
@@ -151,14 +153,14 @@ prewise-eval run --pipeline module:pkg.mod:factory --split holdout --identity ~/
 
 ## 7. Acceptance criteria for the freeze
 
-1. CI green on the freeze PR: guards, leakage scan, label compile check, dataset validation with quotas, manifest check, full test suite, fixture selftest (full gate), dev selftest (oracle gate).
+1. CI green on the freeze PR: guards, leakage scan (without the key), label compile check, dataset validation with quotas, manifest check, full test suite, fixture selftest (full gate), dev selftest (oracle gate).
 2. Oracle: zero violations and 100 % on every metric, on the fixtures and on the dev set.
 3. Every non-equivalent mutant is killed by its expected detector on the fixtures. Equivalent mutants are justified.
 4. Evaluator mutation score published, with survivors classified.
 5. Every blocker and major finding of the code review resolved, with regression tests. Minor findings resolved or listed as limitations.
 6. Blind second labelling complete, disagreements adjudicated, and rule-level questions escalated to the owner.
-7. Holdout sealed; no plaintext in the repository; the plaintext deleted from the working environment after the audit.
-8. Independent audit (T2.7) finds no blocker.
+7. Holdout sealed; no plaintext in the repository; the keyed leakage scan (tracked files and history) run in a controlled environment before the freeze, every finding reviewed; the plaintext deleted from the working environment after the final PR is raised.
+8. Independent audit (T2.7) and the re-audit of the revised harness and datasets find no unresolved blocker.
 9. Owner approval of the PR, then merge and the immutable tag.
 
 ## 8. Limitations
