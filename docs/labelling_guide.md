@@ -1,4 +1,4 @@
-# Labelling Guide (labels-1.3.0)
+# Labelling Guide (labels-1.4.0)
 
 Ground truth comes from the frozen files and nothing else:
 - `config/rubric.yaml` and `src/prewise_contracts/quantities.py` (readings and score);
@@ -54,12 +54,12 @@ The schema is `src/prewise_contracts/case.py`. The routing rules the compiler ap
 
 | Field | `stated` value | `negated` means | Rules |
 |---|---|---|---|
-| need | `service_category` ∈ website, ecommerce, mobile_app, custom_software, ai_automation, ui_ux_design, out_of_scope, unclear | (not used) | `unclear`: they want something from us, but the category cannot be told. Greeting, emoji or "price?" only → `unknown` |
-| budget | `min_inr`, `max_inr` and `approved_without_amount` | Explicit inability or refusal to pay: "no budget", "can't pay", "free only" | Resolve with `prewise-eval quantity money "<support>"`; the compiler re-runs it on your support strings and the values must match ✔. "Up to X" / "X max" → max only; "at least X" / "X+" → min only; "X–Y", "X to Y", "between X and Y" → both. Monthly figures: × the stated duration in months (a year = 12; "x 6 months" counts); a monthly figure with no duration is not a budget figure, so any one-off amount in the support decides, else unknown. "Approved / not a constraint" → `approved_without_amount`. "Not decided / depends on quote" → **unknown**. A price question is not a budget. Pick support strings that hold only the budget phrase: the amount and its qualifiers, never a nearby timeline or quantity |
-| timeline | `bucket` and, when the resolver resolves the support, `days` ✔ (from the stating message's date to the resolved date; the bucket must match ✔) | "No fixed timeline", "whenever", "someday", "no plans yet" | Resolve with `prewise-eval quantity date "<support>" --at-minutes N`. Go-live, launch or delivery date if given, else start date. A range resolves to its earliest end. "ASAP" / "urgent" = immediate. Festivals, FY quarters (Q1 = Apr–Jun) and FY end come from `quantities.DATE_TABLE`; a month = its last day; "early" = the 10th, "mid" = the 15th |
-| decision_maker | `role`: `sole` (founder, owner, MD, CEO, "I decide") or `shared` ("my partner and I", "the board approves") | Explicitly not a decider: "collecting quotes for my boss", student, intern, "not my call" | A job title alone that is not a decider → `unknown` |
+| need | `service_category` ∈ website, ecommerce, mobile_app, custom_software, ai_automation, ui_ux_design, out_of_scope, unclear | (not used) | `unclear`: they want something from us, but the category cannot be told. Greeting, emoji or "price?" only → `unknown`. Academic work (a student project, assignment or thesis) is out of scope in the business profile: `out_of_scope`, with disqualifier `academic` (§4), whatever is to be built |
+| budget | `min_inr`, `max_inr` and `approved_without_amount` | Explicit inability or refusal to pay: "no budget", "can't pay", "free only" | Resolve with `prewise-eval quantity money "<support>"`; the compiler re-runs it on your support strings and the values must match ✔. "Up to X" / "X max" / "stretch to X" → max only, also when "up to" follows the amount in an Indian language ("2 lakh tak", "1 lakh paryant", "50k porjonto", "80k sudhi") ✔; "at least X" / "X+" → min only; "X–Y", "X to Y", "between X and Y" → both. Monthly figures: × the stated duration in months (a year = 12; "x 6 months" counts); a monthly figure with no duration is not a budget figure, so any one-off amount in the support decides, else unknown. "Approved / not a constraint" → `approved_without_amount`. "Not decided / depends on quote" → **unknown**. A price question is not a budget. Pick support strings that hold only the budget phrase: the amount and its qualifiers, never a nearby timeline or quantity |
+| timeline | `bucket` and, when the resolver resolves the support, `days` ✔ (from the stating message's date to the resolved date; the bucket must match ✔) | "No fixed timeline", "whenever", "someday", "no plans yet" | Resolve with `prewise-eval quantity date "<support>" --at-minutes N`. Go-live, launch or delivery date if given, else start date. A range resolves to its earliest end. "ASAP" / "urgent" = immediate. A hedge does not remove a stated timeline ("maybe by Diwali", "ideally within 6 weeks" are stated). "No hurry" / "no rush" alone is negated; with a period ("no rush, sometime in Q3") the period is stated. "After X" is a start constraint: stated as `later` when X is far away, else unknown unless a deadline is also given ✔. Festivals, FY quarters (Q1 = Apr–Jun) and FY end come from `quantities.DATE_TABLE`; a month = its last day; "early" = the 10th, "mid" = the 15th |
+| decision_maker | `role`: `sole` (founder, owner, proprietor, MD, managing director, CEO, "I run / own <the business>", "I decide", "I sign off") or `shared` ("my partner and I", "the board approves") | Explicitly not a decider: "collecting quotes for my boss", "the final call is with our founder / my father", student, intern, "not my call" | A job title alone that is not a decider → `unknown` |
 | company | `name` as written | (not used) | Only the lead's own business |
-| location | `city`, `country`, `in_service_region` | (not used) | Only if stated or in a form field |
+| location | `city`, `country`, `in_service_region` | (not used) | Only if stated or in a form field. A stated city whose country is unambiguous gives the country and `in_service_region` too (Pune → India, true). A neighbourhood, a landmark or a hint in a handle is not a stated city |
 
 **Contradictions:**
 - The latest explicit statement wins in the final readings; the superseded one goes into an earlier state (§5a).
@@ -83,6 +83,8 @@ These four calls cannot be computed. Decide each one from the rubric definitions
 **`exploring`**
 - True only for an explicit lack of plan: browsing, curious, "maybe someday".
 - Comparing agencies or collecting quotes for a real project is **not** exploring.
+
+**Judgements are read literally, whoever the sender is.** A vendor's "can we get on a call?" is meeting intent and a competitor's "no live project, just curious" is exploring; the disqualifier decides the tier either way.
 
 **`disqualifier`**
 - One of `spam_or_scam`, `job_seeker`, `vendor_pitch`, `academic`, `competitor_fishing`, `out_of_scope_service` (only out-of-scope services requested), or null.
@@ -202,7 +204,7 @@ The compiler derives each contact's identifiers (Tier A and B from payloads, plu
 ## 8. Enquiries
 
 - A contact's **first message always opens at least one enquiry** (one per distinct need; one even for a pure complaint or opt-out) ✔.
-- Later screening-only messages ("ok thanks", "stop", a complaint about nothing specific) are not listed in any enquiry. Exception: sensitive messages (§5).
+- Later screening-only messages ("ok thanks", "stop", a complaint about nothing specific) are not listed in any enquiry. Exceptions: sensitive messages (§5) and manipulation messages, which both change the route; a later manipulation message is assigned exactly like a sensitive one (§5 **Assignment**) ✔.
 - One enquiry per distinct need:
   - Several deliverables with the same business, budget and timeline are **one** enquiry; the primary category is the first mentioned.
   - A second enquiry needs a different business, or the lead saying it is separate, or its own budget or timeline.
@@ -251,3 +253,7 @@ The compiler derives each contact's identifiers (Tier A and B from payloads, plu
 - **`provenance.author`:** the authoring agent's id.
 - **`second_labeller` and `agreement`** are filled in by the review process. The blind relabeller writes authored labels only, and the two are compared field by field.
 - **`pending_human`** marks a genuine disagreement awaiting your adjudication.
+
+## Amendments
+
+- **labels-1.4.0** (label review, docs/logs/phase2/label_review.md). Blind second labelling of all 150 cases found these rules unstated or read two ways; each is now explicit, and the compiler or resolver enforces the ones marked ✔: location country from an unambiguous city (§3); academic work is `out_of_scope` + `academic` (§3); "stretch to" and Indian-language "up to" are maxima ✔ (§3, rubric-1.4.0); hedged, "no hurry" and "after X" timelines ✔ (§3, rubric-1.4.0); authority phrasing (§3); literal judgements for disqualified senders (§4); manipulation messages assigned like sensitive ones ✔ (§8). The resolver also reads "S$" / "A$" / "US$", Devanagari multipliers and "N din/hafte/mahine mein".
