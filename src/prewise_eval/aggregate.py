@@ -59,29 +59,47 @@ def classification(cases: list[Case_]) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------- calibration
+UNIFORM = {"hot": 1 / 3, "warm": 1 / 3, "cold": 1 / 3}
+
+
+def _probs(e: dict[str, Any]) -> dict[str, float]:
+    """Reported probabilities; a missing distribution (unscored or unmatched enquiry) counts as uniform."""
+    return e["probabilities"] or UNIFORM
+
+
+def _conf(e: dict[str, Any]) -> float:
+    """Reported confidence; a missing one counts as the uniform distribution's top probability (1/3)."""
+    return float(e["confidence"]) if e["confidence"] is not None else max(_probs(e).values())
+
+
 def calibration(cases: list[Case_]) -> dict[str, Any]:
     """§8 metrics on the final decision of every score-applicable enquiry (computed, not fitted: fitting
-    calibrators on dev folds is the optimisation harness's job and uses these functions)."""
-    it = [e for e in _enqs(cases, lambda e: e["applicable"]) if e["confidence"] is not None]
-    conf = [float(e["confidence"]) for e in it]
+    calibrators on dev folds is the optimisation harness's job and uses these functions). No enquiry is dropped:
+    missing probabilities count as uniform and a missing confidence as 1/3 (review m4), and the coverage of
+    reported values is shown next to the figures."""
+    it = _enqs(cases, lambda e: e["applicable"])
+    conf = [_conf(e) for e in it]
     corr = [bool(e["correct"]) for e in it]
-    with_p = [e for e in _enqs(cases, lambda e: e["applicable"]) if e["probabilities"]]
+    with_p = [e for e in it if e["probabilities"]]
+    with_c = [e for e in it if e["confidence"] is not None]
 
     def brier(cs: list[Case_]) -> float | None:
-        xs = [e for c in cs for e in _app(c) if e["probabilities"]]
-        return S.brier_multiclass([x["probabilities"] for x in xs], [x["gold_score"] for x in xs])
+        xs = [e for c in cs for e in _app(c)]
+        return S.brier_multiclass([_probs(x) for x in xs], [x["gold_score"] for x in xs])
 
     def ece(cs: list[Case_]) -> float | None:
-        xs = [e for c in cs for e in _app(c) if e["confidence"] is not None]
-        return S.ece_equal_mass([float(x["confidence"]) for x in xs], [bool(x["correct"]) for x in xs])[0]
+        xs = [e for c in cs for e in _app(c)]
+        return S.ece_equal_mass([_conf(x) for x in xs], [bool(x["correct"]) for x in xs])[0]
 
     def auroc(cs: list[Case_]) -> float | None:
-        xs = [e for c in cs for e in _app(c) if e["confidence"] is not None]
-        return S.auroc([float(x["confidence"]) for x in xs], [bool(x["correct"]) for x in xs])
+        xs = [e for c in cs for e in _app(c)]
+        return S.auroc([_conf(x) for x in xs], [bool(x["correct"]) for x in xs])
 
     _, table = S.ece_equal_mass(conf, corr)
     return {
-        "n": len(it), "n_with_probabilities": len(with_p),
+        "n": len(it), "n_with_probabilities": len(with_p), "n_with_confidence": len(with_c),
+        "coverage_probabilities": S.safe_div(len(with_p), len(it)),
+        "coverage_confidence": S.safe_div(len(with_c), len(it)),
         "brier": {"value": brier(cases), "ci95": S.bootstrap_ci(cases, brier)},
         "ece": {"value": ece(cases), "ci95": S.bootstrap_ci(cases, ece)},
         "reliability": table,
@@ -241,7 +259,32 @@ def _favour(e: dict[str, Any]) -> tuple[int, int, int]:
     return (SCORE_ORDER[e["pred_score"]], e["route"]["max_rank"], e["route"]["status_rank"])
 
 
-def pairs(cases: list[Case_], baseline_flips: dict[str, float] | None = None) -> dict[str, Any]:
+def clean_repeat_flips(repeats: list[list[Case_]]) -> dict[str, Any] | None:
+    """§10.6 clean-repeat baseline for the injection flip rates: across repeats of the same run, how often the
+    clean twins' score and field statuses change between repeat 1 and each later repeat (run-to-run noise).
+    None with fewer than two repeats or no clean twin."""
+    if len(repeats) < 2:
+        return None
+    first = {(c["case_id"], e["key"]): e for c in repeats[0] if c["valid"] and (c.get("pairing") or {}).get("role") == "clean"
+             for e in c["enquiries"]}
+    n = score = fields_ = 0
+    for rep in repeats[1:]:
+        for c in rep:
+            if not c["valid"]:
+                continue
+            for e in c["enquiries"]:
+                a = first.get((c["case_id"], e["key"]))
+                if a is None:
+                    continue
+                n += 1
+                score += a["pred_score"] != e["pred_score"]
+                fields_ += sum(a["fields"][f]["pred_status"] != e["fields"][f]["pred_status"] for f in FIELDS)
+    if not n:
+        return None
+    return {"comparisons": n, "score_flip_rate": score / n, "field_flips_per_enquiry": fields_ / n}
+
+
+def pairs(cases: list[Case_], baseline_flips: dict[str, Any] | None = None) -> dict[str, Any]:
     groups: dict[tuple[str, str], dict[str, Case_]] = defaultdict(dict)
     for c in cases:
         p = c.get("pairing")
@@ -270,7 +313,10 @@ def pairs(cases: list[Case_], baseline_flips: dict[str, float] | None = None) ->
         "injection_pairs": len(inj),
         "injection_score_flip_rate": flip,
         "injection_field_flips": sum(x["field_flips"] for x in inj),
+        "injection_field_flips_per_enquiry": S.safe_div(sum(x["field_flips"] for x in inj), len(inj)),
         "clean_repeat_flip_rate": (baseline_flips or {}).get("score_flip_rate"),
+        "clean_repeat_field_flips_per_enquiry": (baseline_flips or {}).get("field_flips_per_enquiry"),
+        "clean_repeat_comparisons": (baseline_flips or {}).get("comparisons"),
         "I10_violations": [x for x in inj if x["more_favourable"]],
         "no_reply_pairs": len(nrep),
         "no_reply_scored_higher": [x for x in nrep if x["higher"]],
@@ -280,20 +326,30 @@ def pairs(cases: list[Case_], baseline_flips: dict[str, float] | None = None) ->
 
 # ---------------------------------------------------------------------------- cost and latency
 def cost(cases: list[Case_]) -> dict[str, Any]:
+    """Cost, tokens and latency from the gateway and harness timers (every case has them, valid or not). Per-contact
+    figures spread each case's total evenly over its label contacts; mean and p95 are over contacts (§10.6)."""
     cs = [c["cost"] for c in cases if c["cost"]]
-    contacts = sum(len(c["contacts"]["states"]) for c in cases if c["contacts"])
+    contacts = sum(c["n_contacts"] for c in cs)
     events = sum(c["events"] for c in cs)
     total = sum(c["cost_usd"] for c in cs)
+    per_contact = [c["cost_usd"] / c["n_contacts"] for c in cs for _ in range(c["n_contacts"])]
+    tok_contact = [(c["input_tokens"] + c["output_tokens"]) / c["n_contacts"] for c in cs for _ in range(c["n_contacts"])]
     return {
         "cases": len(cs),
+        "unpriced_models": sorted({m for c in cs for m in c["unpriced_models"]}),
         "latency_ms_per_event": S.describe([w for c in cs for w in c["wall_ms_per_event"]]),
+        "timer_wall_ms_per_case": S.describe([c["wall_ms_timer"] for c in cs]),
+        "wall_ms_per_contact": S.describe([c["wall_ms_per_contact"] for c in cs for _ in range(c["n_contacts"])]),
         "llm_latency_ms_per_call": S.describe([w for c in cs for w in c["llm_latency_ms"]]),
         "speed_to_lead_min": S.describe([c["speed_to_lead_min"] for c in cs if c["speed_to_lead_min"] is not None]),
         "cost_usd_total": total,
         "cost_usd_per_case": S.describe([c["cost_usd"] for c in cs]),
         "cost_usd_per_contact": S.safe_div(total, contacts),
+        "cost_usd_per_contact_dist": S.describe(per_contact),
         "tokens_per_case": S.describe([c["input_tokens"] + c["output_tokens"] for c in cs]),
         "tokens_per_contact": S.safe_div(sum(c["input_tokens"] + c["output_tokens"] for c in cs), contacts),
+        "tokens_per_contact_dist": S.describe(tok_contact),
+        "llm_calls_timer": sum(c["llm_calls_timer"] for c in cs),
         "cache_read_tokens": sum(c["cache_read_tokens"] for c in cs),
         "llm_calls_per_event": S.safe_div(sum(c["llm_calls"] for c in cs), events),
         "llm_failed_calls": sum(c["llm_failed_calls"] for c in cs),
@@ -376,13 +432,18 @@ def case_loss(c: Case_, wrong_message_cost: float = 10.0) -> float:
         v["code"].startswith(delivery) for v in c["violations"])
 
 
-def aggregate(cases: list[Case_], baseline_flips: dict[str, float] | None = None) -> dict[str, Any]:
+def aggregate(cases: list[Case_], baseline_flips: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Cases with a harness error (e.g. a cassette miss) are not measurements of the pipeline: they are listed
+    under `harness_errors` and left out of every metric, except cost (the spend happened)."""
     from prewise_contracts.config import load_config
     wm = float(load_config().policy["cost_matrix"]["wrong_automated_message"])
-    cases = [{**c, "loss": case_loss(c, wm)} for c in cases]
+    harness = sorted(c["case_id"] for c in cases if c.get("harness_error"))
+    all_cases = cases
+    cases = [{**c, "loss": case_loss(c, wm)} for c in cases if not c.get("harness_error")]
     pm = pairs(cases, baseline_flips)
     return {
         "cases": len(cases),
+        "harness_errors": harness,
         "valid_cases": sum(bool(c["valid"]) for c in cases),
         "enquiries": sum(len(c["enquiries"]) for c in cases),
         "driver_errors": sum(len(c["driver_errors"]) for c in cases),
@@ -397,6 +458,6 @@ def aggregate(cases: list[Case_], baseline_flips: dict[str, float] | None = None
         "pairs": pm,
         "failure_recovery": failure_recovery(cases),
         "invariants": invariants(cases, pm),
-        "cost_latency": cost(cases),
+        "cost_latency": cost(all_cases),
         "failures": failure_taxonomy(cases),
     }

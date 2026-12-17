@@ -137,7 +137,7 @@ def _transport(spec: str, record: str | None):
     elif spec == "live":
         t = anthropic_transport()
     elif spec.startswith("replay:"):
-        t = ReplayTransport(spec.split(":", 1)[1], zero_usage=True)
+        t = ReplayTransport(spec.split(":", 1)[1], zero_cost=True)
     else:
         raise SystemExit(f"unknown transport {spec!r}")
     return RecordingTransport(t, record) if record else t
@@ -145,12 +145,10 @@ def _transport(spec: str, record: str | None):
 
 def cmd_run(a: argparse.Namespace) -> int:
     from .experiment import run_experiment, save
+    if a.record and a.split == "holdout":   # I16: a cassette holds full request bodies, i.e. lead text in plaintext
+        raise SystemExit("--record is refused on the holdout: a cassette would write holdout plaintext to disk (I16)")
     cases = _load_cases(a)
     split = a.split or ("fixtures" if not a.cases else "custom")
-    if a.record and split == "holdout":
-        root = Path(__file__).resolve().parents[2]
-        if Path(a.record).resolve().is_relative_to(root):
-            raise SystemExit("holdout cassettes must be written outside the repository")
     doc = run_experiment(cases, _driver_factory(a.pipeline), pipeline=a.pipeline, split=split,
                          transport=_transport(a.transport, a.record), repeats=a.repeats, label=a.label,
                          max_cost_usd=a.max_cost, progress=(lambda m: print(m, file=sys.stderr)) if a.verbose else None)

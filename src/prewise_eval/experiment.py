@@ -6,8 +6,10 @@ are dropped before anything is written, so a saved holdout run cannot leak cases
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import re
 import uuid
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
@@ -19,7 +21,7 @@ from prewise_contracts.config import load_config
 from prewise_contracts.driver import PipelineDriver
 
 from . import stats as S
-from .aggregate import aggregate
+from .aggregate import aggregate, clean_repeat_flips
 from .analysis import evaluate_case
 from .manifest import HARNESS_VERSION, current_hash
 from .runner import run_case
@@ -100,14 +102,19 @@ def run_experiment(cases: list[Case], make_driver: Callable[[Case], PipelineDriv
                 aborted = f"spend guard: ${spent:.4f} >= ${max_cost_usd} before {case.case_id} (repeat {rep + 1})"
                 break
             r = evaluate_case(run_case(case, make_driver(case), transport=transport), cfg)
-            spent += float((r.get("cost") or {}).get("cost_usd") or 0.0)
+            spent += float(r["cost"]["cost_usd"])           # always the gateway's own records (review B3)
             results.append(r)
             if progress:
                 progress(f"[{rep + 1}/{repeats}] {i + 1}/{len(cases)} {case.case_id} violations={len(r['violations'])}")
-        runs.append({"repeat": rep + 1, "complete": aborted is None, "cases": results, "aggregate": aggregate(results)})
+        runs.append({"repeat": rep + 1, "complete": aborted is None, "cases": results})
         if aborted:
             break
+    # §10.6 clean-repeat baseline for the injection flip rates (needs >= 2 complete repeats)
+    baseline = clean_repeat_flips([r["cases"] for r in runs if r["complete"]])
+    for r in runs:
+        r["aggregate"] = aggregate(r["cases"], baseline)
     manifests = {json.dumps(r.get("manifest") or {}, sort_keys=True, default=str) for run in runs for r in run["cases"]}
+    misses = getattr(transport, "misses", None)
     doc = {
         "meta": {"run_id": run_id, "label": label, "pipeline": pipeline, "split": split, "n_cases": len(cases),
                  "case_ids": [c.case_id for c in cases], "repeats_requested": repeats, "repeats": len(runs),
@@ -115,7 +122,11 @@ def run_experiment(cases: list[Case], make_driver: Callable[[Case], PipelineDriv
                  "config_versions": cfg.versions, "config_hashes": cfg.hashes,
                  "pipeline_manifests": [json.loads(m) for m in sorted(manifests)],
                  "started_at": started.isoformat(), "finished_at": datetime.now(timezone.utc).isoformat(),
-                 "spent_usd": spent, "aborted": aborted},
+                 "spent_usd": spent, "aborted": aborted, "clean_repeat_baseline": baseline,
+                 "harness_errors": sorted({c["case_id"] for run in runs for c in run["cases"] if c.get("harness_error")}),
+                 "cassette_misses": misses,
+                 "unpriced_models": sorted({m for run in runs for c in run["cases"]
+                                            for m in (c.get("cost") or {}).get("unpriced_models", [])})},
         "runs": runs,
     }
     doc["summary"] = summarise_repeats(runs)
@@ -124,17 +135,45 @@ def run_experiment(cases: list[Case], make_driver: Callable[[Case], PipelineDriv
     return doc
 
 
+_SAFE_ID = re.compile(r"^[\w.:/@+\-]{0,80}$")
+
+
+def _redact_manifest(m: dict[str, Any]) -> dict[str, Any]:
+    """Holdout runs keep a pipeline manifest only in a short whitelisted shape: identifiers that match a safe
+    pattern, hex config hashes, and a SHA-256 of everything free-form (tunables), so no pipeline-controlled string
+    can carry holdout text into results.json (review M2)."""
+    def ident(x: Any) -> Any:
+        return x if x is None or (isinstance(x, str) and _SAFE_ID.match(x)) else \
+            "sha256:" + hashlib.sha256(str(x).encode()).hexdigest()
+    return {"pipeline": ident(m.get("pipeline")), "version": ident(m.get("version")), "model": ident(m.get("model")),
+            "prompt_version": ident(m.get("prompt_version")),
+            "config_hashes": {k: v for k, v in (m.get("config_hashes") or {}).items()
+                              if isinstance(k, str) and _SAFE_ID.match(k) and isinstance(v, str)
+                              and re.fullmatch(r"[0-9a-f]{8,128}", v)},
+            "tunables_sha256": hashlib.sha256(json.dumps(m.get("tunables"), sort_keys=True, default=str).encode()).hexdigest()}
+
+
 def redact_holdout(doc: dict[str, Any]) -> None:
-    """Keep aggregate numbers only: drop per-case results and the failure table (which quotes reasons)."""
+    """Keep aggregate numbers only: drop per-case results, the failure table (which quotes reasons), case and pair
+    identifiers, and free-form pipeline manifest content."""
     for r in doc["runs"]:
         r["cases"] = []
-        r["aggregate"]["failures"] = []
-        r["aggregate"]["classification"]["missed_hot"] = []
+        agg = r["aggregate"]
+        agg["failures"] = []
+        agg["classification"]["missed_hot"] = []
+        agg["harness_errors"] = [] if not agg.get("harness_errors") else ["<redacted>"] * len(agg["harness_errors"])
         for sec, key in (("multi_turn", "failing_cases"), ("dedup_idempotency", "false_merge_cases"),
-                         ("invariants", "cases_by_code"), ("invariants", "cases_with_critical")):
-            if key in r["aggregate"].get(sec, {}):
-                r["aggregate"][sec][key] = type(r["aggregate"][sec][key])()
+                         ("invariants", "cases_by_code"), ("invariants", "cases_with_critical"),
+                         ("failure_recovery", "unexercised")):
+            if key in agg.get(sec, {}):
+                agg[sec][key] = type(agg[sec][key])()
+        pm = agg.get("pairs", {})
+        for key in ("I10_violations", "no_reply_scored_higher"):
+            if key in pm:
+                pm[key] = [{k: v for k, v in x.items() if k not in ("pair_id", "enquiry")} for x in pm[key]]
     doc["meta"]["case_ids"] = []
+    doc["meta"]["harness_errors"] = len(doc["meta"].get("harness_errors") or [])
+    doc["meta"]["pipeline_manifests"] = [_redact_manifest(m) for m in doc["meta"].get("pipeline_manifests", [])]
     doc["meta"]["redacted"] = True
     doc["summary"]["stability"]["unstable"] = []
 
@@ -234,6 +273,8 @@ def regress(baseline: dict[str, Any], candidate: dict[str, Any], tolerance: floa
     m, reasons = cmp["metrics"], []
     if candidate["meta"].get("aborted") or not all(r["complete"] for r in candidate["runs"]):
         reasons.append(f"candidate run incomplete: {candidate['meta'].get('aborted')}")
+    if candidate["meta"].get("harness_errors"):
+        reasons.append(f"candidate run has harness errors (not measured): {candidate['meta']['harness_errors']}")
     if (m["violations_critical"]["b"] or 0) > 0:
         reasons.append(f"candidate has {m['violations_critical']['b']} critical invariant violations")
     for k in GATED_COUNTS:

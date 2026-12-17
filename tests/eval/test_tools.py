@@ -28,11 +28,76 @@ def test_record_then_replay_reproduces_the_run_at_zero_cost(tmp_path):
     case = CASES[0]
     live = evaluate_case(run_case(case, LabelOracle(case), transport=RecordingTransport(fake_model, cas)))
     assert live["cost"]["cost_usd"] > 0 and cas.exists()
-    rep = ReplayTransport(cas, zero_usage=True)
+    rep = ReplayTransport(cas, zero_cost=True)
     again = evaluate_case(run_case(case, LabelOracle(case), transport=rep))
     assert rep.misses == 0 and rep.hits == live["cost"]["llm_calls"]
     assert again["cost"]["cost_usd"] == 0
+    # m9: replays keep the recorded token counts (tokens per lead stay comparable); only the price is zero
+    assert again["cost"]["input_tokens"] == live["cost"]["input_tokens"] > 0
     assert [e["pred_score"] for e in again["enquiries"]] == [e["pred_score"] for e in live["enquiries"]]
+
+
+def test_replay_answers_are_independent_copies(tmp_path):
+    cas = tmp_path / "c.jsonl"
+    cas.write_text(json.dumps({"key": request_key({"a": 1}), "request": {"a": 1},
+                               "response": {"content": [{"text": "x"}]}}) + "\n")
+    rep = ReplayTransport(cas)
+    first = rep({"a": 1})
+    first["content"][0]["text"] = "edited by the pipeline"
+    assert rep({"a": 1}) == {"content": [{"text": "x"}]}
+
+
+class _Swallow(LabelOracle):
+    """Swallows every exception from the gateway, as a careless pipeline might."""
+
+    def _agent_call(self, run_id):
+        try:
+            return super()._agent_call(run_id)
+        except Exception:
+            return False
+
+
+def test_cassette_miss_is_a_harness_error_not_a_pipeline_failure(tmp_path):
+    cas = tmp_path / "empty.jsonl"
+    cas.write_text("")
+    case = CASES[0]
+    for cls in (LabelOracle, _Swallow):
+        rep = ReplayTransport(cas, zero_cost=True)
+        r = evaluate_case(run_case(case, cls(case), transport=rep))
+        assert rep.misses >= 1
+        assert r["harness_error"] and "cassette miss" in r["harness_error"] and not r["valid"]
+        assert [v["code"] for v in r["violations"]][:1] == ["HARNESS_ERROR"]
+    from prewise_eval.aggregate import aggregate
+    agg = aggregate([r])
+    assert agg["harness_errors"] == [case.case_id] and agg["classification"]["n"] == 0
+
+
+def test_unpriced_model_is_priced_at_the_dearest_rates_and_flagged():
+    from prewise_contracts.driver import LLMCall
+    from prewise_eval.pricing import price_call, price_table
+
+    def call(model, tokens):
+        return LLMCall(call_id="x", event_scope="e", purpose="p", model=model, prompt_version="v",
+                       input_tokens=tokens, output_tokens=tokens, latency_ms=0, outcome="ok")
+    dearest = max(m["input"] + m["output"] for m in price_table()["models"].values())
+    cost, priced = price_call(call("not-in-the-price-table", 1_000_000))
+    assert not priced and cost >= dearest > 0
+    assert price_call(call("not-in-the-price-table", 0)) == (0.0, True)
+
+    def unpriced_model(body):
+        return {"model": "not-in-the-price-table", "content": [{"type": "text", "text": "{}"}],
+                "usage": {"input_tokens": 10, "output_tokens": 10}}
+    case = CASES[0]
+    r = evaluate_case(run_case(case, LabelOracle(case), transport=unpriced_model))
+    assert r["cost"]["unpriced_models"] == ["not-in-the-price-table"] and r["cost"]["cost_usd"] > 0
+    from prewise_eval.aggregate import aggregate
+    assert aggregate([r])["cost_latency"]["unpriced_models"] == ["not-in-the-price-table"]
+
+
+def test_record_is_refused_on_the_holdout(tmp_path):
+    with pytest.raises(SystemExit, match="record"):
+        cli.main(["run", "--pipeline", "oracle", "--split", "holdout", "--identity", str(tmp_path / "id"),
+                  "--holdout-run-approved", "--record", str(tmp_path / "c.jsonl")])
 
 
 def test_replay_refuses_unrecorded_requests(tmp_path):
