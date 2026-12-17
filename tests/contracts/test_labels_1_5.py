@@ -88,3 +88,11 @@ def test_missing_retired_list_fails_closed(tmp_path):
     from prewise_eval.data import retired_ids
     with pytest.raises(FileNotFoundError):
         retired_ids(tmp_path / "absent.json")
+
+
+def test_indic_words_are_single_tokens():
+    """Re-audit D m2: combining vowel signs and viramas must not split Indic words into fragments."""
+    from prewise_eval.leakage import _tokens
+    assert _tokens("ಹುಬ್ಬಳ್ಳಿಯಲ್ಲಿ website") == ["ಹುಬ್ಬಳ್ಳಿಯಲ್ಲಿ", "website"]
+    assert _tokens("मुझे वेबसाइट चाहिए") == ["मुझे", "वेबसाइट", "चाहिए"]
+    assert _tokens("ଓଡ଼ିଆ") == ["ଓଡ଼ିଆ"]

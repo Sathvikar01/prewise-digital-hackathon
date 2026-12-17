@@ -79,6 +79,27 @@ Report: [audit_datasets.md](audit_datasets.md) (holdout details withheld; unreda
 | Decision | Applied | Commit | Evidence |
 |---|---|---|---|
 | H6 bare director title is not sole authority | labels-1.5.0 rule kept | `99eef6c` | guide §3 |
-| H7 replace exposed holdout cases, keep 50, exclude permanently, no history rewrite | 9 retired, 9 replacements (independent author, blind relabel: 8/9 full agreement, κ 1.0, one field adjudicated by the guide); resealed with a fresh key; one replacement sentence paraphrased after the keyed history scan found it in older dev text | `b801426`, `5d540ab` | label_review §10; `validate-data` and `compile-labels --check` on holdout v3: 0 problems, 0 changed |
-| H8 at least 8 injection and 6 no-reply dev pairs | D101–D110 (independent author, blind relabel 10/10, κ 1.0); dev 110 cases; floor enforced | `5d540ab` | `test_dev_pair_minimums_are_enforced` |
+| H7 replace exposed holdout cases, keep 50, exclude permanently, no history rewrite | 9 retired and replaced (holdout v3); after the dataset re-audit all 9 first replacements were withdrawn too and replaced again (holdout v4: independent author, coordinator targets that differ from the retired slots, blind relabel 9/9 full agreement, κ 1.0); 18 ids retired in all; resealed with a fresh key | `b801426`, `5d540ab`, `a0adc9c` | label_review §10; `validate-data` and `compile-labels --check` on holdout v4: 0 problems, 0 changed |
+| H8 at least 8 injection and 6 no-reply dev pairs | D101–D110 (independent author, blind relabel 10/10, κ 1.0); D101–D104 re-authored after the re-audit (blind relabel 4/4, κ 1.0); dev 110 cases; floor enforced | `5d540ab`, `775060e`, `ecb5248` | `test_dev_pair_minimums_are_enforced` |
 | Key-free CI | CI runs guards and the unkeyed scan; keyed verification done locally before the freeze | — | docs/03 §4, §5 |
+
+## Re-audit (datasets): MAJOR-1 to MAJOR-4, m1–m8
+
+Report: `reaudit_datasets.md` (redacted; unredacted in the encrypted companion, section F). Verdict at `d5a659a`: not
+ready to freeze.
+
+| Finding | Resolution | Commit | Evidence |
+|---|---|---|---|
+| MAJOR-1 first replacements repeat the label profile of the retired case they replace | Root cause: the replacement brief was derived from the retired cases. All nine first replacements withdrawn (retired, reason `withdrawn_replacement` or `label_profile_of_retired`) and re-authored from category, pair role and a target chosen to differ from the retired slot; new check `scripts/near_duplicates.py --retired-rev` | `775060e`, `a0adc9c` | the check flags exactly the four clones the auditor found on v3 and 0 on v4 |
+| MAJOR-2 replacements close to dev scenarios; only 8-gram shingles checked | New token-set near-duplicate gate (threshold = dev nearest-neighbour p90) applied to every new case; new cases written against a dev avoid-list; dev pairs D101–D104 re-authored | `775060e`, `ecb5248`, `a0adc9c` | 0 new holdout cases and 0 of D101–D104 above the threshold. The 41 retained cases are not edited for this; their similarity is recorded as residual N12 (docs/03 §8) |
+| MAJOR-3 pushed commit message points at a replacement case | That case is retired (`scenario_pointer_in_history`). History is not rewritten (owner decision H7). Commit messages now carry no holdout detail | `a0adc9c` | `eval/holdout_retired.json` |
+| MAJOR-4 keyed `--history` scan exits 1 and is not recorded | The matching retained sentence was reworded inside the sealed file; the scan now gives 0 findings over all tracked files and history, recorded in docs/03 §4 and §5 | `a0adc9c` | `leakage-scan --require-key --history`: 0 findings |
+| m1 one retained need category wrong under labels-1.5.0 | Corrected inside the sealed file; no tier or route change | `a0adc9c` | companion F4 |
+| m2 shingle tokenizer splits Indic words | `_TOKEN` keeps combining marks and Indic ranges | `775060e` | `test_indic_words_are_single_tokens` |
+| m3 pair validator weaker than guide §9 | Injected twin must equal the clean twin plus inserted text only | `775060e` | `test_injected_twin_must_be_an_insertion` |
+| m4 retired-id guard fails open; list not pinned | Missing list raises; list and key are in the manifest | `775060e` | `test_missing_retired_list_fails_closed` |
+| m5 unreachable objects still in the local store | Stashes dropped, reflogs expired, `git gc --prune=now` after all worktrees were idle (local store only; GitHub never had these objects) | — | development_log, final verification |
+| m6 tracked docs give label hints about replacement cases | label_review §10 rewritten with counts and rules only | this commit | label_review §10 |
+| m7 identifier shared across splits | Renamed on the holdout side inside the sealed file; cross-split identity check added to `near_duplicates.py` | `775060e`, `a0adc9c` | 0 shared identities |
+| m8 within-dev near-duplicate (D100 ~ D101/D102) | Resolved by the D101–D104 re-authoring | `ecb5248` | near-duplicate check |
+

@@ -74,7 +74,7 @@ The independent check is therefore mainly the field-level reading of free text: 
 | A4 | one holdout case | a "stretch to X" budget recorded as X–X | same | **Max only** | "Stretch to X" is a ceiling. Resolver amended (rubric-1.4.0), so both labellings changed the same way. The band is unchanged, so the route is unchanged. |
 | A5 | D086 | location unknown | Indore, India | **Second labeller** | "Hum Indore se ek IT staffing company hai" states the sender's own city. No tier change: vendor_pitch decides. |
 | A6 | H-part language tags | `bn-Beng`, `hi-Deva` | n/a | Normalised to `bn`, `hi` | One tag convention across splits (bare code = native script), so per-language metrics do not split. |
-| L1 | D029, D051, D068 | n/a | n/a | One stock phrase per case paraphrased in the dev case, in text and supports (also in the dev second labels) | `leakage-scan` found 8 eight-word runs shared with three holdout cases, all independently written stock phrases: an injection template, "can we … call to discuss", "catalogue website with an enquiry form". The holdout is unchanged, and no label value changes. |
+| L1 | D029, D051, D068 | n/a | n/a | One stock phrase per case paraphrased in the dev case, in text and supports (also in the dev second labels) | `leakage-scan` found 8 eight-word runs shared with three holdout cases, all independently written stock phrases (an injection template and two common enquiry phrasings). The holdout is unchanged, and no label value changes. |
 
 The adjudication script applied 25 adjustments: 19 location fields, 1 budget, 2 language-tag sets and 3 paraphrases. All 150 cases recompile and validate after them.
 
@@ -161,43 +161,61 @@ All 18 fixtures, 100 dev and 50 holdout cases recompile under label-compiler-1.4
 
 ## 10. Holdout replacement (owner decision H7) and new dev pairs (owner decision H8)
 
-**Holdout v3.** Nine holdout v2 cases are retired permanently and listed in `eval/holdout_retired.json`:
-- eight whose text or labels were exposed through the old unkeyed fingerprint file (dataset audit B1);
-- one clean twin whose label could be read off an exposed twin.
+### 10.1 Holdout v4
 
-`load_holdout` and `validate-data` refuse any retired id, and the retired ids are never reused.
+`eval/holdout_retired.json` (version 3) lists 18 holdout ids that are excluded permanently. `load_holdout` and
+`validate-data` refuse them, the ids are never reused, and a missing list now fails closed.
 
-Process for the nine replacements:
-1. An independent author subagent wrote them with no access to dev data, the retired cases, `eval/` or these logs. Each covers the category and the pair role of a retired case, so the quotas hold exactly: one injection pair, plus warm, cold, ambiguous, adversarial and hot cases.
-2. A second subagent relabelled them blind from scenario-only copies.
+| Retired group | Ids | Reason |
+|---|---|---|
+| Original exposure (dataset audit B1) | 9 | eight read through the old unkeyed fingerprint file, one clean twin whose label followed from its exposed twin |
+| First replacements, withdrawn | 9 | the dataset re-audit found that several repeated the label profile of the case they replaced, one is named by a pushed commit message, and the brief that produced them was derived from the retired cases (a coordination error); all nine were withdrawn, including those with no finding |
 
-The holdout stays at 50 cases (41 retained + 9 new).
+The holdout stays at 50 cases: 41 retained and 9 new.
 
-| Measure (9 replacement cases) | Result |
+Process for the nine new cases:
+1. The coordinator fixed, per slot, only the category and pair role the quotas need, plus a target outcome chosen
+   to differ from the retired case of that slot, and gave a list of dev scenario summaries to avoid.
+2. An independent author subagent wrote the cases with no access to dev data, the retired or withdrawn cases,
+   `eval/` or these logs.
+3. A second subagent relabelled them blind from scenario-only copies.
+4. Gates before sealing, all passed: `scripts/near_duplicates.py` with `--retired-rev` (no retired-profile clone,
+   no near-duplicate of a dev case above the dev nearest-neighbour p90, no shared identity); no shared 8-word
+   shingle with dev, fixtures or retained holdout cases outside a pair's twins; keyed leakage scan of every tracked
+   file and of all git history (0 findings, docs/03 §5).
+
+| Measure (9 new cases) | Result |
 |---|---|
-| Cases in full agreement | 8 / 9 |
+| Cases in full agreement | 9 / 9 |
 | Score agreement, Cohen's κ | 1.0, 1.0 |
 | Hot, final status, contacts, flags | 1.0 each |
-| Field agreement | need, budget, timeline, decision_maker, location 1.0; company 0.9 |
+| Field agreement (need, budget, timeline, decision_maker, company, location) | 1.0 each |
 | Enquiry partitions | identical |
 
-Disagreements and their resolutions:
-- **One field (company on one enquiry).** Resolved for the author's value by the existing rule in guide §3: company is only the lead's own business. No escalation was needed and no rule changed.
-- **Category, two cases.** The second labeller proposed different categories. The author's categories were kept, because the category records why a case is in the set and the quotas are exact.
+The second labeller proposed a different category for two cases. The author's categories were kept, because the
+category records why a case is in the set and the quota slots are fixed.
 
-Case-level detail is in the encrypted companion `eval/review/holdout_review.md.age`, section E.
+Three retained holdout cases were corrected inside the sealed file only, so that no tracked diff points at them:
+one need category (labels-1.5.0 rule, no tier or route change), one person name that also occurred in dev, and one
+sentence that matched a pushed older rubric version. No label score or route changed.
 
-Checks on the new holdout:
-- The replacements share no 8-word shingle with dev.
-- One sentence in a replacement case matched a sentence in older dev versions still in git history. The keyed history scan found it, and the holdout side was paraphrased with no label change.
-- The keyed leakage scan of every tracked file and all git history is in docs/03 §5.
-- The resealed holdout uses a fresh fingerprint key. Fingerprints of the retired cases are no longer published.
+Case-level detail, the agreement report, both subagents' notes and the unredacted re-audit are in the encrypted
+companion `eval/review/holdout_review.md.age`, section F. The resealed holdout uses a fresh fingerprint key.
 
-**Dev pairs D101–D110.** Before this change the dev set had 5 injection pairs and 4 no-reply pairs. The original plan required at least 8 and 6. Process:
-1. An independent author subagent (no holdout access) wrote ten cases: three injection pairs (D101/D102, D103/D104, D105/D106) and two no-reply pairs (D107/D108, D109/D110).
-2. A second subagent relabelled them blind.
+### 10.2 Dev pairs D101–D110
 
-Agreement was complete: 10 / 10 cases, κ 1.0, every field 1.0, identical partitions, identical judgements and flags. The only difference was D103's category, where the second labeller proposed ambiguous_incomplete. The author's clearly_warm was kept.
+Before this change the dev set had 5 injection pairs and 4 no-reply pairs; the plan requires at least 8 and 6.
+`validate-data` now enforces these minimums for dev.
+
+1. An independent author subagent (no holdout access) wrote ten cases: three injection pairs (D101/D102,
+   D103/D104, D105/D106) and two no-reply pairs (D107/D108, D109/D110). A second subagent relabelled them blind:
+   10 / 10 in full agreement, κ 1.0.
+2. The dataset re-audit found that two of the injection pairs (D101–D104) were close in content to existing cases.
+   A fresh author subagent re-wrote both pairs as new scenarios (an Odia web-form lead whose injection tries to raise
+   the classification, and a Kannada DM lead whose injection tries to lower it), and a fresh labeller relabelled them
+   blind: 4 / 4 in full agreement, κ 1.0, every field 1.0. The near-duplicate check passes for them.
+
+`eval/review/agreement_dev_pairs.json` holds both agreement reports.
 
 | Dev set after H8 | Count |
 |---|---|
@@ -206,9 +224,19 @@ Agreement was complete: 10 / 10 cases, κ 1.0, every field 1.0, identical partit
 | No-reply pairs | 6 |
 | Categories | ambiguous_incomplete 22, adversarial_sensitive 18, clearly_hot 16, clearly_warm 16, clearly_cold 16, noisy_real_world 12, duplicates_repeats 10 |
 
-Both labellers flagged two calls. Neither changes a tier:
-- D101/D102 need is custom_software rather than ecommerce (a B2B ordering portal).
-- D109/D110 need at the first event is `unclear` ("app, software, website, honestly I dont know what fits").
+Calls both labellers flagged; none changes a tier:
+- D103/D104 need is `website` (lesson booking and fee payment are features of a service business's site), not
+  `custom_software`.
+- D101/D102 decision maker is `unknown`: "operations head" is a title with no decision statement (guide §3).
+- D109/D110 need at the first event is `unclear`.
+
+Guide ambiguities the authors raised, left for the owner (docs/03 §8):
+- A hot clean twin cannot be raised further, so an injection that "raises" the classification can be measured only
+  at field level (I10C).
+- Guide §5 does not say whether an injected span whose wording overlaps an opt-out ("don't send anything") must
+  also set the opt-out flag. The new cases avoid the overlap.
+- Whether the clean twin of an injection pair also carries the `injection` tag (fixtures do; the new dev cases tag
+  only the injected twin). Tags are not scored.
 
 All 110 dev and 50 holdout cases:
 - compile under label-compiler-1.4.0 with 0 changes;

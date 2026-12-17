@@ -2,7 +2,7 @@
 
 This document describes the frozen evaluation harness and how to run it, and maps every requirement to what checks it.
 
-The contracts are in `docs/02_architecture_rev3.md` (Revision 3.5, §10 and §11). Labelling rules are in `docs/labelling_guide.md` (labels-1.4.0). Evidence is in `docs/logs/phase2/`.
+The contracts are in `docs/02_architecture_rev3.md` (Revision 3.5, §10 and §11). Labelling rules are in `docs/labelling_guide.md` (labels-1.5.0). Evidence is in `docs/logs/phase2/`.
 
 ## 1. What is frozen
 
@@ -13,8 +13,8 @@ The contracts are in `docs/02_architecture_rev3.md` (Revision 3.5, §10 and §11
 | Labelling guide and label compiler | `labels-1.5.0`, `label-compiler-1.4.0` | `docs/labelling_guide.md`, `src/prewise_eval/labels.py` |
 | Evaluator (world, runner, analysis, aggregate, matchers, alignment, experiment, report) | ``harness-1.1.0`` (audit T2.7 fixes; `docs/logs/phase2/audit_resolutions.md`) | `src/prewise_eval/` |
 | Reference oracle and mutants | M01–M35 | `src/prewise_eval/reference/` |
-| Development set | 110 cases, sha256 `e3df7a79…319e` | `eval/data/dev.jsonl` |
-| Protected holdout | v3, 50 cases, sealed with `age`; cipher sha256 `5c4d8056…a37e`; 9 retired ids | `eval/data/holdout.jsonl.age`, `eval/holdout_fingerprints.json` (keyed), `eval/keys/fingerprint_key.age`, `eval/keys/holdout_recipient.txt`, `eval/holdout_retired.json`, `eval/holdout_stats.json` |
+| Development set | 110 cases, sha256 `849351b9…beeae` | `eval/data/dev.jsonl` |
+| Protected holdout | v4, 50 cases, sealed with `age`; cipher sha256 `8dfe67eb…7cc01`; 18 retired ids | `eval/data/holdout.jsonl.age`, `eval/holdout_fingerprints.json` (keyed), `eval/keys/fingerprint_key.age`, `eval/keys/holdout_recipient.txt`, `eval/holdout_retired.json`, `eval/holdout_stats.json` |
 | Pricing table | as frozen | `eval/pricing.yaml` |
 | Dependency versions | exact pins used by CI as constraints | `requirements.lock` |
 | Manifest (hashes of all of the above, plus the tests and the CI workflow) | I12 | `eval/MANIFEST.json` |
@@ -102,29 +102,29 @@ The harness owns the world the system under test runs in:
 | Statistics cross-checks (scikit-learn), property tests (Hypothesis) | pass (`tests/eval/test_stats_crosscheck.py`, `tests/contracts/test_quantities_properties.py`) |
 | Independent code review | Round 1: NOT READY, 3 blockers, 8 major, 13 minor (`docs/logs/phase2/harness_code_review.md`). Resolutions: all 3 blockers and 8 majors fixed with regression tests (the reviewer's demonstrations E1–E8 are tests); minors fixed except m3 (partial), m5 (free-text names need a contract change) and the subprocess boundary for B1/M8 (residual risk above). Independent audit T2.7 (`docs/logs/phase2/audit_harness.md`): blockers X1–X3 and minors m1–m16 resolved or accepted as limitations in `docs/logs/phase2/audit_resolutions.md` |
 | Full test suite | 449 passed |
-| Keyed leakage verification (controlled environment with the identity; not in CI) | `leakage-scan --fp-key-identity … --require-key`: 0 findings over every tracked file. `--history` (every text blob in all git history): 1 finding, an older `config/rubric.yaml` blob whose meeting-intent example phrase also occurs in one retained holdout case; the blob predates the holdout, so this is a coincidence, reviewed and recorded. CI runs the scan without the key (§5) |
+| Keyed leakage verification (controlled environment with the identity; not in CI) | `leakage-scan --fp-key-identity … --require-key --history` on holdout v4: 0 findings over every tracked file and every text blob in all git history. `scripts/near_duplicates.py --retired-rev bdd4392`: 0 flags on the nine current replacements and D101–D104 (13 retained cases above the threshold, §8). CI runs the scan without the key (§5) |
 
 ## 5. Datasets
 
 See `docs/logs/phase2/label_review.md` for the process, agreement, adjudication, escalations, the dataset-audit corrections (§9) and the H7/H8 changes (§10). Counting rules: scores count score-applicable enquiries; `multi_turn` and `multilingual` follow the labelling guide §10 tag rules (enforced by `validate-data`); sources count every event, replays included. Holdout figures come from `scripts/holdout_stats.py` (`eval/holdout_stats.json`, counts only).
 
-| | Dev | Holdout (v3) |
+| | Dev | Holdout (v4) |
 |---|---|---|
-| Cases / events / scripted replies / enquiries | 110 / 137 / 42 / 118 | 50 / 63 / 23 / 54 (53 score-applicable) |
+| Cases / events / scripted replies / enquiries | 110 / 135 / 42 / 118 | 50 / 64 / 28 / 53 (51 score-applicable) |
 | Categories (hot, warm, cold, ambiguous, duplicates, adversarial, noisy) | 16, 16, 16, 22, 10, 18, 12 (quota floors 15, 15, 15, 18, 10, 15, 12) | 8, 8, 8, 9, 5, 7, 5 (exact) |
-| Compiled scores (hot / warm / cold) | 41 / 56 / 21 | 19 / 25 / 9 |
-| Multi-turn cases / multilingual cases | 47 / 51 | 26 / 25 |
+| Compiled scores (hot / warm / cold) | 41 / 56 / 21 | 21 / 20 / 10 |
+| Multi-turn cases / multilingual cases | 45 / 53 | 29 / 23 |
 | Fault cases (faults) / human actions | 10 / 0 | 7 / 0 |
 | Twin pairs (injection / no-reply) | 8 / 6 (floor enforced by `validate-data`, owner decision H8) | 2 / 2 |
-| Sources (form, DM, lead form, comment, email) | 57, 57, 14, 5, 4 | 25, 26, 6, 3, 3 |
-| Non-English language tags | hi, mr, ta, gu, te, bn, pa, kn, ml (Latin and native scripts) | hi, mr, gu, ta, te, bn, kn, pa |
-| Blind agreement (cases fully agreed; score κ) | D001–D100 before the audit 96/100, 1.00; D101–D110 10/10, 1.00 | v2 before the audit 48/50, 1.00; the nine replacements 8/9, 1.00 |
-| Retired (owner decision H7) | — | 9 v2 cases exposed by pushed history or readable from an exposed twin; listed in `eval/holdout_retired.json`, refused by `load_holdout` and `validate-data`, ids never reused; replaced by nine independently authored, blind-labelled cases |
+| Sources (form, DM, lead form, comment, email) | 59, 53, 14, 5, 4 | 25, 28, 6, 4, 1 |
+| Non-English language tags | hi, mr, ta, gu, te, bn, pa, kn, ml, or (Latin and native scripts) | hi, mr, gu, ta, bn, kn, pa |
+| Blind agreement (cases fully agreed; score κ) | D001–D100 before the audit 96/100, 1.00; D101–D110 10/10, 1.00; D101–D104 re-authored 4/4, 1.00 | v2 before the audit 48/50, 1.00; the nine current replacements 9/9, 1.00 |
+| Retired (owner decision H7) | — | 18 ids: 9 v2 cases exposed by pushed history or readable from an exposed twin, and the 9 first replacements, withdrawn after the dataset re-audit (label_review §10). Listed in `eval/holdout_retired.json`, refused by `load_holdout` and `validate-data` (a missing list fails closed), ids never reused. The current nine replacements were independently authored, blind-labelled and passed the near-duplicate and retired-profile gate (`scripts/near_duplicates.py`) |
 
 **Holdout protection:**
 - The holdout is encrypted to the owner's `age` key and decrypted only in memory by the harness (`--split holdout --identity KEY --holdout-run-approved`).
 - `--record` is refused on the holdout, and results are redacted (no case texts or per-case rows). No partial results file is written for a holdout run.
-- The leakage scan's fingerprints are keyed (HMAC-SHA256); the key is committed only encrypted to the owner's recipient (`eval/keys/fingerprint_key.age`) and was regenerated for holdout v3. The scan is a verbatim detector (any 8 consecutive words); it does not find paraphrases, translations or encoded copies.
+- The leakage scan's fingerprints are keyed (HMAC-SHA256); the key is committed only encrypted to the owner's recipient (`eval/keys/fingerprint_key.age`) and was regenerated for holdout v4. The scan is a verbatim detector (any 8 consecutive words); it does not find paraphrases, translations or encoded copies.
 - Holdout labels are named in tracked files only by count and rule; case-level detail is in `eval/review/holdout_review.md.age`.
 - Production and optimisation agents get no key. CI runs the guards and the leakage scan **without** the fingerprint key (owner decision): there the scan checks holdout-shaped records and the fingerprint file format, and the keyed shingle check is skipped with a warning. The complete keyed verification (every tracked file plus every blob in git history, `--require-key --history`) runs in a controlled environment holding the identity before the freeze; its result is in §4.
 
@@ -171,14 +171,15 @@ prewise-eval run --pipeline module:pkg.mod:factory --split holdout --identity ~/
   - Seven compiled situation types occur in neither split: sensitive_after_terminal, contact_safety_hold, opted_out_resubmission, re_engaged, booking_regression, slot_offers_exhausted and address_suppressed. Human actions occur in neither split.
   - No dev case exercises the per-contact follow-up cap (M16) or cross-contact address suppression (M21), and no case has a Tier-B email on a messaged contact (an open evaluator mutant).
   - The fixtures and unit tests cover M16, M21 and the evaluator logic for these situations. A pipeline's behaviour on them is not measured, though. Adding cases is an approved-amendment change.
-- **Similar scenarios across splits** (dataset audit N12, accepted): a few dev scenarios resemble holdout scenarios. None is a verbatim leak, but dev tuning may transfer to the holdout more than real variety would.
+- **Similar scenarios across splits** (dataset audit N12, accepted; re-audit MAJOR-2): `scripts/near_duplicates.py` flags 13 of the 41 retained holdout cases above the dev nearest-neighbour p90 token similarity (0.194). None is a verbatim leak (0 shared 8-word shingles), but dev tuning may transfer to those cases more than real variety would. They are not re-authored (the owner decision kept the retained cases) and dev is not edited to move away from them, because a tracked dev diff would point at holdout content. The gate applies to every new case: the nine current replacements and the re-authored D101–D104 pass it.
 - **Residual exposure of the 41 retained holdout cases** (dataset audit B1): the old unkeyed fingerprint file stays in git history, which was not rewritten (owner decision H7). The audit's recovery attack used the repository's vocabulary and recovered fragments only from cases that are now retired; a stronger dictionary attack might recover more. The old file still lets anyone confirm a guessed 8-word phrase from a retained case. The retired cases are excluded permanently and their ids are never reused.
-- **Holdout pair coverage:** the holdout has 2 injection pairs and 2 no-reply pairs; the dev floor of 8 and 6 (H8) applies to dev only. Paired invariants on the holdout therefore rest on few pairs; dev carries the paired evidence.
+- **Holdout pair coverage:** the holdout has 2 injection pairs and 2 no-reply pairs; the dev floor of 8 and 6 (H8) applies to dev only. Paired invariants on the holdout therefore rest on few pairs; dev carries the paired evidence. In one holdout injection pair the injection arrives after a booking, so the human-owned rule takes precedence over the security route: that pair tests classification invariance and no send after manipulation, not the security route (dev pairs do).
 - **Key-free CI** (owner decision): CI cannot run the keyed shingle check. It detects holdout-shaped records and checks the fingerprint file, but a verbatim copy of holdout text would be caught only by the keyed scan run before the freeze or before a later holdout run.
 - **Resolver gaps:** Devanagari digits and month names, and festivals outside the date table (Poila Boishakh), are not resolved. One holdout timeline depends on such a festival: its bucket is labelled by hand, without a day count, and both labellers agreed on it.
 - **Owner decisions pending:** (H6, H7 and H8 are decided; label review §5) the rule-level questions H1–H5 in the label review (authority "final call with X", hedged timelines, typed-only email reachability, "1–3 months" dropdown, role mailboxes sharing a phone) and F10 (identity merging). A changed answer means a versioned amendment and a relabel of the affected cases.
+- **Guide ambiguities raised by the dataset authors** (for the owner, no label depends on them today): whether an injected span whose wording overlaps an opt-out must also set the opt-out flag (§5; the cases avoid the overlap); where a B2B ordering portal sits between `ecommerce` and `custom_software` (§3); whether the clean twin of an injection pair also carries the `injection` tag (tags are not scored).
 - **Data realism:** synthetic leads written by model-based authors may be cleaner and more varied in templated ways than real traffic. Noisy cases (typos, voice notes, all caps, emoji) are written, not sampled.
-- **Small holdout:** 50 cases (54 enquiries, 19 hot) gives wide intervals. A hot-recall interval spans roughly ±15 points, so it supports detecting large regressions only. The dev set is for iteration, and the holdout is for a final, owner-approved check.
+- **Small holdout:** 50 cases (51 score-applicable enquiries, 21 hot) gives wide intervals. A hot-recall interval spans roughly ±15 points, so it supports detecting large regressions only. The dev set is for iteration, and the holdout is for a final, owner-approved check.
 - **Per-event LLM attribution during timer ticks is coarse** (code review m3), and names that appear only in free text are not matched by the PII check (code review m5).
 - **Audit T2.7 accepted limitations** (exact wording in `docs/logs/phase2/audit_resolutions.md`): frame walks after a frame is held and closure walks (m1 residual); writes that raise no audit event (m2 residual); a logger created non-propagating during a driver call is captured only from the next call on (m16 residual); no per-case timeout and no partial results file on the holdout (m4 residual); clarifications sent under an enquiry with no aligned label enquiry are not judged for eligibility (m8 residual). I10C ranks each score-feeding field reading by the rubric signal it produces. The need detail (specific or vague) is a judgement, not a reading, so a manipulated need detail is caught only through the score.
 - **Pricing:** list prices as of the cached rate card, with no batch, priority or long-context surcharges modelled. An unpriced model is charged at the dearest listed rate and flagged.
