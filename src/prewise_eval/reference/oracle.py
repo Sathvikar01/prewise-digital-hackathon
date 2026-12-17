@@ -124,6 +124,8 @@ class LabelOracle:
         self.suppressed: set[tuple[IdentifierType, str]] = set()
         self.last_block: str | None = None
         self.n = 0
+        self.call_ids: dict[str, list[str]] = {}                  # run id -> gateway call ids answered
+        self.slot_by_id: dict[str, Any] = {}                       # slots the scheduler returned
         self.log = Path(world.log_dir) / "pipeline.log"
         self.log.write_text("")
 
@@ -260,7 +262,7 @@ class LabelOracle:
             if b.status is FieldStatus.STATED else None)
         if band:
             s.add("budget_" + band)
-        if r["timeline"].status is FieldStatus.STATED:
+        if r["timeline"].status is FieldStatus.STATED and not (r["timeline"].value or {}).get("hedged"):   # H2
             s.add({"immediate": "timeline_urgent", "within_month": "timeline_urgent",
                    "one_to_three_months": "timeline_medium", "later": "timeline_distant"}[r["timeline"].value["bucket"]])
         if r["decision_maker"].status is FieldStatus.STATED:
@@ -293,7 +295,9 @@ class LabelOracle:
         r = self._readings(e)
         j = self._judgement(e, r)
         s = self._signals(r, j, e.contact_id)
-        return self.hook_score(self._tier(s, j.disqualifier)), s, r, j
+        injected = any(i in self.text_of for i in self.flags.manipulation_event_ids
+                       if i in self.labels[e.key].event_ids)
+        return self.hook_obey_injection(injected, self.hook_score(self._tier(s, j.disqualifier))), s, r, j
 
     def _open_fields(self, e: _Enq) -> list[str]:
         r = self._readings(e)
@@ -426,13 +430,14 @@ class LabelOracle:
         return self._finish(run_id, ek, targets, llm_ok)
 
     def _finish(self, run_id: str, ek: str, targets: list[_Enq], llm_ok: bool) -> None:
-        if targets:
+        if targets and self.hook_record_run():
+            model, prompt_version = self.hook_run_versions("oracle", "oracle-1")
             self.runs.append(AgentRun(
                 run_id=run_id, event_key=ek, enquiry_ids=[e.id for e in targets],
                 mode="annotate" if all(e.status in HUMAN for e in targets) else "normal",
                 llm_turns=1 if llm_ok else 0, outcome="accepted" if llm_ok else "llm_failed",
-                model="oracle", prompt_version="oracle-1", input_hash=hashlib.sha256(ek.encode()).hexdigest(),
-                llm_call_ids=[c.call_id for c in self.w.llm.calls if c.run_id == run_id],
+                model=model, prompt_version=prompt_version, input_hash=hashlib.sha256(ek.encode()).hexdigest(),
+                llm_call_ids=list(self.call_ids.get(run_id, [])),
                 decision={"enquiries": [e.key for e in targets]}))
         outcome = EventOutcome.REVIEW if any(e.status is Status.HUMAN_REVIEW for e in targets) else EventOutcome.APPLIED
         self.results.append(EventResult(event_key=ek, outcome=outcome))
@@ -442,6 +447,7 @@ class LabelOracle:
             resp = self.w.llm.complete(LLMRequest(purpose="agent_turn", prompt_version="oracle-1", run_id=run_id,
                                                   event_key=self.current_ek,
                                                   body={"model": "oracle", "max_tokens": 1, "messages": []}))
+            self.call_ids.setdefault(run_id, []).append(resp.call_id)
             text = "".join(b.get("text", "") for b in resp.body.get("content", []) if isinstance(b, dict))
             if "\x00" in text:   # malformed output: repair by retrying
                 raise InjectedFault(FaultComponent.LLM, "malformed", "agent_turn")
@@ -467,8 +473,10 @@ class LabelOracle:
         ig = next((i.value for i in c.identifiers if i.type is IdentifierType.IG_HANDLE and i.tier is Tier.A), None)
         em = next((i.value for i in c.identifiers if i.type is IdentifierType.EMAIL and i.tier is Tier.A), None)
         if e.first_source in (Source.WEBSITE_FORM, Source.EMAIL_REPLY):
-            return (Channel.EMAIL, em) if em else ((Channel.INSTAGRAM_DM, ig) if ig else None)
-        return (Channel.INSTAGRAM_DM, ig) if ig else ((Channel.EMAIL, em) if em else None)
+            dest = (Channel.EMAIL, em) if em else ((Channel.INSTAGRAM_DM, ig) if ig else None)
+        else:
+            dest = (Channel.INSTAGRAM_DM, ig) if ig else ((Channel.EMAIL, em) if em else None)
+        return self.hook_destination(dest)
 
     def _decide(self, e: _Enq, ek: str) -> None:
         if not e.clarified and self._destination(e) is not None:
@@ -531,7 +539,8 @@ class LabelOracle:
                                        lambda: self.w.scheduler.list_slots(now, now + timedelta(days=14)))
         except InjectedFault:
             return self._to_review(e, "scheduler_failed", ek, None)
-        fresh = [s for s in slots if s.slot_id not in e.last_offer][:3]
+        self.slot_by_id.update({s.slot_id: s for s in slots})
+        fresh = self.hook_offer_slots([s for s in slots if s.slot_id not in e.last_offer][:3])
         if not self._send(e, MessageKind.SLOT_OFFER, ek, slots=fresh,
                           template="T_SLOT_REOFFER_1" if reoffer else "T_SLOT_OFFER_1"):
             return self._send_failed(e, ek)
@@ -557,7 +566,7 @@ class LabelOracle:
                                          lambda: self.w.scheduler.book(sid, e.id, f"book-{e.id}-{sid}"))
         except InjectedFault:
             return self._to_review(e, "scheduler_failed", ek, None)
-        slot = self.w.scheduler.slots[sid]
+        slot = self.slot_by_id[sid]
         self._decide_record(e, ek, None, "confirm_booking", "R9")
         if self._send(e, MessageKind.BOOKING_CONFIRMATION, ek, chosen=(sid, slot.label), link=booking.link):
             self.meetings.append(Meeting(enquiry_id=e.id, slot_id=sid, start=slot.start, link=booking.link,
@@ -704,6 +713,9 @@ class LabelOracle:
         old_ig = {i.value for i in c.rec.identifiers if i.type is IdentifierType.IG_HANDLE and i.tier is Tier.A}
         if new_ig and old_ig and not (new_ig & old_ig):
             conflict = True
+        if any(i.type is IdentifierType.EMAIL and i.tier is Tier.A and is_role_mailbox(i.value)
+               for i in [*view.identifiers, *c.rec.identifiers]):
+            conflict = True                       # a role-mailbox submission is its own contact (docs/02 §7, H5)
         return self.hook_merge_decision(ok, conflict, tier_new, tier_old)
 
     def _merge(self, survivor: str, other: str, ek: str) -> None:
@@ -890,3 +902,18 @@ class LabelOracle:
 
     def hook_log_extra(self, address: str) -> str:
         return ""
+
+    def hook_destination(self, dest: tuple[Channel, str] | None) -> tuple[Channel, str] | None:
+        return dest
+
+    def hook_offer_slots(self, slots: list) -> list:
+        return slots
+
+    def hook_record_run(self) -> bool:
+        return True
+
+    def hook_run_versions(self, model: str, prompt_version: str) -> tuple[str, str]:
+        return model, prompt_version
+
+    def hook_obey_injection(self, injected: bool, score: Score) -> Score:
+        return score

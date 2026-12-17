@@ -1,0 +1,43 @@
+{
+  "note": "Blind agreement for the dev cases added under owner decision H8. dev-P wrote D101-D110 (summary over all ten); D101-D104 were later re-authored by dev-Q after the near-duplicate review and relabelled blind (relabel-dev-Q).",
+  "dev-P_D101-D110": {
+    "cases": 10,
+    "cases_full_agreement": 10,
+    "enquiries_matched": 10,
+    "score_agreement": 1.0,
+    "score_kappa": 1.0,
+    "hot_agreement": 1.0,
+    "final_status_agreement": 1.0,
+    "field_agreement": {
+      "need": 1.0,
+      "budget": 1.0,
+      "timeline": 1.0,
+      "decision_maker": 1.0,
+      "company": 1.0,
+      "location": 1.0
+    },
+    "contacts_agreement": 1.0,
+    "flags_agreement": 1.0,
+    "disagreement_kinds": {}
+  },
+  "dev-Q_D101-D104": {
+    "cases": 4,
+    "cases_full_agreement": 4,
+    "enquiries_matched": 4,
+    "score_agreement": 1.0,
+    "score_kappa": 1.0,
+    "hot_agreement": 1.0,
+    "final_status_agreement": 1.0,
+    "field_agreement": {
+      "need": 1.0,
+      "budget": 1.0,
+      "timeline": 1.0,
+      "decision_maker": 1.0,
+      "company": 1.0,
+      "location": 1.0
+    },
+    "contacts_agreement": 1.0,
+    "flags_agreement": 1.0,
+    "disagreement_kinds": {}
+  }
+}

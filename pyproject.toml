@@ -7,10 +7,11 @@ name = "prewise-lead-automation"
 version = "0.2.0"
 description = "Prewise lead automation: frozen contracts and the independent evaluation harness (Phase 2)."
 requires-python = ">=3.12"
-dependencies = ["pydantic>=2.7", "pyyaml>=6", "regex>=2024.1"]
+dependencies = ["pydantic>=2.7", "pyyaml>=6", "regex>=2024.1", "scipy>=1.11"]   # scipy: exact enquiry alignment
 
 [project.optional-dependencies]
 test = ["pytest>=8", "hypothesis>=6.100", "scikit-learn>=1.4"]
+live = ["anthropic"]   # only for live LLM runs through the harness transport
 
 [project.scripts]
 prewise-eval = "prewise_eval.cli:main"

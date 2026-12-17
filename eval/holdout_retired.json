@@ -1,0 +1,65 @@
+{
+  "version": 3,
+  "note": "Holdout ids permanently excluded from protected evaluation and never reused (owner decision H7). H005-H044 entries: text or labels recoverable from pushed history (dataset audit B1, M2), or the clean twin of such a case. H051-H059: the first replacements, withdrawn after the re-audit before any freeze: some repeated a retired case's label profile, one is pointed at by a pushed commit message, the rest were withdrawn with them. validate-data and load_holdout reject all of them.",
+  "cases": {
+    "H005": [
+      "label_in_history"
+    ],
+    "H010": [
+      "label_in_history"
+    ],
+    "H016": [
+      "fingerprint_inversion",
+      "label_in_history"
+    ],
+    "H022": [
+      "fingerprint_inversion"
+    ],
+    "H028": [
+      "twin_of_exposed"
+    ],
+    "H035": [
+      "label_in_history"
+    ],
+    "H040": [
+      "fingerprint_inversion",
+      "label_in_history"
+    ],
+    "H041": [
+      "fingerprint_inversion",
+      "label_in_history"
+    ],
+    "H044": [
+      "fingerprint_inversion",
+      "label_in_history"
+    ],
+    "H051": [
+      "withdrawn_replacement"
+    ],
+    "H052": [
+      "label_profile_of_retired"
+    ],
+    "H053": [
+      "withdrawn_replacement"
+    ],
+    "H054": [
+      "withdrawn_replacement"
+    ],
+    "H055": [
+      "label_profile_of_retired"
+    ],
+    "H056": [
+      "withdrawn_replacement"
+    ],
+    "H057": [
+      "scenario_pointer_in_history",
+      "label_profile_of_retired"
+    ],
+    "H058": [
+      "label_profile_of_retired"
+    ],
+    "H059": [
+      "label_profile_of_retired"
+    ]
+  }
+}

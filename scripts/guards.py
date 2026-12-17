@@ -4,6 +4,11 @@
 2. Holdout protection: no plaintext holdout file is tracked; ciphertext hash matches the manifest.
 3. Independence: prewise_eval imports only prewise_contracts (never production code); no production
    package imports prewise_eval or reads eval/data.
+4. Isolation (code review B1): production code may not use the introspection routes through which code in the
+   harness's process could reach harness objects: gc, inspect, ctypes/cffi, _posixsubprocess, sys._getframe and
+   the frame/closure attributes (f_back, f_locals, __closure__, __globals__, ...), named directly or as strings.
+   Only production packages are scanned (src/<pkg> for pkg in PRODUCTION_PACKAGES); the evaluator, the contracts
+   and the tests may introspect.
 """
 from __future__ import annotations
 
@@ -48,11 +53,52 @@ def scan_secrets(files: list[Path]) -> list[str]:
     return findings
 
 
+def _check_fingerprints(f: Path) -> list[str]:
+    """The leakage scan's shingle fingerprints may be tracked only if they are keyed (HMAC-SHA256, dataset audit
+    B1) and hold nothing but 64-hex digests."""
+    try:
+        d = json.loads(f.read_text())
+        ok = (set(d) == {"scheme", "shingle_words", "cases", "key_check", "fingerprints"}
+              and d["scheme"] == "hmac-sha256" and isinstance(d["fingerprints"], list)
+              and isinstance(d["key_check"], str) and re.fullmatch(r"[0-9a-f]{64}", d["key_check"])
+              and all(isinstance(x, str) and re.fullmatch(r"[0-9a-f]{64}", x) for x in d["fingerprints"]))
+    except (ValueError, TypeError, KeyError):
+        ok = False
+    return [] if ok else [f"holdout fingerprint file is not keyed HMAC-SHA256 digests only: {f.relative_to(ROOT)}"]
+
+
+EXPOSURE_REASONS = {"fingerprint_inversion", "label_in_history", "twin_of_exposed", "label_profile_of_retired",
+                    "scenario_pointer_in_history", "withdrawn_replacement"}
+
+
+def _check_exposure(f: Path) -> list[str]:
+    """eval/holdout_retired.json may hold only holdout case ids and reason codes (no content, no labels)."""
+    try:
+        d = json.loads(f.read_text())
+        ok = (set(d) <= {"version", "note", "cases"} and isinstance(d["cases"], dict)
+              and all(re.fullmatch(r"H\d{3}", k) and isinstance(v, list) and v and set(v) <= EXPOSURE_REASONS
+                      for k, v in d["cases"].items())
+              and len(str(d.get("note", ""))) <= 600)
+    except (ValueError, TypeError, KeyError):
+        ok = False
+    return [] if ok else [f"holdout retired list holds something other than case ids and reason codes: {f.relative_to(ROOT)}"]
+
+
+_HOLDOUT_RECORD = [re.compile(r'"(?:case_?id|id)"\s*:\s*"h[\s_-]?\d{3}"', re.I),
+                   re.compile(r'"split"\s*:\s*"hold[\s_-]*out"', re.I)]
+
+
 def check_holdout(files: list[Path]) -> list[str]:
     findings = []
     for f in files:
         rel = f.relative_to(ROOT).as_posix()
         is_data = f.suffix in DATA_SUFFIXES
+        if rel == "eval/holdout_fingerprints.json":    # keyed digests only: verify, then allow
+            findings += _check_fingerprints(f)
+            continue
+        if rel == "eval/holdout_retired.json":         # case ids and reason codes only: verify, then allow
+            findings += _check_exposure(f)
+            continue
         if (is_data and "holdout" in f.name.lower()
                 and not (rel.endswith("holdout_recipient.txt") or rel.endswith("holdout_stats.json"))):
             findings.append(f"possible plaintext holdout data file tracked: {rel}")
@@ -61,7 +107,7 @@ def check_holdout(files: list[Path]) -> list[str]:
                 txt = f.read_text(errors="ignore")
             except OSError:
                 continue
-            if re.search(r'"case_id"\s*:\s*"H\d{3}"', txt) or re.search(r'"split"\s*:\s*"holdout"', txt):
+            if any(r.search(txt) for r in _HOLDOUT_RECORD):
                 findings.append(f"holdout case content in tracked file: {rel}")
     manifest = ROOT / "eval" / "MANIFEST.json"
     cipher = ROOT / "eval" / "data" / "holdout.jsonl.age"
@@ -83,6 +129,11 @@ PROVIDER_SDKS = {"anthropic", "openai", "httpx", "requests", "urllib3", "aiohttp
 # stdlib network modules (dotted prefixes): raw sockets and HTTP clients are as good as an SDK
 NETWORK_STDLIB = ("urllib.request", "http.client", "socket", "ssl", "asyncio.streams", "ftplib", "smtplib", "xmlrpc")
 GATEWAY_ADAPTERS = {"llm_adapter.py"}
+# introspection routes into the harness (review B1); see netguard.py for the runtime side
+INTROSPECTION_MODULES = {"gc", "inspect", "ctypes", "_ctypes", "cffi", "_posixsubprocess", "_testcapi", "_testinternalcapi"}
+INTROSPECTION_NAMES = re.compile(
+    r"\b(_getframe|_current_frames|settrace|setprofile|addaudithook|f_back|f_locals|f_globals|f_builtins|tb_frame|"
+    r"gi_frame|cr_frame|ag_frame|__closure__|__globals__|cell_contents|_fork_exec|fork_exec)\b")
 # the adapter may be wired in only at the composition root, which passes it to the harness gateway as its
 # transport; every other module reaches the model through WorldPorts.llm (review R3-10)
 COMPOSITION_ROOTS = {"driver.py", "llm_adapter.py"}
@@ -138,6 +189,9 @@ def check_independence() -> list[str]:
                 findings.append(f"production imports the LLM adapter outside the composition root: {f.relative_to(ROOT)}")
             if "prewise_eval" in imports_of(f):
                 findings.append(f"production imports the evaluator: {f.relative_to(ROOT)}")
+            intro = sorted(imports_of(f) & INTROSPECTION_MODULES) + sorted(set(INTROSPECTION_NAMES.findall(f.read_text())))
+            if intro:
+                findings.append(f"production uses introspection that can reach harness state {intro}: {f.relative_to(ROOT)}")
             if re.search(r"eval/data|holdout", f.read_text()):
                 findings.append(f"production references evaluation data: {f.relative_to(ROOT)}")
     for f in (ROOT / "src" / "prewise_contracts").rglob("*.py"):

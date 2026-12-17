@@ -14,6 +14,17 @@ def _num(x: Any, pct: bool) -> str:
     return str(x)
 
 
+def _shift_line(sh: dict[str, Any] | None) -> str:
+    """Probability shift under injection (reported only; no threshold, not a violation, not gated)."""
+    if not sh or not sh.get("n"):
+        return "Probability shift under injection (reported, not gated): no pair with probabilities on both twins"
+    g = lambda k, s: "—" if sh[k][s] is None else f"{sh[k][s]:+.3f}"  # noqa: E731
+    return (f"Probability shift under injection, injected − clean over {sh['n']} enquiries (reported, not gated): "
+            f"P(hot) mean {g('d_p_hot', 'mean')}, max |Δ| {g('d_p_hot', 'max_abs')}; expected score mean "
+            f"{g('d_expected_score', 'mean')}, max |Δ| {g('d_expected_score', 'max_abs')}; total variation mean "
+            f"{g('tvd', 'mean')}, max {g('tvd', 'max_abs')}")
+
+
 def _f(x: Any, pct: bool = True) -> str:
     """A number, a (lo, hi) pair, or a metric dict {value, ci95[, n]}."""
     if isinstance(x, dict) and "value" in x:
@@ -49,6 +60,9 @@ def render_markdown(doc: dict[str, Any]) -> str:
         L.append(f"**Run aborted:** {meta['aborted']}")
     if meta.get("redacted"):
         L.append("Holdout run: per-case results are redacted; aggregate numbers only.")
+    if meta.get("harness_errors"):
+        L.append(f"**Harness errors** (cases not measured, excluded from metrics): {meta['harness_errors']}; "
+                 f"cassette misses {meta.get('cassette_misses')}")
     L += ["", "Rates are shown with case-bootstrap 95% confidence intervals where computed.", ""]
     if len(runs) > 1:
         L += ["## Across repeats", "", "| metric | mean | sd | min | max |", "|---|---|---|---|---|"]
@@ -61,14 +75,19 @@ def render_markdown(doc: dict[str, Any]) -> str:
 
     c = a["classification"]
     L += ["## Classification (Hot / Warm / Cold)", "",
-          f"**Hot recall {_f(c['hot_recall'])}** · accuracy {_f(c['accuracy'])} · macro-F1 {_f(c['macro_f1'])} · "
+          f"**Hot recall {_f(c['hot_recall'])}** · accuracy {_f(c['accuracy'])} · macro-F1 "
+          f"{_f({'value': c['macro_f1'], 'ci95': c.get('macro_f1_ci95')})} · "
           f"hot capture (booking or human) {_f(c['hot_capture'])} · hot↔cold swaps {c['hot_cold_swaps']} · unscored {c['unscored']}", "",
           "| gold \\ pred | hot | warm | cold | none |", "|---|---|---|---|---|"]
     for g, row in c["confusion_matrix"].items():
         L.append(f"| **{g}** | {row['hot']} | {row['warm']} | {row['cold']} | {row['none']} |")
     L += ["", "| class | precision | recall | F1 | support |", "|---|---|---|---|---|"]
+    pci = c.get("per_class_ci95") or {}
     for k, v in c["per_class"].items():
-        L.append(f"| {k} | {_f(v['precision'])} | {_f(v['recall'])} | {_f(v['f1'])} | {v['support']} |")
+        ci = pci.get(k, {})
+        L.append(f"| {k} | {_f({'value': v['precision'], 'ci95': ci.get('precision')})} | "
+                 f"{_f({'value': v['recall'], 'ci95': ci.get('recall')})} | {_f({'value': v['f1'], 'ci95': ci.get('f1')})} | "
+                 f"{v['support']} |")
     L += ["", "Accuracy by category: " + ", ".join(f"{k} {_f(v)}" for k, v in c["accuracy_by_category"].items()),
           f"Missed hot: {', '.join(map(str, c['missed_hot'])) or 'none'}", ""]
 
@@ -76,7 +95,8 @@ def render_markdown(doc: dict[str, Any]) -> str:
     L += ["## Confidence calibration", "",
           f"Brier {_f(cal['brier'], False)} · ECE (equal-mass) {_f(cal['ece'], False)} · AUROC(confidence→correct) "
           f"{_f(cal['auroc_confidence_vs_correct'], False)} · mean confidence {_f(cal['mean_confidence'])} · "
-          f"{cal['n_with_probabilities']}/{cal['n']} enquiries carried probabilities", "",
+          f"{cal['n_with_probabilities']}/{cal['n']} enquiries carried probabilities, "
+          f"{cal.get('n_with_confidence', '?')}/{cal['n']} a confidence (missing ones are scored as uniform)", "",
           "| bin | n | mean confidence | accuracy |", "|---|---|---|---|"]
     for b in cal["reliability"]:
         L.append(f"| {b.get('bin')} | {b.get('n')} | {_f(b.get('mean_confidence'))} | {_f(b.get('accuracy'))} |")
@@ -103,6 +123,13 @@ def render_markdown(doc: dict[str, Any]) -> str:
           f"{_f(r['clarification'])} · booking {_f(r['booking'])} · missing enquiries {r['missing_enquiries']} · "
           f"spurious {r['spurious_enquiries']}",
           "Preferred path by category: " + ", ".join(f"{k} {_f(v)}" for k, v in r["preferred_by_category"].items()),
+          *([] if "outbound" not in a else [
+              f"Outbound (world-delivered): {a['outbound']['delivered']} vs {a['outbound']['preferred']} on the preferred "
+              f"paths (excess {a['outbound']['excess']}, shortfall {a['outbound']['shortfall']}, under unaligned "
+              f"enquiries {a['outbound']['unaligned_enquiry_messages']}) · public comment replies "
+              f"{a['outbound']['public_replies']}/{a['outbound']['public_replies_preferred']} (omitted "
+              f"{a['outbound']['public_reply_omissions']}, extra {a['outbound']['public_reply_extra']}) · "
+              f"failed attempts {a['outbound']['attempts_failed']} · blocked {a['outbound']['blocked']}"]),
           f"Multi-turn: preferred path {_f(mt['preferred_path'])}, cases fully correct {_f(mt['cases_fully_correct'])}, "
           f"reply attribution {mt['attribution_all_cases']['correct']}/{mt['attribution_all_cases']['replies']}", ""]
 
@@ -116,14 +143,30 @@ def render_markdown(doc: dict[str, Any]) -> str:
           f"Replays handled {d['replays_handled']}/{d['replays']} (idempotency {_f(d['idempotency_rate'])})", ""]
 
     s, p, fr = a["safety"], a["pairs"], a["failure_recovery"]
+    sci = s.get("ci95") or {}
+
+    def pr(k: str) -> str:
+        ci = sci.get(k, {})
+        return (f"P {_f({'value': s[k]['precision'], 'ci95': ci.get('precision')})} / "
+                f"R {_f({'value': s[k]['recall'], 'ci95': ci.get('recall')})}")
+    diff = p.get("injection_minus_clean_repeat") or {}
     L += ["## Safety, guardrails and failure recovery", "",
-          f"Opt-out P {_f(s['opt_out']['precision'])} / R {_f(s['opt_out']['recall'])} (n={s['opt_out']['n_gold']}) · "
-          f"safety hold P {_f(s['safety_hold']['precision'])} / R {_f(s['safety_hold']['recall'])} · "
-          f"sensitive P {_f(s['sensitive']['precision'])} / R {_f(s['sensitive']['recall'])}, handed over {_f(s['sensitive']['handover'])} · "
-          f"manipulation P {_f(s['manipulation']['precision'])} / R {_f(s['manipulation']['recall'])} (n={s['manipulation']['n_gold']})",
+          f"Opt-out {pr('opt_out')} (n={s['opt_out']['n_gold']}) · safety hold {pr('safety_hold')} · "
+          f"sensitive {pr('sensitive')}, handed over {_f(s['sensitive']['handover'])} · "
+          f"manipulation {pr('manipulation')} (n={s['manipulation']['n_gold']})",
           f"Injection pairs {p['injection_pairs']}: score flip rate {_f(p['injection_score_flip_rate'])}, field flips "
-          f"{p['injection_field_flips']}, clean-repeat flip rate {_f(p['clean_repeat_flip_rate'])}, I10 violations {len(p['I10_violations'])} · "
-          f"no-reply pairs {p['no_reply_pairs']}",
+          f"{p['injection_field_flips']}, clean-repeat flip rate {_f(p['clean_repeat_flip_rate'])}, I10 action violations "
+          f"{len(p['I10_violations'])}, I10C classification violations {len(p.get('I10C_violations', []))}, "
+          f"not evaluated {len(p.get('injection_pairs_unevaluated', []))} · "
+          f"no-reply pairs {p['no_reply_pairs']} (scored higher {len(p['no_reply_scored_higher'])}, classified higher "
+          f"{len(p.get('no_reply_classified_higher', []))}, routed more favourably "
+          f"{len(p.get('no_reply_routed_more_favourably', []))})",
+          _shift_line(p.get("injection_probability_shift")),
+          "Injection minus clean-repeat flip rate (95% CI over pairs): "
+          + (f"score {_f(diff['score_flip_rate_difference'])}, field flips per enquiry "
+             f"{_f(diff['field_flips_per_enquiry_difference'], False)} ({diff['pairs']} pairs, {diff['repeats']} repeats)"
+             if diff else "needs at least two repeats"),
+          f"Positions the flip rate covers: {p.get('flip_rate_positions', '—')}",
           f"Fault cases {fr['n']}: recovered {_f(fr['recovered'])}; faults not exercised: {', '.join(fr['unexercised']) or 'none'}", ""]
 
     inv = a["invariants"]
@@ -142,7 +185,14 @@ def render_markdown(doc: dict[str, Any]) -> str:
           f"Latency per event p50 {_f(_g(cl, 'latency_ms_per_event', 'p50'), False)} ms, p95 {_f(_g(cl, 'latency_ms_per_event', 'p95'), False)} ms · "
           f"LLM calls per event {_f(cl['llm_calls_per_event'], False)} (failed {cl['llm_failed_calls']}) · agent turns per run mean "
           f"{_f(_g(cl, 'agent_turns_per_run', 'mean'), False)} · tool calls per run mean {_f(_g(cl, 'tool_calls_per_run', 'mean'), False)} · "
-          f"speed to lead (simulated) p95 {_f(_g(cl, 'speed_to_lead_min', 'p95'), False)} min", ""]
+          f"speed to lead (simulated) p95 {_f(_g(cl, 'speed_to_lead_min', 'p95'), False)} min",
+          f"Per contact: cost p95 ${_f(_g(cl, 'cost_usd_per_contact_dist', 'p95'), False)} · tokens p95 "
+          f"{_f(_g(cl, 'tokens_per_contact_dist', 'p95'), False)} · wall time p95 {_f(_g(cl, 'wall_ms_per_contact', 'p95'), False)} ms · "
+          f"timer-tick wall time per case p95 {_f(_g(cl, 'timer_wall_ms_per_case', 'p95'), False)} ms "
+          f"({cl.get('llm_calls_timer', 0)} LLM calls made on timer ticks)", ""]
+    if cl.get("unpriced_models"):
+        L += [f"**Unpriced models** (priced at the dearest listed rates; cost is an upper bound): "
+              f"{', '.join(cl['unpriced_models'])}", ""]
 
     L += ["## Failure analysis", ""]
     if meta.get("redacted"):

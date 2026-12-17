@@ -97,7 +97,18 @@ class BudgetValue(_M):
 
 class TimelineValue(_M):
     bucket: TimelineBucket
-    days: int | None = Field(None, ge=0, description="Days from the stating message to the resolved date (quantities rules); bucket must match")
+    days: int | None = Field(None, ge=0, description="Days from the stating message to the resolved date (quantities rules); "
+                             "for an interval, its earliest end; bucket must match")
+    days_max: int | None = Field(None, ge=0, description="Latest end of a stated interval, in days (\"1-3 months\"); "
+                                 "None for a single date. The bucket follows quantities.bucket_for_interval")
+    hedged: bool = Field(False, description="The lead stated the timeline with genuine uncertainty (\"maybe\", \"shayad\"); "
+                         "the value is preserved and sets no timeline signal (rubric timeline_resolution)")
+
+    @model_validator(mode="after")
+    def _interval(self) -> "TimelineValue":
+        if self.days_max is not None and (self.days is None or self.days_max < self.days):
+            raise ValueError("days_max needs days and must not be below it")
+        return self
 
 
 class DecisionValue(_M):

@@ -15,3 +15,8 @@ results/
 **/*holdout*plain*
 *.agekey
 holdout_identity*
+!eval/holdout_fingerprints.json
+!eval/holdout_retired.json
+!eval/holdout_stats.json
+# default output directory of `prewise-eval run`
+runs/

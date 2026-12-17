@@ -9,15 +9,32 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -e '.[test]'
+          pip install -c requirements.lock -e '.[test]'
       - name: Guards (secrets, holdout plaintext, import boundaries)
         run: python scripts/guards.py
-      - name: Tests
+      - name: Leakage scan (tracked files vs holdout fingerprints, keys, plaintext)
+        run: prewise-eval leakage-scan
+      - name: Labels compile unchanged (fixtures and development set)
+        run: |
+          prewise-eval compile-labels tests/fixtures/cases.jsonl --check
+          prewise-eval validate-data tests/fixtures/cases.jsonl --no-quota
+          test -f eval/data/dev.jsonl || { echo "eval/data/dev.jsonl is missing"; exit 1; }
+          prewise-eval compile-labels eval/data/dev.jsonl --check
+          prewise-eval validate-data eval/data/dev.jsonl --split dev
+      - name: Freeze manifest (I12)
+        run: |
+          test -f eval/MANIFEST.json || { echo "eval/MANIFEST.json is missing"; exit 1; }
+          prewise-eval manifest check
+      - name: Tests (contracts, labels, harness, oracle, mutants, property and cross-checks)
         run: python -m pytest -q
+      - name: Evaluator self-test (oracle perfect, every non-equivalent mutant killed)
+        run: |
+          prewise-eval selftest
+          prewise-eval selftest --cases eval/data/dev.jsonl --gate oracle

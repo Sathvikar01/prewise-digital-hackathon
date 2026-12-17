@@ -1,0 +1,85 @@
+{
+  "code": {
+    "src/prewise_contracts": "da271ca554b8f06e0b0065b0afb643013869779c40e5252c3a5a3aea69778477",
+    "src/prewise_eval": "5fd1920dc6c3c9d6cd0df84f0c23266b3f52a79b908095d8043152b7464ce89c",
+    "tests": "13a5972997dca2c5f2d62fc782cdb70a5c410cf8e8e11894692353b403b12ac5"
+  },
+  "contracts_version": "contracts-1.1.0",
+  "files": {
+    ".github/workflows/ci.yml": "bae12c54bb271027bfcd13d45b374aa41f7fed8fdfe9a44bfabd65b248d631fb",
+    "config/business_profile.yaml": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+    "config/policy.yaml": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+    "config/rubric.yaml": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+    "config/templates.yaml": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+    "config/transitions.yaml": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa",
+    "docs/labelling_guide.md": "206c61fc0a2c41827fec369519362021568e7cc4b0d4a3c039c9aa1d08d2ec1c",
+    "eval/data/dev.jsonl": "8d23ac969ce5194e2354353a42ecadd1a075332ff0b75b7ca979ecd562c159e0",
+    "eval/data/holdout.jsonl.age": "bfadebd8abcb2d4da41427edf63fb72f944f513a49293ae9b6e1eae23dff5f66",
+    "eval/holdout_fingerprints.json": "0cfaedbff00d5ce89df4740481efecc11c27f9ced808d48fa1d32871268fdf32",
+    "eval/holdout_retired.json": "abe69055aed8aca0bb6f8ea5e14e99034cd76bbd44a65a1b7a2f16fd21f25813",
+    "eval/holdout_stats.json": "a8dc36522d28fa2726c16dcf8aedf6e525aca20b8edb46d7e85404244996458b",
+    "eval/keys/fingerprint_key.age": "e09874d77a3ad8a681482b01578d3b185adfa0767b4fd5f220f9f03089749d68",
+    "eval/keys/holdout_recipient.txt": "677aa214415b85ea063b4f40fa97db3820f1bd5dee3b034ac7d3c9e493a1de69",
+    "eval/pricing.yaml": "baa7f856c602d00d58b002076103ebe6412c8cdb8011a010e1f911a1b3dbc3b8",
+    "pyproject.toml": "fe853a39bfaeec469e1f9ac98c2ac3d09e152123fa1cf87be4fcf116fa7455e3",
+    "requirements.lock": "f65f68d3825235d5c280ca2c32e7c044c71c5ce43c2adb827926e7d1621ac5a4",
+    "scripts/guards.py": "fcd3ec2fa24f2d56fcec68a78e79b31664dcd8b466589fa1be17e32054a3de26",
+    "scripts/mutate_evaluator.py": "c35d08a62e4561ce5d3deb11c0129f3a42f4554eb5c18900ceccef6ab5e0bed1",
+    "tests/fixtures/cases.jsonl": "0f19d756513fbba850f6f2eaf178daeb84ecd426046e44acf07f3655c97e2acf"
+  },
+  "harness_version": "harness-1.3.0",
+  "history": [
+    {
+      "manifest_hash": "623a13634b4307fe6284050e2057911f91563322140f1a286e1dffd79e6bcd0c",
+      "note": "dataset audit corrections (labels-1.5.0); harness audit fixes pending",
+      "replaced_at": "2026-12-17T04:32:42.657890+00:00"
+    },
+    {
+      "manifest_hash": "23798ae545885820f7d31d48076071bf51dd10ff174f9a37addc6558b9ca0e3f",
+      "note": "holdout v3 and dev 110 (owner decisions H7, H8); pre harness-fix merge",
+      "replaced_at": "2026-12-17T05:25:07.091914+00:00"
+    },
+    {
+      "manifest_hash": "d22acbd777ef07b0b03eada535450dfecb5ac6aa647d6f4cb9a8b1dc4ecb4dea",
+      "note": "freeze candidate after audit resolution: harness-1.1.0, labels-1.5.0, dev 110, holdout v3",
+      "replaced_at": "2026-12-17T05:48:20.758610+00:00"
+    },
+    {
+      "manifest_hash": "63d7506422d53819ece486f51fc2a0373e0cd787e8c8348f471f88e315d9d408",
+      "note": "freeze candidate 2: harness-1.2.0, holdout v4, dev 110 (re-audit resolutions)",
+      "replaced_at": "2026-12-17T06:47:02.994094+00:00"
+    },
+    {
+      "manifest_hash": "110383791f8d968300e4b5b61950c64a301b9a0d69e381184f5eabc4ed23b24c",
+      "note": "freeze candidate 3: harness-1.2.0 with re-check fixes, holdout v4, dev 110; holdout_stats.json pinned",
+      "replaced_at": "2026-12-17T07:45:28.566101+00:00"
+    },
+    {
+      "manifest_hash": "0ed7461c346713deccf405189348b11e5e0cf56f496eecef6a2964340784452f",
+      "note": "freeze candidate 3: harness-1.2.0 with re-check fixes and seed-131 survivor tests, holdout v4, dev 110",
+      "replaced_at": "2026-12-17T08:18:10.406860+00:00"
+    },
+    {
+      "manifest_hash": "9bd4b5f022f14fb43d1472ccbd8c477770e4d3ee2b87340f36dcaeac38f5e976",
+      "note": "freeze: harness-1.3.0, labels-1.6.0, rubric-1.6.0, owner decisions at Phase 2 approval",
+      "replaced_at": "2026-12-17T15:21:53.042594+00:00"
+    },
+    {
+      "manifest_hash": "3ba41e83d8e133293eac6ab2b8d33b2cb5486506c92c57fcd3e7a891f6f2b7ce",
+      "note": "freeze: harness-1.3.0, labels-1.6.0, rubric-1.6.0, contracts-1.1.0, owner decisions at Phase 2 approval",
+      "replaced_at": "2026-12-17T15:22:01.393337+00:00"
+    },
+    {
+      "manifest_hash": "d2d34a4117c6d26a6a15d1a7f36d6daa93a03ddd195b1829ea9b6d65d6931c7b",
+      "note": "freeze: harness-1.3.0, labels-1.6.0, rubric-1.6.0, contracts-1.1.0, owner decisions at Phase 2 approval",
+      "replaced_at": "2026-12-17T15:40:10.662063+00:00"
+    },
+    {
+      "manifest_hash": "310c88996b483e875c5da5dfba97a3a927e51a002edd7b19ef47059e8300118f",
+      "note": "freeze: harness-1.3.0, labels-1.6.0, rubric-1.6.0, contracts-1.1.0, owner decisions at Phase 2 approval",
+      "replaced_at": "2026-12-17T16:10:36.368477+00:00"
+    }
+  ],
+  "manifest_hash": "07ec81cbed654fa710e64804e27dff9fa9e62879446b77c0892418f5cb6aabd3",
+  "written_at": "2026-12-17T16:10:36.368497+00:00"
+}
