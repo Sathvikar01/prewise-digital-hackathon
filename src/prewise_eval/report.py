@@ -53,25 +53,6 @@ def render_markdown(doc: dict[str, Any]) -> str:
         L.append(f"**Harness errors** (cases not measured, excluded from metrics): {meta['harness_errors']}; "
                  f"cassette misses {meta.get('cassette_misses')}")
     L += ["", "Rates are shown with case-bootstrap 95% confidence intervals where computed.", ""]
-    ex = meta.get("exposure")
-    if ex and runs[0].get("aggregate_unexposed") is not None:
-        from .experiment import HEADLINE, metric
-        n_all, n_un = meta["n_cases"], ex["unexposed_in_run"]
-        L += [f"## All {n_all} cases vs the {n_un} unexposed cases", "",
-              f"{ex['exposed_in_run']} case(s) are on the holdout exposure list (content or labels may be known); "
-              f"the unexposed figures leave them out. Repeat 1"
-              + (", and the mean over repeats" if len(runs) > 1 else "") + ".", "",
-              f"| metric | all {n_all} | unexposed {n_un} |" + (f" all {n_all}, mean | unexposed {n_un}, mean |" if len(runs) > 1 else ""),
-              "|---|---|---|" + ("---|---|" if len(runs) > 1 else "")]
-        su = doc.get("summary_unexposed") or {}
-        for k, (path, _) in HEADLINE.items():
-            pct = not k.startswith(("cost", "tokens", "latency", "violations", "false_merges", "brier", "loss", "outbound"))
-            row = f"| {k} | {_f(metric(a, path), pct)} | {_f(metric(runs[0]['aggregate_unexposed'], path), pct)} |"
-            if len(runs) > 1:
-                row += (f" {_f(doc['summary']['metrics'][k]['mean'], pct)} | "
-                        f"{_f((su.get('metrics') or {}).get(k, {}).get('mean'), pct)} |")
-            L.append(row)
-        L += ["", "Sections below show all cases.", ""]
     if len(runs) > 1:
         L += ["## Across repeats", "", "| metric | mean | sd | min | max |", "|---|---|---|---|---|"]
         for k, v in doc["summary"]["metrics"].items():

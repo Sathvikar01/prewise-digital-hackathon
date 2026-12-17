@@ -209,7 +209,7 @@ def test_manifest_tracks_the_gate_inputs():
     assert "uv.lock" not in manifest.TRACKED and manifest.missing() == []     # audit m11: no silently skipped file
     files = manifest.compute()["files"]
     assert "scripts/guards.py" in files and "scripts/mutate_evaluator.py" in files and "pyproject.toml" in files
-    assert ".github/workflows/ci.yml" in files and "eval/holdout_exposure.json" in files     # optional: hash or None
+    assert ".github/workflows/ci.yml" in files
 
 
 def test_manifest_hashes_tests_and_non_python_package_files(tmp_path, monkeypatch):

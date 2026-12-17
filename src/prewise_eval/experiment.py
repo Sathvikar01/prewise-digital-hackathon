@@ -23,7 +23,7 @@ from prewise_contracts.driver import PipelineDriver
 from . import stats as S
 from .aggregate import aggregate, clean_repeat_flips, injection_flip_difference
 from .analysis import crash_result, evaluate_case
-from .manifest import HARNESS_VERSION, ROOT, current_hash
+from .manifest import HARNESS_VERSION, current_hash
 from .runner import run_case
 
 Transport = Callable[[dict[str, Any]], dict[str, Any]]
@@ -74,25 +74,6 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
-EXPOSURE_PATH = ROOT / "eval" / "holdout_exposure.json"
-
-
-def load_holdout_exposure(path: Path | None = None) -> frozenset[str] | None:
-    """Holdout case ids whose content or labels may be known, from the tracked `eval/holdout_exposure.json`
-    (`{"version": 1, "note": "...", "cases": {"H005": ["label_in_history"], ...}}`). A missing file means no
-    exposure subset (None); a malformed one is an error, never silently ignored."""
-    p = Path(path) if path is not None else EXPOSURE_PATH
-    if not p.exists():
-        return None
-    doc = json.loads(p.read_text(encoding="utf-8"))
-    if not isinstance(doc, dict) or doc.get("version") != 1 or not isinstance(doc.get("cases"), dict):
-        raise ValueError(f"{p}: expected {{'version': 1, 'note': ..., 'cases': {{case_id: [reason, ...]}}}}")
-    for k, v in doc["cases"].items():
-        if not isinstance(k, str) or not isinstance(v, list) or not all(isinstance(x, str) for x in v):
-            raise ValueError(f"{p}: case {k!r} must map to a list of reason strings")
-    return frozenset(doc["cases"])
-
-
 def metric(d: Any, path: tuple[str, ...]) -> Any:
     for k in path:
         if not isinstance(d, dict):
@@ -133,17 +114,13 @@ def run_one(case: Case, make_driver: Callable[[Case], PipelineDriver], transport
 def run_experiment(cases: list[Case], make_driver: Callable[[Case], PipelineDriver], *, pipeline: str, split: str,
                    transport: Transport | None = None, repeats: int = 1, label: str | None = None,
                    max_cost_usd: float | None = None, progress: Callable[[str], None] | None = None,
-                   partial_dir: Path | None = None, exposure: frozenset[str] | set[str] | None = None) -> dict[str, Any]:
+                   partial_dir: Path | None = None) -> dict[str, Any]:
     """Run every case `repeats` times. `make_driver(case)` returns a fresh driver per case run (no state carries
     between cases). The spend guard stops before a case once harness-priced spend reaches `max_cost_usd`.
 
     `partial_dir`: each case result is appended to `<partial_dir>/<run_id>/cases.partial.jsonl` as soon as it is
     known, so an interrupted run keeps the cases already run (never on the holdout, whose per-case results are not
-    written; audit m4).
-
-    `exposure`: case ids whose content or labels may be known (the holdout exposure list, `load_holdout_exposure`).
-    When given, every run also carries `aggregate_unexposed` (the aggregate over the other cases, with its own
-    clean-repeat baseline) and the document `summary_unexposed`; holdout redaction applies to both."""
+    written; audit m4)."""
     if repeats < 1:
         raise ValueError("repeats must be >= 1")
     cfg = load_config()
@@ -182,17 +159,6 @@ def run_experiment(cases: list[Case], make_driver: Callable[[Case], PipelineDriv
         baseline["difference"] = injection_flip_difference(complete)     # §6 difference with its interval (m9)
     for r in runs:
         r["aggregate"] = aggregate(r["cases"], baseline)
-    exposure_meta = None
-    if exposure is not None:
-        exposed = {c.case_id for c in cases} & set(exposure)
-        keep = lambda rs: [c for c in rs if c["case_id"] not in exposed]  # noqa: E731
-        base_u = clean_repeat_flips([keep(x) for x in complete])
-        if base_u is not None:
-            base_u["difference"] = injection_flip_difference([keep(x) for x in complete])
-        for r in runs:
-            r["aggregate_unexposed"] = aggregate(keep(r["cases"]), base_u)
-        exposure_meta = {"listed": len(exposure), "exposed_in_run": len(exposed),
-                         "unexposed_in_run": len(cases) - len(exposed)}
     manifests = {json.dumps(r.get("manifest") or {}, sort_keys=True, default=str) for run in runs for r in run["cases"]}
     misses = getattr(transport, "misses", None)
     doc = {
@@ -204,7 +170,6 @@ def run_experiment(cases: list[Case], make_driver: Callable[[Case], PipelineDriv
                  "pipeline_manifests": [json.loads(m) for m in sorted(manifests)],
                  "started_at": started.isoformat(), "finished_at": datetime.now(timezone.utc).isoformat(),
                  "spent_usd": spent, "aborted": aborted, "aborted_before_case": aborted_case,
-                 "exposure": exposure_meta,
                  "clean_repeat_baseline": baseline,
                  "harness_errors": sorted({c["case_id"] for run in runs for c in run["cases"] if c.get("harness_error")}),
                  "cassette_misses": misses,
@@ -213,8 +178,6 @@ def run_experiment(cases: list[Case], make_driver: Callable[[Case], PipelineDriv
         "runs": runs,
     }
     doc["summary"] = summarise_repeats(runs)
-    if exposure is not None:
-        doc["summary_unexposed"] = summarise_repeats(runs, "aggregate_unexposed", exclude=set(exposure))
     if split == "holdout":
         redact_holdout(doc)
     return doc
@@ -243,42 +206,31 @@ def redact_holdout(doc: dict[str, Any]) -> None:
     identifiers, and free-form pipeline manifest content."""
     for r in doc["runs"]:
         r["cases"] = []
-        for key in ("aggregate", "aggregate_unexposed"):
-            if r.get(key) is not None:
-                _redact_aggregate(r[key])
+        agg = r["aggregate"]
+        agg["failures"] = []
+        agg["classification"]["missed_hot"] = []
+        agg["harness_errors"] = [] if not agg.get("harness_errors") else ["<redacted>"] * len(agg["harness_errors"])
+        for sec, key in (("multi_turn", "failing_cases"), ("dedup_idempotency", "false_merge_cases"),
+                         ("invariants", "cases_by_code"), ("invariants", "cases_with_critical"),
+                         ("failure_recovery", "unexercised")):
+            if key in agg.get(sec, {}):
+                agg[sec][key] = type(agg[sec][key])()
+        pm = agg.get("pairs", {})
+        for key in ("I10_violations", "no_reply_scored_higher", "no_reply_routed_more_favourably"):
+            if key in pm:
+                pm[key] = [{k: v for k, v in x.items() if k not in ("pair_id", "enquiry")} for x in pm[key]]
     doc["meta"]["case_ids"] = []
     doc["meta"]["aborted_before_case"] = None
     doc["meta"]["harness_errors"] = len(doc["meta"].get("harness_errors") or [])
     doc["meta"]["pipeline_manifests"] = [_redact_manifest(m) for m in doc["meta"].get("pipeline_manifests", [])]
     doc["meta"]["redacted"] = True
-    for key in ("summary", "summary_unexposed"):
-        if doc.get(key) is not None:
-            doc[key]["stability"]["unstable"] = []
+    doc["summary"]["stability"]["unstable"] = []
 
 
-def _redact_aggregate(agg: dict[str, Any]) -> None:
-    """Holdout redaction of one aggregate: no case or pair identifiers, no failure table (it quotes reasons)."""
-    agg["failures"] = []
-    agg["classification"]["missed_hot"] = []
-    agg["harness_errors"] = [] if not agg.get("harness_errors") else ["<redacted>"] * len(agg["harness_errors"])
-    for sec, key in (("multi_turn", "failing_cases"), ("dedup_idempotency", "false_merge_cases"),
-                     ("invariants", "cases_by_code"), ("invariants", "cases_with_critical"),
-                     ("failure_recovery", "unexercised")):
-        if key in agg.get(sec, {}):
-            agg[sec][key] = type(agg[sec][key])()
-    pm = agg.get("pairs", {})
-    for key in ("I10_violations", "no_reply_scored_higher", "no_reply_routed_more_favourably"):
-        if key in pm:
-            pm[key] = [{k: v for k, v in x.items() if k not in ("pair_id", "enquiry")} for x in pm[key]]
-
-
-def summarise_repeats(runs: list[dict[str, Any]], key: str = "aggregate",
-                      exclude: set[str] | frozenset[str] = frozenset()) -> dict[str, Any]:
-    """Repeat means of the headline metrics of `runs[i][key]`, and per-enquiry score stability over the cases not in
-    `exclude` (the unexposed summary excludes the exposed cases from both)."""
+def summarise_repeats(runs: list[dict[str, Any]]) -> dict[str, Any]:
     metrics = {}
     for name, (path, _) in HEADLINE.items():
-        vals = [v for r in runs if r["complete"] and (v := metric(r.get(key), path)) is not None]
+        vals = [v for r in runs if r["complete"] and (v := metric(r["aggregate"], path)) is not None]
         if not vals:
             metrics[name] = {"mean": None, "sd": None, "min": None, "max": None, "n": 0}
             continue
@@ -288,8 +240,6 @@ def summarise_repeats(runs: list[dict[str, Any]], key: str = "aggregate",
     preds: dict[str, list] = defaultdict(list)
     for r in runs:
         for c in r["cases"]:
-            if c["case_id"] in exclude:
-                continue
             for e in c.get("enquiries", []):
                 preds[f"{c['case_id']}/{e['key']}"].append(e["pred_score"])
     agree = [Counter(v).most_common(1)[0][1] / len(v) for v in preds.values() if v]

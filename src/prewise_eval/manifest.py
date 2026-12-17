@@ -25,7 +25,7 @@ TRACKED = [
     ".github/workflows/ci.yml",
 ]
 # Hashed when present and recorded as absent otherwise, so creating, changing or deleting one changes the manifest.
-OPTIONAL = ["eval/holdout_exposure.json"]
+OPTIONAL: list[str] = []
 # Directory trees hashed file by file: every file of the code packages (not only *.py: py.typed and any data file
 # count too), and the test suite's Python files (the tests decide what the evaluator mutation score means).
 CODE_DIRS = ["src/prewise_contracts", "src/prewise_eval"]

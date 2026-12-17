@@ -17,7 +17,7 @@ The contracts are in `docs/02_architecture_rev3.md` (Revision 3.4, §10 and §11
 | Protected holdout | 50 cases, sealed with `age` | `eval/data/holdout.jsonl.age`, `eval/holdout_fingerprints.json`, `eval/keys/holdout_recipient.txt` |
 | Pricing table | as frozen | `eval/pricing.yaml` |
 | Dependency versions | exact pins used by CI as constraints | `requirements.lock` |
-| Manifest (hashes of all of the above, plus the tests, the CI workflow and the optional holdout exposure list) | I12 | `eval/MANIFEST.json` |
+| Manifest (hashes of all of the above, plus the tests and the CI workflow) | I12 | `eval/MANIFEST.json` |
 
 **Change control after the freeze:**
 - `prewise-eval manifest check` runs in CI. Any change to a tracked file (including the test suite and `.github/workflows/ci.yml`) fails it unless the manifest is rewritten in the same change, and a missing tracked file or manifest fails CI outright. `manifest write` refuses while a tracked file is missing. The manifest records an amendment history.
@@ -122,7 +122,6 @@ See `docs/logs/phase2/label_review.md` for the process, agreement, adjudication 
 **Holdout protection:**
 - The holdout is encrypted to the owner's `age` key and decrypted only in memory by the harness (`--split holdout --identity KEY --holdout-run-approved`).
 - `--record` is refused on the holdout, and results are redacted (no case texts or per-case rows). No partial results file is written for a holdout run.
-- If the tracked exposure list `eval/holdout_exposure.json` exists, a holdout run also reports the aggregate and the repeat summary on the cases not listed in it (`runs[i].aggregate_unexposed`, `summary_unexposed`, same redaction), and the report shows both side by side. A missing list means no subset.
 - Production and optimisation agents get no key, and the guards and the leakage scan run in CI.
 
 ## 6. Reproducible commands
@@ -145,7 +144,6 @@ prewise-eval compare runs/A runs/B --out runs/A_vs_B.md
 prewise-eval regress runs/baseline runs/candidate
 # holdout (owner-approved runs only; the key stays with the owner)
 prewise-eval run --pipeline module:pkg.mod:factory --split holdout --identity ~/prewise_holdout_key.txt --holdout-run-approved --out runs/H
-# if eval/holdout_exposure.json exists, the holdout results are also reported on the cases not listed in it
 ```
 
 ## 7. Acceptance criteria for the freeze
