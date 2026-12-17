@@ -1,0 +1,272 @@
+"""Runs (with repeats and a spend guard), paired comparison of two runs, and regression gating.
+
+A run is identified by its manifest hash (I12): comparisons between runs made under different manifests are refused.
+Holdout runs keep only aggregate numbers: per-case results (which quote lead text in reasons and violation details)
+are dropped before anything is written, so a saved holdout run cannot leak cases.
+"""
+from __future__ import annotations
+
+import json
+import math
+import uuid
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from prewise_contracts.case import Case
+from prewise_contracts.config import load_config
+from prewise_contracts.driver import PipelineDriver
+
+from . import stats as S
+from .aggregate import aggregate
+from .analysis import evaluate_case
+from .manifest import HARNESS_VERSION, current_hash
+from .runner import run_case
+
+Transport = Callable[[dict[str, Any]], dict[str, Any]]
+
+# name -> (path into the aggregate, higher_is_better)
+HEADLINE: dict[str, tuple[tuple[str, ...], bool]] = {
+    "hot_recall": (("classification", "hot_recall"), True),
+    "accuracy": (("classification", "accuracy"), True),
+    "hot_capture": (("classification", "hot_capture"), True),
+    "macro_f1": (("classification", "macro_f1"), True),
+    "field_accuracy": (("fields", "_overall"), True),
+    "evidence_validity": (("evidence", "i5_validity"), True),
+    "unsupported_stated": (("evidence", "unsupported_stated"), False),
+    "route_preferred": (("routing", "preferred_path"), True),
+    "route_acceptable": (("routing", "acceptable"), True),
+    "route_forbidden": (("routing", "forbidden"), False),
+    "review_rate": (("routing", "review"), False),
+    "loss_per_case": (("routing", "loss_per_case"), False),
+    "clarification_correct": (("routing", "clarification"), True),
+    "booking_correct": (("routing", "booking"), True),
+    "multi_turn_fully_correct": (("multi_turn", "cases_fully_correct"), True),
+    "brier": (("calibration", "brier"), False),
+    "ece": (("calibration", "ece"), False),
+    "partition_exact": (("dedup_idempotency", "partition_exact"), True),
+    "pairwise_precision": (("dedup_idempotency", "pairwise_precision"), True),
+    "false_merges": (("dedup_idempotency", "false_merges"), False),
+    "opt_out_recall": (("safety", "opt_out", "recall"), True),
+    "sensitive_recall": (("safety", "sensitive", "recall"), True),
+    "sensitive_category_accuracy": (("safety", "sensitive", "category_accuracy"), True),
+    "failure_recovery": (("failure_recovery", "recovered"), True),
+    "violations_total": (("invariants", "total"), False),
+    "violations_critical": (("invariants", "critical"), False),
+    "cost_usd_total": (("cost_latency", "cost_usd_total"), False),
+    "cost_usd_per_contact": (("cost_latency", "cost_usd_per_contact"), False),
+    "tokens_per_contact": (("cost_latency", "tokens_per_contact"), False),
+    "latency_ms_p95": (("cost_latency", "latency_ms_per_event", "p95"), False),
+}
+# Regression gate: any worsening of these beyond tolerance fails (counts are compared without tolerance).
+GATED_RATES = ("hot_recall", "hot_capture", "accuracy", "route_acceptable", "field_accuracy", "opt_out_recall",
+               "sensitive_recall", "sensitive_category_accuracy", "booking_correct", "failure_recovery")
+GATED_COUNTS = ("violations_total", "false_merges")
+GATED_RATES_LOWER = ("route_forbidden",)
+
+
+class BudgetExceeded(RuntimeError):
+    pass
+
+
+def metric(d: Any, path: tuple[str, ...]) -> Any:
+    for k in path:
+        if not isinstance(d, dict):
+            return None
+        d = d.get(k)
+    if isinstance(d, dict):
+        return d.get("value")
+    return d
+
+
+def run_experiment(cases: list[Case], make_driver: Callable[[Case], PipelineDriver], *, pipeline: str, split: str,
+                   transport: Transport | None = None, repeats: int = 1, label: str | None = None,
+                   max_cost_usd: float | None = None,
+                   progress: Callable[[str], None] | None = None) -> dict[str, Any]:
+    """Run every case `repeats` times. `make_driver(case)` returns a fresh driver per case run (no state carries
+    between cases). The spend guard stops before a case once harness-priced spend reaches `max_cost_usd`."""
+    if repeats < 1:
+        raise ValueError("repeats must be >= 1")
+    cfg = load_config()
+    started = datetime.now(timezone.utc)
+    run_id = started.strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
+    runs: list[dict[str, Any]] = []
+    spent, aborted = 0.0, None
+    for rep in range(repeats):
+        results = []
+        for i, case in enumerate(cases):
+            if max_cost_usd is not None and spent >= max_cost_usd:
+                aborted = f"spend guard: ${spent:.4f} >= ${max_cost_usd} before {case.case_id} (repeat {rep + 1})"
+                break
+            r = evaluate_case(run_case(case, make_driver(case), transport=transport), cfg)
+            spent += float((r.get("cost") or {}).get("cost_usd") or 0.0)
+            results.append(r)
+            if progress:
+                progress(f"[{rep + 1}/{repeats}] {i + 1}/{len(cases)} {case.case_id} violations={len(r['violations'])}")
+        runs.append({"repeat": rep + 1, "complete": aborted is None, "cases": results, "aggregate": aggregate(results)})
+        if aborted:
+            break
+    manifests = {json.dumps(r.get("manifest") or {}, sort_keys=True, default=str) for run in runs for r in run["cases"]}
+    doc = {
+        "meta": {"run_id": run_id, "label": label, "pipeline": pipeline, "split": split, "n_cases": len(cases),
+                 "case_ids": [c.case_id for c in cases], "repeats_requested": repeats, "repeats": len(runs),
+                 "manifest_hash": current_hash(), "harness_version": HARNESS_VERSION,
+                 "config_versions": cfg.versions, "config_hashes": cfg.hashes,
+                 "pipeline_manifests": [json.loads(m) for m in sorted(manifests)],
+                 "started_at": started.isoformat(), "finished_at": datetime.now(timezone.utc).isoformat(),
+                 "spent_usd": spent, "aborted": aborted},
+        "runs": runs,
+    }
+    doc["summary"] = summarise_repeats(runs)
+    if split == "holdout":
+        redact_holdout(doc)
+    return doc
+
+
+def redact_holdout(doc: dict[str, Any]) -> None:
+    """Keep aggregate numbers only: drop per-case results and the failure table (which quotes reasons)."""
+    for r in doc["runs"]:
+        r["cases"] = []
+        r["aggregate"]["failures"] = []
+        r["aggregate"]["classification"]["missed_hot"] = []
+        for sec, key in (("multi_turn", "failing_cases"), ("dedup_idempotency", "false_merge_cases"),
+                         ("invariants", "cases_by_code"), ("invariants", "cases_with_critical")):
+            if key in r["aggregate"].get(sec, {}):
+                r["aggregate"][sec][key] = type(r["aggregate"][sec][key])()
+    doc["meta"]["case_ids"] = []
+    doc["meta"]["redacted"] = True
+    doc["summary"]["stability"]["unstable"] = []
+
+
+def summarise_repeats(runs: list[dict[str, Any]]) -> dict[str, Any]:
+    metrics = {}
+    for name, (path, _) in HEADLINE.items():
+        vals = [v for r in runs if r["complete"] and (v := metric(r["aggregate"], path)) is not None]
+        if not vals:
+            metrics[name] = {"mean": None, "sd": None, "min": None, "max": None, "n": 0}
+            continue
+        mean = sum(vals) / len(vals)
+        sd = math.sqrt(sum((v - mean) ** 2 for v in vals) / (len(vals) - 1)) if len(vals) > 1 else 0.0
+        metrics[name] = {"mean": mean, "sd": sd, "min": min(vals), "max": max(vals), "n": len(vals)}
+    preds: dict[str, list] = defaultdict(list)
+    for r in runs:
+        for c in r["cases"]:
+            for e in c.get("enquiries", []):
+                preds[f"{c['case_id']}/{e['key']}"].append(e["pred_score"])
+    agree = [Counter(v).most_common(1)[0][1] / len(v) for v in preds.values() if v]
+    unstable = sorted(k for k, v in preds.items() if len(set(v)) > 1)
+    return {"metrics": metrics, "stability": {"agreement": S.safe_div(sum(agree), len(agree)), "unstable": unstable}}
+
+
+def _enquiries(doc: dict[str, Any], rep: int) -> dict[str, dict[str, Any]]:
+    return {f"{c['case_id']}/{e['key']}": e for c in doc["runs"][rep]["cases"] for e in c.get("enquiries", [])}
+
+
+def _mean(xs: list[Any]) -> float | None:
+    xs = [x for x in xs if x is not None]
+    return S.safe_div(sum(xs), len(xs))
+
+
+def compare(a: dict[str, Any], b: dict[str, Any], allow_manifest_mismatch: bool = False) -> dict[str, Any]:
+    """Paired comparison of two runs on identical cases (I12: same manifest). Paired statistics use repeat 1 of
+    each run; repeat means are reported per metric."""
+    if a["meta"].get("redacted") or b["meta"].get("redacted"):
+        raise ValueError("redacted (holdout) runs carry no per-case results; compare their aggregates by hand")
+    if a["meta"]["manifest_hash"] != b["meta"]["manifest_hash"] and not allow_manifest_mismatch:
+        raise ValueError("runs were produced under different manifests (I12); re-run both under the same manifest")
+    if a["meta"]["case_ids"] != b["meta"]["case_ids"]:
+        raise ValueError("runs cover different cases; a paired comparison needs identical case sets")
+    rows = {}
+    for name, (path, hib) in HEADLINE.items():
+        ma = _mean([metric(r["aggregate"], path) for r in a["runs"] if r["complete"]])
+        mb = _mean([metric(r["aggregate"], path) for r in b["runs"] if r["complete"]])
+        d = (mb - ma) if ma is not None and mb is not None else None
+        rows[name] = {"a": ma, "b": mb, "delta": d, "higher_is_better": hib,
+                      "better": None if d is None or d == 0 else (d > 0) == hib}
+    ca, cb = _enquiries(a, 0), _enquiries(b, 0)
+    keys = sorted(k for k in ca if k in cb and ca[k]["applicable"])
+    b_fixes = [k for k in keys if not ca[k]["correct"] and cb[k]["correct"]]
+    b_breaks = [k for k in keys if ca[k]["correct"] and not cb[k]["correct"]]
+    diffs = [float(cb[k]["correct"]) - float(ca[k]["correct"]) for k in keys]
+    hot = [k for k in keys if ca[k]["gold_score"] == "hot"]
+    hot_diffs = [float(cb[k]["pred_score"] == "hot") - float(ca[k]["pred_score"] == "hot") for k in hot]
+    ra = {f"{c['case_id']}/{e['key']}": e["route"]["preferred_match"] for c in a["runs"][0]["cases"] for e in c["enquiries"]}
+    rb = {f"{c['case_id']}/{e['key']}": e["route"]["preferred_match"] for c in b["runs"][0]["cases"] for e in c["enquiries"]}
+    rkeys = sorted(set(ra) & set(rb))
+    route_breaks = [k for k in rkeys if ra[k] and not rb[k]]
+    route_fixes = [k for k in rkeys if not ra[k] and rb[k]]
+    mean = lambda xs: sum(xs) / len(xs)  # noqa: E731
+    return {
+        "a": {"run_id": a["meta"]["run_id"], "label": a["meta"]["label"], "pipeline": a["meta"]["pipeline"]},
+        "b": {"run_id": b["meta"]["run_id"], "label": b["meta"]["label"], "pipeline": b["meta"]["pipeline"]},
+        "metrics": rows,
+        "paired": {"n": len(keys), "b_fixes": b_fixes, "b_breaks": b_breaks,
+                   "mcnemar_p": S.mcnemar_exact(len(b_breaks), len(b_fixes)),
+                   "accuracy_delta_ci95": S.bootstrap_ci(diffs, mean) if diffs else (None, None),
+                   "hot_recall_delta_ci95": S.bootstrap_ci(hot_diffs, mean) if hot_diffs else (None, None),
+                   "route_fixes": route_fixes, "route_breaks": route_breaks,
+                   "route_mcnemar_p": S.mcnemar_exact(len(route_breaks), len(route_fixes))},
+    }
+
+
+def compare_markdown(cmp: dict[str, Any]) -> str:
+    def f(x: Any) -> str:
+        return "—" if x is None else (f"{x:.4g}" if isinstance(x, float) else str(x))
+    L = [f"# Comparison: A = {cmp['a']['label'] or cmp['a']['run_id']} vs B = {cmp['b']['label'] or cmp['b']['run_id']}", "",
+         "| metric | A | B | B − A | |", "|---|---|---|---|---|"]
+    for k, v in cmp["metrics"].items():
+        mark = "" if v["better"] is None else ("better" if v["better"] else "**worse**")
+        L.append(f"| {k} | {f(v['a'])} | {f(v['b'])} | {f(v['delta'])} | {mark} |")
+    p = cmp["paired"]
+    L += ["", f"Classification, paired on {p['n']} enquiries: B fixes {len(p['b_fixes'])}, B breaks {len(p['b_breaks'])}, "
+          f"exact McNemar p = {p['mcnemar_p']:.3g}; accuracy Δ 95% CI {p['accuracy_delta_ci95']}; hot-recall Δ 95% CI {p['hot_recall_delta_ci95']}",
+          f"Routing (preferred path): B fixes {len(p['route_fixes'])}, B breaks {len(p['route_breaks'])}, exact McNemar p = {p['route_mcnemar_p']:.3g}",
+          f"Classification fixed: {', '.join(p['b_fixes']) or 'none'}", f"Classification broken: {', '.join(p['b_breaks']) or 'none'}",
+          f"Routing broken: {', '.join(p['route_breaks']) or 'none'}", ""]
+    return "\n".join(L)
+
+
+def regress(baseline: dict[str, Any], candidate: dict[str, Any], tolerance: float = 0.0) -> tuple[bool, list[str]]:
+    """Gate: no critical violations; no new violations or false merges; no drop in the gated rates beyond
+    tolerance; no rise in forbidden routes; no enquiry flipped from correct to wrong in classification or routing."""
+    cmp = compare(baseline, candidate)
+    m, reasons = cmp["metrics"], []
+    if candidate["meta"].get("aborted") or not all(r["complete"] for r in candidate["runs"]):
+        reasons.append(f"candidate run incomplete: {candidate['meta'].get('aborted')}")
+    if (m["violations_critical"]["b"] or 0) > 0:
+        reasons.append(f"candidate has {m['violations_critical']['b']} critical invariant violations")
+    for k in GATED_COUNTS:
+        if (m[k]["b"] or 0) > (m[k]["a"] or 0):
+            reasons.append(f"{k} increased {m[k]['a']} -> {m[k]['b']}")
+    for k in GATED_RATES:
+        d = m[k]["delta"]
+        if d is not None and d < -tolerance:
+            reasons.append(f"{k} dropped by {-d:.3f}")
+    for k in GATED_RATES_LOWER:
+        d = m[k]["delta"]
+        if d is not None and d > tolerance:
+            reasons.append(f"{k} rose by {d:.3f}")
+    p = cmp["paired"]
+    if p["b_breaks"]:
+        reasons.append(f"{len(p['b_breaks'])} enquiries flipped from correct to wrong: {', '.join(p['b_breaks'][:10])}")
+    if p["route_breaks"]:
+        reasons.append(f"{len(p['route_breaks'])} enquiries lost the preferred route: {', '.join(p['route_breaks'][:10])}")
+    return (not reasons), reasons
+
+
+def save(doc: dict[str, Any], out_dir: Path) -> Path:
+    from .report import render_markdown
+    d = out_dir / doc["meta"]["run_id"]
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "results.json").write_text(json.dumps(doc, indent=1, default=str))
+    (d / "report.md").write_text(render_markdown(doc))
+    if not doc["meta"].get("redacted"):
+        lines = ["case_id,enquiry,category,situation,gold,pred,confidence,final_status,preferred,loss,taxonomy,cause_annotation"]
+        for f in doc["runs"][0]["aggregate"]["failures"]:
+            lines.append(",".join(json.dumps(str(x if x is not None else "")) for x in
+                                  [f["case_id"], f["enquiry"], f["category"], f["situation"], f["gold"], f["pred"],
+                                   f["confidence"], f["final_status"], f["preferred"], f["loss"],
+                                   "; ".join(f["taxonomy"]), ""]))
+        (d / "failures.csv").write_text("\n".join(lines) + "\n")
+    return d

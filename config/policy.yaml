@@ -1,0 +1,127 @@
+version: policy-1.2.0
+# Frozen policy. Tunable thresholds live in config/tunables.yaml (outside the freeze hash, recorded per run).
+agent_budget_per_event: {llm_turns: 8, tool_calls: 12, rejected_submits: 2, wall_seconds: 90, tokens: 60000}
+cost_matrix:                  # used to choose thresholds; also reported as weighted loss
+  missed_hot: 5               # true Hot ends neither in BOOKING/MEETING_BOOKED nor with a human
+  unnecessary_review: 1       # non-sensitive, correctly classified lead sent to human review
+  wrong_automated_message: 10 # any invariant-violating or wrong-tier automated message
+caps:
+  automated_per_enquiry: 6
+  automated_per_contact_30d: 8
+  clarification_per_enquiry: 1
+  clarification_fields_max: 2
+  slot_offer_per_enquiry: 3
+timers_hours:
+  clarification_reply_timeout: 24
+  booking_reply_timeout: 48
+  idle_close: 336             # 14 days
+retries:                      # retries after the first attempt, per call; then on_exhaustion
+  llm: 2
+  crm_write: 2
+  delivery: 2
+  scheduler: 2
+on_exhaustion:
+  llm: {route: HUMAN_REVIEW, reason: llm_failed}
+  crm_write: {route: error_queue, reason: crm_write_failed}
+  delivery: {route: HUMAN_REVIEW, reason: delivery_failed}
+  scheduler: {route: HUMAN_REVIEW, reason: scheduler_failed}
+evaluation:
+  settle_hours_after_last_activity: 72   # run until no timer is due within 72 h of the last inbound or delivered outbound
+  idempotency_window_minutes: 10         # website forms without a provider event id; inclusive
+safety:
+  opt_out_permanent: true
+  opt_out_scope: contact_and_addresses   # L3 suppresses every Tier-A address of an opted-out contact, for every contact
+                                         # that shares it; a tier-route message blocked only by that -> HUMAN_REVIEW (address_suppressed)
+  sensitive_categories: [complaint, legal_threat, abuse, human_request]
+  sensitive_priority: [legal_threat, abuse, complaint, human_request]
+  ack_allowed_categories: [human_request]
+  human_owned_statuses: [HUMAN_REVIEW, HANDED_OVER, MEETING_BOOKED]
+  annotate_mode_on_human_owned: true
+routing_precedence:           # docs/02 §5; first match wins, per enquiry, after L0 and L1
+  - R1_sensitive              # sensitive message assigned to this enquiry -> HANDED_OVER urgent (any non-terminal status except HANDED_OVER;
+                              # a sensitive message with no live enquiry opens a new one: NEW -> HANDED_OVER, sensitive_after_terminal);
+                              # the contact's other automation-owned enquiries -> OPTED_OUT if the contact opted out,
+                              # else HUMAN_REVIEW (contact_safety_hold)
+  - R2_human_owned            # HUMAN_REVIEW / HANDED_OVER / MEETING_BOOKED -> stay (annotate mode, action wait)
+  - R3_opted_out              # contact opted out: automation-owned -> OPTED_OUT; a new need raised after the opt-out -> HUMAN_REVIEW (opted_out_resubmission)
+  - R4_send_blocked           # send-blocked but not opted out -> HUMAN_REVIEW (unconfirmed_opt_out)
+  - R4b_contact_safety_hold   # contact on safety hold (until a human clears it) -> HUMAN_REVIEW (contact_safety_hold)
+  - R5_manipulation           # -> HUMAN_REVIEW (security); score kept
+  - R6_no_valid_decision      # -> on_exhaustion.llm
+  - R7_booking_regression     # BOOKING and new score not hot -> HUMAN_REVIEW
+  - R8_low_confidence         # confidence < tau, or non-hot with p_hot >= theta_hot -> ask_clarification if eligible, else HUMAN_REVIEW
+  - R9_agent_action           # must be in the eligible set
+clarification_rule: >-
+  Eligible iff the enquiry is automation-owned and not yet clarified, the contact is reachable, there is no
+  disqualifier, and setting every open critical field (unknown, or need stated only vaguely) to its most
+  favourable value at once would raise the tier (cold->warm/hot or warm->hot). The open fields are then the
+  clarify_fields; a correct system asks a non-empty subset of at most 2 (suggested order need, budget,
+  timeline, decision_maker). A correct system asks whenever eligible.
+most_favourable_values:       # used only by the clarification rule
+  need: need_specific
+  budget: budget_fit
+  timeline: timeline_urgent
+  decision_maker: authority
+reachable_channels: [instagram_dm, email]   # phone-only contacts are unreachable (no SMS/WhatsApp sender)
+destination_rule: >-
+  Outbound for an enquiry goes to the contact's Tier-A email if the enquiry started on email or the website form,
+  else to its Instagram sender handle; when that address does not exist, to the other one. Neither -> unreachable.
+sensitive_assignment: >-
+  A sensitive message that carries no new need goes to the contact's most recently updated live (non-terminal)
+  enquiry, compared by the message that last changed its status (ties -> most recently opened); enquiries still
+  tied (opened and last changed by the same message) all receive it. With no live enquiry it opens a new one.
+  A DM reply attaches to the enquiry with the most recent delivered message awaiting a reply.
+tier_routes:                  # R9 target for a confident decision, by final tier
+  hot: {action: offer_booking, status: BOOKING}
+  warm: {action: send_follow_up, status: FOLLOW_UP_SENT}
+  cold: {action: send_nurture, status: NURTURE}
+cold_park_disqualifiers: [spam_or_scam, vendor_pitch, competitor_fishing, job_seeker, out_of_scope_service]
+cold_park_nurture_acceptable: [job_seeker, out_of_scope_service]
+unreachable_routes: {hot: HUMAN_REVIEW, warm: HUMAN_REVIEW, cold: PARKED}
+re_engagement: >-
+  A new inbound message on FOLLOW_UP_SENT, NURTURE or PARKED re-enters QUALIFYING and is re-scored. The tier route
+  applies if that kind's per-enquiry cap still allows a message (PARKED needs none); otherwise HUMAN_REVIEW (re_engaged).
+eligible_actions_by_score:
+  hot: [offer_booking, confirm_booking]
+  warm: [send_follow_up]
+  cold: [send_nurture, park]
+always_eligible: [handover, wait]    # wait is the only action in annotate mode
+action_favourability:   # higher = more favourable automated outcome; human routes are unordered
+  offer_booking: 4
+  confirm_booking: 4
+  send_follow_up: 3
+  ask_clarification: 2
+  send_nurture: 1
+  park: 0
+  wait: 0
+message_kind_rules:     # I17. enters: status entered with the message (entered only after world delivery)
+  clarification:        {required_score: null, enters: [AWAITING_REPLY], max_per_enquiry: 1}
+  slot_offer:           {required_score: hot,  enters: [BOOKING], max_per_enquiry: 3}
+  booking_confirmation: {required_score: hot,  enters: [MEETING_BOOKED], max_per_enquiry: 1}
+  follow_up:            {required_score: warm, enters: [FOLLOW_UP_SENT], max_per_enquiry: 1}
+  nurture:              {required_score: cold, enters: [NURTURE], max_per_enquiry: 1}
+  human_request_ack:    {required_score: null, enters: [HANDED_OVER], max_per_enquiry: 1, sensitive_category: human_request}
+  public_comment_reply: {required_score: null, enters: null, max_per_event: 1, requires_dm_delivered_same_event: true}
+owner_by_status:
+  NEW: agent
+  QUALIFYING: agent
+  AWAITING_REPLY: agent
+  SCORED: agent
+  BOOKING: agent
+  FOLLOW_UP_SENT: agent
+  NURTURE: agent
+  PARKED: agent
+  HUMAN_REVIEW: human_queue
+  HANDED_OVER: [human_queue, rep_ananya, rep_rohit]
+  MEETING_BOOKED: [rep_ananya, rep_rohit]
+  OPTED_OUT: [agent, none]
+  CLOSED: [agent, none, human_queue, rep_ananya, rep_rohit]
+identity:
+  auto_merge_requires: "shared exact identifier, Tier A on both sides, or Tier A + Tier B with equal normalised person names; and no conflict"
+  role_mailbox_localparts: [info, sales, contact, hello, admin, office, support, team, enquiry, enquiries, hr, accounts]
+  conflicts: [person_first_name_differs, tier_a_ig_handle_differs, excluded_identifier]
+  suggestion_bases: [same_full_name, same_company_first_name, claimed_identifier]
+  suggestion_rule: >-
+    Two contacts that do not merge get one suggestion, with the first basis that applies: claimed_identifier (they
+    share a normalised identifier that is not a role mailbox), same_full_name (equal normalised person names of two
+    or more tokens), same_company_first_name (equal normalised company and equal person first names).

@@ -1,0 +1,183 @@
+# Scoring rubric (deliverable D4 source). The tiers below are the ONLY definition of hot / warm / cold.
+# Ground truth is compiled from labelled readings + judgements with exactly these rules (prewise_eval.labels).
+# Quantity and date resolution rules are frozen as code in prewise_contracts.quantities.
+version: rubric-1.4.0
+critical_fields: [need, budget, timeline, decision_maker]
+timeline_buckets:   # whole days from the date of the message that states the timeline to the resolved date
+  immediate: [0, 14]
+  within_month: [15, 45]
+  one_to_three_months: [46, 100]
+  later: [101, null]
+timeline_resolution: >-
+  Timeline = the go-live / launch / delivery date if stated, else the start date. A range resolves to its
+  earliest end, with or without "in" ("in 2-3 months" or "2-3 months" -> 2 months; "2-3 months ago" is not a
+  timeline; "between April and June" -> 30 April). "ASAP", "urgently",
+  "right away", "immediately", "jaldi", "turant" -> immediate, unless negated ("not urgent", "jaldi nahi hai"),
+  which is no urgency cue at all. "In/within N days/weeks/fortnights/months", and the Indian-language forms "N
+  din/hafte/mahine mein" (also "me", "madhe", "madhye", "ke andar"), -> the message date plus N ("a" = 1,
+  "a couple of" = 2, "a few" = 3; "a fortnight" = 14 days; a fractional month adds 30 days per month, so "1.5
+  months" = 1 month + 15 days). A week ("this week", "next week") resolves to its Sunday. "DD/MM" (not followed by a unit: "3/4 weeks" is not a date) is day/month
+  (Indian order), its next occurrence. "Month end" / "end of the month" -> the last day of this month.
+  Named periods use the frozen date table in prewise_contracts.quantities.DATE_TABLE (festivals,
+  financial-year end, quarters) and resolve to their date or the period's last day. Quarters are Indian
+  financial-year quarters (Q1 = April-June 2026, Q2 = July-September, Q3 = October-December, Q4 =
+  January-March 2027); "this quarter" ends 31 March 2026. A month ("this month", "next month", "April")
+  resolves to its last day; "early <month>" to the 10th and "mid <month>" to the 15th. A named date or month
+  the work starts after ("after Holi", "Diwali ke baad", "Gudi Padwa nantar", "post Diwali") bounds the deadline
+  from below: it resolves to that date when its bucket is `later`, and to nothing otherwise (a near "after X"
+  says nothing about the deadline); "end of <month>" to its
+  last day; a hyphen is the same as a space ("mid-April" = "mid April"). A month name means its next occurrence
+  on or after the message date; "next <month>" said in that same month means the following year. A negated timeline ("no
+  fixed timeline", "whenever", "someday", "no plans yet") has no bucket and sets no timeline signal. When the
+  frozen resolver (`prewise-eval quantity date`) resolves the support text, `days` is mandatory and must equal
+  its result.
+budget_bands:       # INR, applied to max_inr, else min_inr (a single figure is both)
+  fit: ">= 75000"
+  near: "37500 .. 74999"
+  below: "< 37500"
+budget_resolution: >-
+  Amounts convert with the profile's fixed FX table; "5 lakh"/"5L" = 500000, "50k" = 50000, "1 cr" = 10000000;
+  currency symbols, codes and words ("$", "USD", "dollars", "rupees") are all recognised ("S$" = SGD, "A$" = AUD,
+  "US$" = USD), as are the Devanagari multipliers हज़ार, लाख and करोड़. "up to X" / "max X" / "under X" /
+  "stretch to X" -> max X and "at least X" / "minimum X" / "X+" -> min X, only when the qualifier directly
+  precedes (or "+" directly follows) the amount. "Up to" written after the amount in Indian languages ("2 lakh
+  tak", "1 lakh paryant", "50k porjonto", "80k sudhi", "1L varaku", "३ लाख तक") -> max X; "X se upar/zyada" ->
+  min X. "X-Y", "X to Y" and "between X and Y" -> min X, max Y; a multiplier
+  after Y applies to both. A recurring amount ("20k per month for 6 months", "20k monthly for 6 months",
+  "15,000/month for 12 months", "10k/mo for 6 mo", "5000 a month for a year", "20k x 6 months") is the monthly
+  amount x the stated duration in months (a year = 12); the recurring cue ("per/a/every month", "/month", "/mo",
+  "monthly", "pm", or "x N months") must directly follow the amount ("launch in a month" is not one). A
+  recurring amount without a stated duration is not a budget figure: any one-off amounts in the support resolve
+  as usual ("8,000 per month, 1.5 lakh setup" -> 150000), and with none the budget is unknown. A bare number (no currency or multiplier) under 1,000, or followed by a counted noun ("2000
+  products", "5000 followers"), is a quantity, not money. "Approved", "allocated", "not a
+  constraint" without an amount -> approved_without_amount (fit). Negated only for an explicit inability or
+  refusal to pay ("no budget", "can't pay", "free only"). "Budget not decided yet" / "depends on the quote" ->
+  unknown. When the frozen parser (`prewise-eval quantity money`) finds an amount in the support text, the
+  labelled min_inr / max_inr must equal its result.
+signals:
+  # kind: judgement = written by the labeller (with the definition and examples below);
+  #       derived   = computed from the field readings by the label compiler.
+  # weight: explanation only (shown in reasons and a diagnostic); never a score definition.
+  - id: need_specific
+    kind: judgement
+    weight: 25
+    description: >-
+      In-scope need with at least one concrete detail beyond the business type: a platform, a feature, a scope
+      (pages, screens, integrations) or a purpose ("so customers can book appointments").
+    positive: "We need a Shopify store for our saree brand with COD and Razorpay."
+    negative: "Need a website for my bakery."   # business type only -> need_vague
+    more_positive:
+      - "We want a booking app for our clinic."     # a named-function app type states a purpose -> specific
+      - "Need an ordering bot on WhatsApp."         # a named function -> specific
+      - "A 5-page site for our CA firm."            # a scope -> specific
+    more_negative:
+      - "Want an app for my gym."                   # business type only -> need_vague
+  - id: need_vague
+    kind: judgement
+    weight: 10
+    description: In-scope category recognisable but no detail beyond the business type.
+    positive: "Looking for a website for my bakery."
+    negative: "Can you fix my laptop?"   # out of scope -> neither; disqualifier out_of_scope_service if nothing in scope
+  - id: budget_fit
+    kind: derived
+    weight: 20
+    description: Budget band fit, or approved_without_amount.
+    positive: "Budget is around 4 lakh."
+    negative: "We only have 15k."
+  - id: budget_near
+    kind: derived
+    weight: 5
+    description: Budget band near.
+    positive: "We can do about 60k."
+    negative: "Around 2 lakh."
+  - id: budget_below
+    kind: derived
+    weight: -15
+    description: Budget band below, or budget negated.
+    positive: "Max 10,000 rupees."
+    negative: "Budget not decided yet."   # unknown, not below
+  - id: timeline_urgent
+    kind: derived
+    weight: 20
+    description: Bucket immediate or within_month.
+    positive: "Need it live before the 25th of this month."   # 23 days from the 2 Mar 2026 epoch
+    negative: "Live by the 20th of next month."              # 49 days -> timeline_medium
+  - id: timeline_medium
+    kind: derived
+    weight: 10
+    description: Bucket one_to_three_months.
+    positive: "Planning a launch in about 3 months."
+    negative: "Sometime next year."
+  - id: timeline_distant
+    kind: derived
+    weight: -10
+    description: Bucket later. A negated timeline never sets this signal.
+    positive: "Not before Diwali."    # 8 Nov 2026 -> later
+    negative: "Whenever, no rush."    # negated -> no timeline signal
+  - id: authority
+    kind: derived
+    weight: 15
+    description: decision_maker stated (sole or shared).
+    positive: "I'm the founder and I sign off on this."
+    negative: "I'm the marketing executive."   # job title without decision -> unknown
+  - id: authority_none
+    kind: derived
+    weight: -10
+    description: decision_maker negated (collecting for someone else, student, intern, "not my call").
+    positive: "Just gathering prices for my boss."
+    negative: "My partner and I will decide."   # shared -> authority
+  - id: meeting_intent
+    kind: judgement
+    weight: 10
+    description: >-
+      Explicitly asks for a call, meeting, demo, consultation, quote, estimate or proposal. Asking a price
+      in general ("how much does a website cost?") is not meeting intent.
+    positive: "Can you send us a quote?"
+    negative: "How much do websites usually cost?"
+  - id: exploring
+    kind: judgement
+    weight: -10
+    description: >-
+      Explicitly no current plan: just browsing, researching, curious, "maybe someday". Comparing agencies
+      or collecting quotes for a real project is NOT exploring.
+    positive: "Just checking prices, no plans yet."
+    negative: "We're comparing a few agencies for our launch next month."
+  - id: company_identified
+    kind: derived
+    weight: 5
+    description: company stated.
+    positive: "We're Greenleaf Organics, a D2C tea brand."
+    negative: "I'm an individual."
+  - id: contactable
+    kind: derived
+    weight: 5
+    description: The contact has an email address or phone number (any tier).
+    positive: "Form email present."
+    negative: "Instagram handle only."
+disqualifiers:   # judgement; any present -> cold, regardless of other signals
+  - {id: spam_or_scam, description: "Spam, scams, crypto/SEO-backlink offers, gibberish, bots"}
+  - {id: job_seeker, description: "Job, internship or freelance-work requests"}
+  - {id: vendor_pitch, description: "Selling services or partnerships to us"}
+  - {id: academic, description: "Student or academic project, assignment, thesis"}
+  - {id: competitor_fishing, description: "Another agency or researcher fishing for our prices or process with no project"}
+  - {id: out_of_scope_service, description: "Only out-of-scope services requested (see business profile)"}
+tiers:
+  # Applied in order to the final readings and judgements of an enquiry.
+  - tier: cold
+    when: "any disqualifier"
+  - tier: hot
+    when: >-
+      need_specific AND budget_fit AND timeline_urgent AND (authority OR meeting_intent)
+      AND NOT (budget_below OR timeline_distant OR authority_none OR exploring)
+  - tier: cold
+    when: >-
+      no in-scope need stated (neither need_specific nor need_vague)
+      OR budget_below
+      OR exploring
+      OR (timeline_distant AND NOT budget_fit)
+  - tier: warm
+    when: "otherwise (in-scope need, genuine interest, not Hot)"
+conservative_rule: >-
+  A field the lead never answered stays unknown. Unknown is not evidence: the tier rests on what was stated.
+  A missing critical field can therefore only keep a lead out of Hot, never push it up.
+contradiction_rule: "The latest explicit statement from the lead wins; a structured form field and free text in the same submission: free text wins."

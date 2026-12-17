@@ -1,0 +1,4 @@
+# Tunable thresholds. NOT part of the freeze hash: recorded per run in results and fitted on dev only (docs/02 §8).
+version: tunables-0.1.0
+confidence_tau: 0.60
+possible_hot_theta: 0.25

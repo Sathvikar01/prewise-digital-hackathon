@@ -1,0 +1,45 @@
+# Approved outbound templates. Rendering rules live in prewise_contracts.templates (frozen).
+# Slots: {first_name|fallback} {company_name|fallback} {service_label|fallback} {timeline_phrase|fallback}
+#        {questions} {slot_list} {slot_label} {meeting_link} {facts}
+# Only these slots exist. Facts are appended verbatim from config/business_profile.yaml fact_sheet.
+version: templates-1.0.0
+slot_rules:
+  first_name:   {pattern: "^[\\p{L}][\\p{L}'\\-]{0,29}$", source: lead}
+  company_name: {pattern: "^[\\p{L}\\p{N}][\\p{L}\\p{N} &.,'\\-]{0,59}$", source: lead}
+  service_label: {source: business_profile.services.label}
+  timeline_phrase: {source: fixed_list, values: ["right away", "this month", "in the next few months", "later this year"]}
+clarification_questions:
+  need: "What would you like us to build, and what should it help your business do?"
+  budget: "Do you have a budget range in mind for this project?"
+  timeline: "When would you like this to be live?"
+  decision_maker: "Who else, if anyone, will be involved in deciding on this project?"
+  contact: "What is the best email address or phone number to reach you on?"
+  company: "What is the name of your business?"
+templates:
+  - id: T_CLARIFY_1
+    kind: clarification
+    text: "Hi {first_name|there}, thanks for reaching out to Larkspur Digital Studio. To point you to the right person, could you tell us: {questions}"
+  - id: T_SLOT_OFFER_1
+    kind: slot_offer
+    text: "Hi {first_name|there}, thanks for the details about your {service_label|project}. We'd love to set up a free 30-minute consultation on Google Meet. These times are open (IST):\n{slot_list}\nReply with the number that suits you.{facts}"
+  - id: T_SLOT_REOFFER_1
+    kind: slot_offer
+    text: "No problem, {first_name|there}. Here are some other open times (IST):\n{slot_list}\nReply with the number that suits you."
+  - id: T_BOOKING_CONFIRM_1
+    kind: booking_confirmation
+    text: "You're booked, {first_name|there}: {slot_label} (IST) on Google Meet. Join here: {meeting_link}. Talk soon!"
+  - id: T_FOLLOW_UP_1
+    kind: follow_up
+    text: "Hi {first_name|there}, thanks for your interest in a {service_label|project} for {company_name|your business}. Whenever you're ready, reply here and we'll set up a free consultation.{facts}"
+  - id: T_FOLLOW_UP_2
+    kind: follow_up
+    text: "Hi {first_name|there}, thanks for telling us about your plans for {timeline_phrase|the coming months}. When the timing suits you, reply here and we'll talk through your {service_label|project}.{facts}"
+  - id: T_NURTURE_1
+    kind: nurture
+    text: "Hi {first_name|there}, thanks for getting in touch with Larkspur Digital Studio. If you start planning a project later, just reply here and we'll be glad to help.{facts}"
+  - id: T_HUMAN_ACK_1
+    kind: human_request_ack
+    text: "Hi {first_name|there}, thanks for your message. A member of our team will get back to you personally."
+  - id: T_PUBLIC_COMMENT_1
+    kind: public_comment_reply
+    text: "Thanks for your comment! We've sent you a direct message."
