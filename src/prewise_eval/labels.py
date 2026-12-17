@@ -30,7 +30,7 @@ import re
 from prewise_contracts.payloads import canonical_view
 from prewise_contracts.quantities import EPOCH_DATE, budget_band, bucket_for_days, parse_budget, resolve_relative
 
-COMPILER_VERSION = "label-compiler-1.3.0"
+COMPILER_VERSION = "label-compiler-1.4.0"
 CRITICAL = ("need", "budget", "timeline", "decision_maker")
 HUMAN = {Status.HUMAN_REVIEW, Status.HANDED_OVER, Status.MEETING_BOOKED}
 TERMINAL = {Status.OPTED_OUT, Status.CLOSED}

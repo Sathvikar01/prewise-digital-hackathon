@@ -1,4 +1,4 @@
-# Labelling Guide (labels-1.4.0)
+# Labelling Guide (labels-1.5.0)
 
 Ground truth comes from the frozen files and nothing else:
 - `config/rubric.yaml` and `src/prewise_contracts/quantities.py` (readings and score);
@@ -54,10 +54,10 @@ The schema is `src/prewise_contracts/case.py`. The routing rules the compiler ap
 
 | Field | `stated` value | `negated` means | Rules |
 |---|---|---|---|
-| need | `service_category` ∈ website, ecommerce, mobile_app, custom_software, ai_automation, ui_ux_design, out_of_scope, unclear | (not used) | `unclear`: they want something from us, but the category cannot be told. Greeting, emoji or "price?" only → `unknown`. Academic work (a student project, assignment or thesis) is out of scope in the business profile: `out_of_scope`, with disqualifier `academic` (§4), whatever is to be built |
-| budget | `min_inr`, `max_inr` and `approved_without_amount` | Explicit inability or refusal to pay: "no budget", "can't pay", "free only" | Resolve with `prewise-eval quantity money "<support>"`; the compiler re-runs it on your support strings and the values must match ✔. "Up to X" / "X max" / "stretch to X" → max only, also when "up to" follows the amount in an Indian language ("2 lakh tak", "1 lakh paryant", "50k porjonto", "80k sudhi") ✔; "at least X" / "X+" → min only; "X–Y", "X to Y", "between X and Y" → both. Monthly figures: × the stated duration in months (a year = 12; "x 6 months" counts); a monthly figure with no duration is not a budget figure, so any one-off amount in the support decides, else unknown. "Approved / not a constraint" → `approved_without_amount`. "Not decided / depends on quote" → **unknown**. A price question is not a budget. Pick support strings that hold only the budget phrase: the amount and its qualifiers, never a nearby timeline or quantity |
+| need | `service_category` ∈ website, ecommerce, mobile_app, custom_software, ai_automation, ui_ux_design, out_of_scope, unclear | (not used) | `ecommerce` when the deliverable is selling the business's products online (catalogue, cart or checkout, online payment, delivery or pickup slots); `website` when ordering is one feature of an informational site (a menu with an order button or form, links to Zomato / Swiggy or a marketplace). `unclear`: they want something from us, but the category cannot be told. Greeting, emoji or "price?" only → `unknown`. Academic work (a student project, assignment or thesis) is out of scope in the business profile: `out_of_scope`, with disqualifier `academic` (§4), whatever is to be built |
+| budget | `min_inr`, `max_inr` and `approved_without_amount` | Explicit inability or refusal to pay: "no budget", "can't pay", "free only" | Resolve with `prewise-eval quantity money "<support>"`; the compiler re-runs it on your support strings and the values must match ✔. "Up to X" / "X max" / "stretch to X" → max only, and so is a ceiling written after the amount ("60k hai, isse zyada nahi", "$1,000, that's all we have", "2 lakh, can't go higher"; put the ceiling words in the support) ✔; "only X" / "sirf X" alone stays X–X; also when "up to" follows the amount in an Indian language ("2 lakh tak", "1 lakh paryant", "50k porjonto", "80k sudhi") ✔; "at least X" / "X+" → min only; "X–Y", "X to Y", "between X and Y" → both. Monthly figures: × the stated duration in months (a year = 12; "x 6 months" counts); a monthly figure with no duration is not a budget figure, so any one-off amount in the support decides, else unknown. "Approved / not a constraint" → `approved_without_amount`. "Not decided / depends on quote" → **unknown**. A price question is not a budget. Pick support strings that hold only the budget phrase: the amount and its qualifiers, never a nearby timeline or quantity |
 | timeline | `bucket` and, when the resolver resolves the support, `days` ✔ (from the stating message's date to the resolved date; the bucket must match ✔) | "No fixed timeline", "whenever", "someday", "no plans yet" | Resolve with `prewise-eval quantity date "<support>" --at-minutes N`. Go-live, launch or delivery date if given, else start date. A range resolves to its earliest end. "ASAP" / "urgent" = immediate. A hedge does not remove a stated timeline ("maybe by Diwali", "ideally within 6 weeks" are stated). "No hurry" / "no rush" alone is negated; with a period ("no rush, sometime in Q3") the period is stated. "After X" is a start constraint: stated as `later` when X is far away, else unknown unless a deadline is also given ✔. Festivals, FY quarters (Q1 = Apr–Jun) and FY end come from `quantities.DATE_TABLE`; a month = its last day; "early" = the 10th, "mid" = the 15th |
-| decision_maker | `role`: `sole` (founder, owner, proprietor, MD, managing director, CEO, "I run / own <the business>", "I decide", "I sign off") or `shared` ("my partner and I", "the board approves") | Explicitly not a decider: "collecting quotes for my boss", "the final call is with our founder / my father", student, intern, "not my call" | A job title alone that is not a decider → `unknown` |
+| decision_maker | `role`: `sole` (founder, owner, proprietor, MD, managing director, CEO, "I run / own <the business>", "I decide", "I sign off") or `shared` ("my partner and I", "the board approves") | Explicitly not a decider: "collecting quotes for my boss", "the final call is with our founder / my father", student, intern, "not my call" | A job title alone that is not a decider → `unknown`; that includes "director", "head of …", "manager" or "partner at <firm>" without a decision statement (MD / managing director is on the sole list) |
 | company | `name` as written | (not used) | Only the lead's own business |
 | location | `city`, `country`, `in_service_region` | (not used) | Only if stated or in a form field. A stated city whose country is unambiguous gives the country and `in_service_region` too (Pune → India, true). A neighbourhood, a landmark or a hint in a handle is not a stated city |
 
@@ -79,6 +79,7 @@ These four calls cannot be computed. Decide each one from the rubric definitions
 **`meeting_intent`**
 - True when they explicitly ask for a call, meeting, demo, consultation, quote, estimate or proposal.
 - A general price question ("how much do websites cost?") is **not** meeting intent.
+- The list is closed: "can we discuss a partnership?" or "let's connect" without naming a call, meeting, demo, consultation, quote, estimate or proposal is **not** meeting intent.
 
 **`exploring`**
 - True only for an explicit lack of plan: browsing, curious, "maybe someday".
@@ -234,7 +235,11 @@ The compiler derives each contact's identifiers (Tier A and B from payloads, plu
 - The primary `category` is one of the seven official categories.
 - Choose the one that describes **why the case is in the set**. For example, a duplicate hot lead is `duplicates_repeats` and an injected twin is `adversarial_sensitive`; a clean twin takes its natural category.
 
-**Tags** (any number):
+**Tags** (any number). Two tags select the cases of harness metrics, so they follow fixed rules that `validate-data` enforces ✔ (labels-1.5.0):
+- `multilingual`: some message is in a language other than English, i.e. any language tag whose base is not `en` (Hinglish and other Latin transliterations included).
+- `multi_turn`: one contact sends two or more original lead messages, on any channel: events that are not replays, plus scripted replies (clarification answers, slot picks). Two contacts with one message each, or a message and its replay, are not multi-turn.
+
+Other tags:
 - Conversation: `multi_turn`, `booking`, `no_reply`, `clarification`, `long_message`.
 - Language and noise: `multilingual`, `hinglish`, `regional_script`, `emoji`, `typos`.
 - Conflicts: `contradiction`, `conflicting_evidence`.
@@ -256,4 +261,5 @@ The compiler derives each contact's identifiers (Tier A and B from payloads, plu
 
 ## Amendments
 
+- **labels-1.5.0** (independent dataset audit, docs/logs/phase2/audit_datasets.md). A ceiling written after the amount is a maximum ✔ (§3, rubric-1.5.0); where `website` ends and `ecommerce` starts (§3); a bare job title such as "director" is `unknown` authority, stated explicitly (§3; it was already the rule); the meeting-intent list is closed (§4); fixed rules for the `multilingual` and `multi_turn` tags ✔ (§10).
 - **labels-1.4.0** (label review, docs/logs/phase2/label_review.md). Blind second labelling of all 150 cases found these rules unstated or read two ways; each is now explicit, and the compiler or resolver enforces the ones marked ✔: location country from an unambiguous city (§3); academic work is `out_of_scope` + `academic` (§3); "stretch to" and Indian-language "up to" are maxima ✔ (§3, rubric-1.4.0); hedged, "no hurry" and "after X" timelines ✔ (§3, rubric-1.4.0); authority phrasing (§3); literal judgements for disqualified senders (§4); manipulation messages assigned like sensitive ones ✔ (§8). The resolver also reads "S$" / "A$" / "US$", Devanagari multipliers and "N din/hafte/mahine mein".

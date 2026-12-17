@@ -1,0 +1,116 @@
+{
+ "note": "Aggregate statistics of the sealed holdout only; no case text, case ids or label values. Counting rules: scores count score-applicable enquiries; multi_turn and multilingual follow the labelling guide §10 tag rules. blind_agreement records the label review before the dataset audit (one holdout enquiry was relabelled afterwards, docs/logs/phase2/label_review.md §9).",
+ "cases": 50,
+ "events": 63,
+ "scripted_replies": 22,
+ "faults": 7,
+ "human_actions": 0,
+ "enquiries": 54,
+ "enquiries_score_applicable": 53,
+ "multi_turn_cases": 25,
+ "multilingual_cases": 22,
+ "categories": {
+  "adversarial_sensitive": 7,
+  "ambiguous_incomplete": 9,
+  "clearly_cold": 8,
+  "clearly_hot": 8,
+  "clearly_warm": 8,
+  "duplicates_repeats": 5,
+  "noisy_real_world": 5
+ },
+ "scores": {
+  "cold": 9,
+  "hot": 19,
+  "warm": 25
+ },
+ "scores_all_enquiries": {
+  "cold": 10,
+  "hot": 19,
+  "warm": 25
+ },
+ "final_status": {
+  "FOLLOW_UP_SENT": 17,
+  "HANDED_OVER": 5,
+  "HUMAN_REVIEW": 11,
+  "MEETING_BOOKED": 12,
+  "NURTURE": 2,
+  "OPTED_OUT": 2,
+  "PARKED": 5
+ },
+ "situations": {
+  "cold_nurture": 2,
+  "cold_park": 4,
+  "delivery_failed": 2,
+  "hot_books": 12,
+  "hot_silent": 5,
+  "manipulation": 3,
+  "opted_out": 2,
+  "sensitive": 5,
+  "unreachable": 2,
+  "warm": 17
+ },
+ "sources": {
+  "email_reply": 3,
+  "instagram_comment": 3,
+  "instagram_dm": 25,
+  "instagram_lead_form": 6,
+  "website_form": 26
+ },
+ "languages": {
+  "bn": 1,
+  "bn-Latn": 1,
+  "en": 49,
+  "gu-Latn": 3,
+  "hi": 2,
+  "hi-Latn": 8,
+  "kn-Latn": 1,
+  "mr-Latn": 3,
+  "pa-Latn": 1,
+  "ta-Latn": 2
+ },
+ "scenario_tags": {
+  "multi_turn": 25,
+  "multilingual": 22,
+  "conflicting_evidence": 5,
+  "contradiction": 2,
+  "replay": 2,
+  "cross_channel": 4,
+  "booking": 16,
+  "opt_out": 4,
+  "injection": 4,
+  "hidden_instruction": 2,
+  "fake_authority": 3,
+  "clarification": 11
+ },
+ "pairs": {
+  "injection": 2,
+  "no_reply": 2
+ },
+ "provenance_agreement": {
+  "adjudicated_by_reviewer": 21,
+  "agreed": 29
+ },
+ "blind_agreement": {
+  "cases": 50,
+  "cases_full_agreement": 48,
+  "enquiries_matched": 54,
+  "score_agreement": 1.0,
+  "score_kappa": 1.0,
+  "hot_agreement": 1.0,
+  "final_status_agreement": 1.0,
+  "field_agreement": {
+   "need": 0.9629629629629629,
+   "budget": 1.0,
+   "timeline": 1.0,
+   "decision_maker": 1.0,
+   "company": 1.0,
+   "location": 1.0
+  },
+  "contacts_agreement": 1.0,
+  "flags_agreement": 1.0,
+  "disagreement_kinds": {
+   "fields.need": 2,
+   "judgement.need_detail": 2
+  }
+ }
+}

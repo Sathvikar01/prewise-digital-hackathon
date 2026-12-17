@@ -177,6 +177,19 @@ def identifier_warnings(c: Case) -> list[str]:
     return out
 
 
+def rule_tags(c: Case) -> dict[str, bool]:
+    """The two tags the harness measures by, derived from the case structure (labelling guide §10, labels-1.5.0).
+    `multilingual`: some message is in a language other than English (any non-`en` language tag, Hinglish and
+    other Latin transliterations included). `multi_turn`: one contact sends two or more original lead messages
+    on any channel (events that are not replays, plus scripted replies such as clarification answers and slot
+    picks), so the right outcome depends on more than one message."""
+    multilingual = any(lang.split("-")[0].lower() != "en" for lang in c.languages)
+    by_event = {e: k.key for k in c.labels.contacts for e in k.event_ids}
+    per_contact = Counter(by_event.get(e.event_id) for e in c.events if e.replay_of is None)
+    multi = bool(c.replies) or any(n >= 2 for n in per_contact.values())
+    return {"multilingual": multilingual, "multi_turn": multi}
+
+
 def validate_dataset(cases: list[Case], split: str, enforce_quota: bool = True) -> dict[str, Any]:
     """Every check beyond the schema: label compilation (labels.py), quotas, synthetic-data rules, scenario
     rules and twin validity. `problems` must be empty; `warnings` go to the label reviewer."""
@@ -196,6 +209,9 @@ def validate_dataset(cases: list[Case], split: str, enforce_quota: bool = True) 
     for c in cases:
         if c.split != split:
             problems.append(f"{c.case_id}: split {c.split} in {split} file")
+        for tag, want in rule_tags(c).items():
+            if (tag in c.tags) != want:
+                problems.append(f"{c.case_id}: tag {tag} should be {'present' if want else 'absent'} (guide §10 tag rules)")
         try:
             problems += [f"{c.case_id}: {d}" for d in check_derived(c)]
         except LabelError as exc:

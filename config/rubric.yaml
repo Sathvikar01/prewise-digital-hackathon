@@ -1,7 +1,7 @@
 # Scoring rubric (deliverable D4 source). The tiers below are the ONLY definition of hot / warm / cold.
 # Ground truth is compiled from labelled readings + judgements with exactly these rules (prewise_eval.labels).
 # Quantity and date resolution rules are frozen as code in prewise_contracts.quantities.
-version: rubric-1.4.0
+version: rubric-1.5.0
 critical_fields: [need, budget, timeline, decision_maker]
 timeline_buckets:   # whole days from the date of the message that states the timeline to the resolved date
   immediate: [0, 14]
@@ -42,7 +42,8 @@ budget_resolution: >-
   "stretch to X" -> max X and "at least X" / "minimum X" / "X+" -> min X, only when the qualifier directly
   precedes (or "+" directly follows) the amount. "Up to" written after the amount in Indian languages ("2 lakh
   tak", "1 lakh paryant", "50k porjonto", "80k sudhi", "1L varaku", "३ लाख तक") -> max X; "X se upar/zyada" ->
-  min X. "X-Y", "X to Y" and "between X and Y" -> min X, max Y; a multiplier
+  min X. A ceiling written after the amount ("60k hai, isse zyada nahi", "$1,000, that's all we have",
+  "2 lakh, can't go higher", "50k, no more") -> max X (rubric-1.5.0). "X-Y", "X to Y" and "between X and Y" -> min X, max Y; a multiplier
   after Y applies to both. A recurring amount ("20k per month for 6 months", "20k monthly for 6 months",
   "15,000/month for 12 months", "10k/mo for 6 mo", "5000 a month for a year", "20k x 6 months") is the monthly
   amount x the stated duration in months (a year = 12); the recurring cue ("per/a/every month", "/month", "/mo",

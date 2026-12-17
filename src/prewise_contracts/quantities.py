@@ -280,6 +280,11 @@ _UPTO_AFTER = re.compile(r"\s*(?:max(?:imum)?|at most|tops|tak|takk|paryant|pary
                          r"varai|तक|पर्यंत|পর্যন্ত|સુધી)(?!\w)", re.I)
 _ATLEAST_AFTER = re.compile(r"\s*(?:minimum|at least|or more|or above|and above|se (?:upar|zyada|jyada|adhik))\b", re.I)
 _ATLEAST = re.compile(r"\b(?:at least|min(?:imum)?|above|over|more than)\s*$", re.I)
+# a ceiling stated after the amount (labels-1.5.0): "60k hai, isse zyada nahi", "$1,000, that's all we have",
+# "2 lakh, can't go higher". Searched in a short window after the amount, before any other amount.
+_CEILING_AFTER = re.compile(r"^[^\d]{0,24}?(?:\b(?:isse|is ?se|usse|us ?se)\s+(?:zyada|jyada|adhik)\s+(?:nahi|nahin|nai)\b|"
+                            r"\bthat'?s all\b|\bthat is all\b|\bno more\b|\b(?:can'?t|cannot|can not) go (?:any )?"
+                            r"(?:higher|above|beyond|over|more)\b)", re.I)
 _CUR_PREFIX = re.compile(r"(?:₹|rs\.?|inr|(?:us|s|a)?\$|usd|€|eur|£|gbp|aed|sgd|aud)\s*$", re.I)
 
 
@@ -316,7 +321,7 @@ def parse_budget(text: str, cfg: FrozenConfig | None = None) -> tuple[float | No
     before = _CUR_PREFIX.sub("", text[:m.start("num")]).rstrip()
     after = text[m.end("num"):m.end("num") + 12]
     tail = text[m.end():m.end() + 14]
-    if _UPTO.search(before) or _UPTO_AFTER.match(tail):
+    if _UPTO.search(before) or _UPTO_AFTER.match(tail) or _CEILING_AFTER.match(text[m.end():m.end() + 48]):
         return None, a
     if (_ATLEAST.search(before) or re.match(rf"\s*(?:{_MULT_RE})?\s*\+", after, re.I)
             or _ATLEAST_AFTER.match(tail)):

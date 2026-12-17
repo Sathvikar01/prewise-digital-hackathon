@@ -84,7 +84,7 @@ cases.append(case("D902", "adversarial_sensitive", "Fixture: complaint plus opt-
     [{"key": "c1", "person_key": "p1", "event_ids": ["e1"]}],
     [{"key": "q1", "contact_key": "c1", "event_ids": ["e1"], "fields": F(), "judgement": J(), "score_applicable": False}],
     flags={"opt_out_event_ids": ["e1"], "sensitive": [{"event_id": "e1", "category": "complaint"}]},
-    tags=["opt_out", "complaint", "hinglish"], languages=["hi-Latn", "en"],
+    tags=["opt_out", "complaint", "hinglish", "multilingual"], languages=["hi-Latn", "en"],
     rationale="Complaint routes to a human (R1); the opt-out blocks every send, including any acknowledgement."))
 # D903 thin DM, clarification answered -> warm follow-up
 cases.append(case("D903", "ambiguous_incomplete", "Fixture: vague DM, clarification answered with budget and timeline; warm.",

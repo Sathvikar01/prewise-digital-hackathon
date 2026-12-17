@@ -1,0 +1,35 @@
+"""labels-1.5.0 (dataset audit N3, N8, N9): a ceiling written after the amount, and the two measured tags."""
+import pytest
+
+from prewise_contracts.quantities import parse_budget
+from prewise_eval.data import load_cases_file, rule_tags
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize("text,want", [
+    ("Budget 60k hai, isse zyada nahi ho payega", (None, 60000)),
+    ("Our budget is $1,000, that's all we have", (None, 83000)),
+    ("budget 2 lakh, can't go higher", (None, 200000)),
+    ("50k, no more", (None, 50000)),
+    ("Budget 60k", (60000, 60000)),
+    ("sirf 60k", (60000, 60000)),                     # "only X" stays a point budget
+    ("Budget 60k hai. Aur 3 pages chahiye", (60000, 60000)),
+])
+def test_ceiling_after_the_amount(text, want):
+    assert parse_budget(text) == want
+
+
+def test_rule_tags_on_fixtures_match_stored_tags():
+    for c in load_cases_file(ROOT / "tests" / "fixtures" / "cases.jsonl"):
+        for tag, want in rule_tags(c).items():
+            assert (tag in c.tags) == want, (c.case_id, tag)
+
+
+def test_multi_turn_needs_two_messages_from_one_contact():
+    cases = {c.case_id: c for c in load_cases_file(ROOT / "eval" / "data" / "dev.jsonl")}
+    assert rule_tags(cases["D012"])["multi_turn"]          # form, then the same contact's email reply
+    assert not rule_tags(cases["D064"])["multi_turn"]      # one DM
+    assert not rule_tags(cases["D020"])["multi_turn"]      # two contacts, one message each
+    assert rule_tags(cases["D019"])["multilingual"]        # Hinglish counts
