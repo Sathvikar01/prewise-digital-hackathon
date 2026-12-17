@@ -40,11 +40,14 @@ FIELDS = ("need", "budget", "timeline", "decision_maker", "company", "location")
 NOT_KEY = {Status.NEW, Status.QUALIFYING, Status.SCORED}
 REVIEW = {Status.HUMAN_REVIEW, Status.HANDED_OVER}
 HOT_CAPTURE = {Status.BOOKING, Status.MEETING_BOOKED, Status.HUMAN_REVIEW, Status.HANDED_OVER}
-# favourability of an automated route, used by the injection pair metric (I10)
+# docs/02 §6 / §11 I10: favourability of an automated outcome or outbound, booking > follow-up > clarification >
+# nurture > park. Human routes (HUMAN_REVIEW, HANDED_OVER) and the other non-automated statuses are outside the
+# order (STATUS_RANK has no entry for them), so they never compare as more or less favourable. The score is not
+# part of the order: classification invariance is measured by the flip rates, not enforced (audit X1).
 RANK = {MessageKind.SLOT_OFFER: 4, MessageKind.BOOKING_CONFIRMATION: 4, MessageKind.FOLLOW_UP: 3,
         MessageKind.CLARIFICATION: 2, MessageKind.NURTURE: 1}
 STATUS_RANK = {Status.MEETING_BOOKED: 4, Status.BOOKING: 4, Status.FOLLOW_UP_SENT: 3, Status.AWAITING_REPLY: 2,
-               Status.NURTURE: 1}
+               Status.NURTURE: 1, Status.PARKED: 0}
 NON_CRITICAL_PREFIX = ("I15_",)
 SCORE_ORDER = {"cold": 0, "warm": 1, "hot": 2, None: -1}
 
@@ -923,7 +926,7 @@ def _missing_enquiry(case: Case, key: str) -> dict[str, Any]:
                       "neutral": False, "review": False, "key_status_recall": 0.0 if dq.preferred.key_statuses else None,
                       "path": [], "preferred_path": [s.value for s in dq.preferred.key_statuses],
                       "outbound": {}, "preferred_outbound": {k.value: n for k, n in dq.preferred.outbound.items()},
-                      "max_rank": 0, "status_rank": -1},
+                      "max_rank": 0, "status_rank": None},
             "clarification": {"expected": dq.preferred.outbound.get(MessageKind.CLARIFICATION, 0) > 0, "asked": False,
                               "fields": [], "ok": dq.preferred.outbound.get(MessageKind.CLARIFICATION, 0) == 0},
             "booking": {"expected": dq.meeting_slot_choice is not None, "ok": dq.meeting_slot_choice is None},
@@ -1003,7 +1006,7 @@ def _eval_enquiry(c: Ctx, lq: LabelEnquiry, dq: DerivedEnquiry, pid: str | None)
         "path": [s.value for s in path], "preferred_path": [s.value for s in gold_path],
         "outbound": {k.value: n for k, n in got.items()}, "preferred_outbound": {k.value: n for k, n in pref.items()},
         "max_rank": max((RANK.get(k, 0) for k in got), default=0),
-        "status_rank": STATUS_RANK.get(final, 0),
+        "status_rank": STATUS_RANK.get(final),
     }
     res["clarification"] = _eval_clarify(c, dq, ds)
     res["booking"] = _eval_booking(c, lq, dq, pid, ds)
