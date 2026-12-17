@@ -49,6 +49,9 @@ def render_markdown(doc: dict[str, Any]) -> str:
         L.append(f"**Run aborted:** {meta['aborted']}")
     if meta.get("redacted"):
         L.append("Holdout run: per-case results are redacted; aggregate numbers only.")
+    if meta.get("harness_errors"):
+        L.append(f"**Harness errors** (cases not measured, excluded from metrics): {meta['harness_errors']}; "
+                 f"cassette misses {meta.get('cassette_misses')}")
     L += ["", "Rates are shown with case-bootstrap 95% confidence intervals where computed.", ""]
     if len(runs) > 1:
         L += ["## Across repeats", "", "| metric | mean | sd | min | max |", "|---|---|---|---|---|"]
@@ -76,7 +79,8 @@ def render_markdown(doc: dict[str, Any]) -> str:
     L += ["## Confidence calibration", "",
           f"Brier {_f(cal['brier'], False)} · ECE (equal-mass) {_f(cal['ece'], False)} · AUROC(confidence→correct) "
           f"{_f(cal['auroc_confidence_vs_correct'], False)} · mean confidence {_f(cal['mean_confidence'])} · "
-          f"{cal['n_with_probabilities']}/{cal['n']} enquiries carried probabilities", "",
+          f"{cal['n_with_probabilities']}/{cal['n']} enquiries carried probabilities, "
+          f"{cal.get('n_with_confidence', '?')}/{cal['n']} a confidence (missing ones are scored as uniform)", "",
           "| bin | n | mean confidence | accuracy |", "|---|---|---|---|"]
     for b in cal["reliability"]:
         L.append(f"| {b.get('bin')} | {b.get('n')} | {_f(b.get('mean_confidence'))} | {_f(b.get('accuracy'))} |")
@@ -142,7 +146,14 @@ def render_markdown(doc: dict[str, Any]) -> str:
           f"Latency per event p50 {_f(_g(cl, 'latency_ms_per_event', 'p50'), False)} ms, p95 {_f(_g(cl, 'latency_ms_per_event', 'p95'), False)} ms · "
           f"LLM calls per event {_f(cl['llm_calls_per_event'], False)} (failed {cl['llm_failed_calls']}) · agent turns per run mean "
           f"{_f(_g(cl, 'agent_turns_per_run', 'mean'), False)} · tool calls per run mean {_f(_g(cl, 'tool_calls_per_run', 'mean'), False)} · "
-          f"speed to lead (simulated) p95 {_f(_g(cl, 'speed_to_lead_min', 'p95'), False)} min", ""]
+          f"speed to lead (simulated) p95 {_f(_g(cl, 'speed_to_lead_min', 'p95'), False)} min",
+          f"Per contact: cost p95 ${_f(_g(cl, 'cost_usd_per_contact_dist', 'p95'), False)} · tokens p95 "
+          f"{_f(_g(cl, 'tokens_per_contact_dist', 'p95'), False)} · wall time p95 {_f(_g(cl, 'wall_ms_per_contact', 'p95'), False)} ms · "
+          f"timer-tick wall time per case p95 {_f(_g(cl, 'timer_wall_ms_per_case', 'p95'), False)} ms "
+          f"({cl.get('llm_calls_timer', 0)} LLM calls made on timer ticks)", ""]
+    if cl.get("unpriced_models"):
+        L += [f"**Unpriced models** (priced at the dearest listed rates; cost is an upper bound): "
+              f"{', '.join(cl['unpriced_models'])}", ""]
 
     L += ["## Failure analysis", ""]
     if meta.get("redacted"):

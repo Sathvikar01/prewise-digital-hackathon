@@ -158,7 +158,11 @@ def kill_matrix(cases: list[Case], mutants: list[Mutant] | None = None) -> dict[
     rows = []
     for mu in mutants or MUTANTS:
         results, crashes = _run_all(mu.cls, cases)
-        agg = aggregate(results) if results else None
+        try:
+            agg = aggregate(results) if results else None
+        except Exception as exc:            # an aggregation crash is an evaluator defect: report it, do not stop
+            agg = None
+            crashes.append(f"aggregate: {type(exc).__name__}: {exc}".splitlines()[0])
         codes = sorted({v["code"] for r in results for v in r["violations"]})
         worse = []
         for name, (path, hib) in HEADLINE.items():
