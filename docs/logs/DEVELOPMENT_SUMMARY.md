@@ -370,20 +370,28 @@ Each deleted transcript's final report survives in the main transcript and is ar
 
 ---
 
-## Phase 2 finalisation (in progress)
+## Phase 2 finalisation
 
-The owner's P4 prompt (2026-12-17 14:58) approves Phase 2 subject to the decisions listed above. At the cut-off of this archive (15:02 UTC):
-- **Started:** the main agent read the current guide, rubric and compiler behaviour for H2 and H4, and the retry and probability-shift handling (responses at 14:59 and 15:00).
-- **S18 resumed (15:01)** on a new branch `claude/p2-final-harness` from `bb819b1`, for four changes:
-  - delivery retries that do not count as extra messages, with duplicate successful deliveries still critical;
-  - a separate, ungated probability-shift measure;
-  - a timeline matcher aware of the planned labels-1.6.0 `hedged` and `days_max` fields;
-  - an "accepted by the owner" note for the residual limitations, with harness-1.3.0.
+The earlier part of this section described the state at the archive cut-off (2026-12-17 15:02 UTC). The Phase 3 session completed it on 2026-12-17 from the repository and GitHub. Facts checked against git and the GitHub REST API are marked "verified".
 
-  Its report had not arrived.
-- **Holdout identity:** at 15:02:37, just after the cut-off, the transcript records the agent sending the identity file to the owner through the session's file-transfer tool, asking for confirmation before the container copy is deleted.
-- **Still to come:** the label, rubric and contract changes for H1 to H5 and F10; CI on the corrected PR #5; its merge; the immutable evaluation-harness release tag; closing the superseded PRs #2 to #4. The main agent will complete this section.
+- **Owner conditions applied** (verified in `git log`):
+  - `febfa2f`: owner decisions H1-H5 and F10 (hedged timelines, intervals, role-mailbox identity).
+  - `4b2e42c`: the reference oracle applies H2.
+  - `74805db`: merge of the `claude/p2-final-harness` harness branch.
+  - `2cea78e`: the release verification record, with the manifest rewritten.
+- **CI caught an oracle defect** (verified): CI's dev selftest found the reference oracle still counting a hedged timeline as a timeline signal. `4b2e42c` fixed it and added a regression test in `tests/contracts/test_labels_1_6.py`. `e61700c` then rewrote the manifest.
+- **Mutation survivors** (verified): the release verification's two evaluator-mutation survivors (seed 211) are killed by the new tests in `tests/eval/test_release_survivors.py` (`6cac4c3`).
+- **PR #5 merged** (verified): merged into `main` as `932ff6c` at 2026-12-17 16:24:27 UTC.
+- **PRs #2, #3 and #4 closed as superseded** (verified, with one nuance):
+  - #3 and #4 were closed unmerged at 16:25 UTC.
+  - #2 (base `main`) shows as merged at 16:24:30 UTC, three seconds after #5. Its head commits had all reached `main` through #5, so GitHub recorded it as merged. No separate merge of #2 was made.
+- **Release tag and ruleset:** the owner creates the tag `eval-harness-v1.0.0` on `932ff6c` and its tag-protection ruleset, because cloud sessions cannot create tags, releases or rulesets.
+  - At 2026-12-17 16:50 UTC the repository had **no tags** (`GET /repos/{owner}/{repo}/git/refs/tags` returned 404).
+  - The owner has been asked to confirm. This record does not state the tag as done.
+- **Holdout identity:** handed to the owner at 15:02:37 UTC through the Phase 2 session's file transfer. It is deleted from the Phase 2 container once the owner confirms receipt.
+  - The owner has been asked whether receipt and deletion are done. This record does not state them as done.
+  - This Phase 3 container never held the identity or any holdout plaintext.
 
-## Phase 3 onward
+## Phase 3: baseline implementation (in progress)
 
-Not covered yet. The archive is to be maintained through later phases (P4, section 2).
+See the Phase 3 section below; it is maintained as the phase proceeds.
