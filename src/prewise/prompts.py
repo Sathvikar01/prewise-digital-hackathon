@@ -1,6 +1,7 @@
 """Prompt pack, versioned (settings.prompt_version). v1: a compact rubric-and-schema prompt. v1.1 (prompt-v1.1): reading
 rules for undecided needs, senders with no need, negated/urgent/quarter timelines, possession vs authority, form company
-names, neighbourhoods, and clause-level evidence quotes.
+names, neighbourhoods, and clause-level evidence quotes. v1.2 (prompt-v1.2): v1.1 plus the bare-amount budget rule.
+Other versions: prompt-v1.0 (prompts_v1_0, the Phase 3 baseline) and prompt-v2-compact (prompts_compact, track 4).
 
 The system prompt is built only from the frozen business configuration (profile, rubric, policy, templates) and
 general reading rules. It contains no evaluation case text. It is stable across calls, so it is cached."""
@@ -163,9 +164,25 @@ def system_prompt(cfg: FrozenConfig, template: str = V1) -> str:
                      min_eng=f"{bp['minimum_engagement_inr']:,}", facts=facts)
 
 
+# prompt-v1.2 (integration): one general budget rule on top of v1.1. A bare or approximate amount is a point value, as
+# the frozen money parser reads it; in Phase 4 runs most verifier rejections were a bare amount submitted as max-only.
+V1_2 = V1.replace('"X-Y" -> both. "Only X" -> X-X.', '"X-Y" -> both. A bare or approximate amount ("budget 6.2 lakh", "roughly 2L", "about $3k") '
+                  'or "only X" -> min_inr = max_inr = X.')
+
+
+def _templates() -> dict[str, str]:
+    from .prompts_compact import V2_COMPACT
+    from .prompts_v1_0 import V1_0
+    return {"prompt-v1.0": V1_0, "prompt-v1.1": V1, "prompt-v1.2": V1_2, "prompt-v2-compact": V2_COMPACT}
+
+
+PROMPT_VERSIONS = ("prompt-v1.0", "prompt-v1.1", "prompt-v1.2", "prompt-v2-compact")
+
+
 def system_prompt_for(cfg: FrozenConfig, version: str) -> str:
-    """The system prompt of a prompt version: `prompt-v2-compact*` selects the compact variant, anything else v1."""
-    if version.startswith("prompt-v2-compact"):
-        from .prompts_compact import V2_COMPACT
-        return system_prompt(cfg, V2_COMPACT)
-    return system_prompt(cfg)
+    """The system prompt of a prompt version (PROMPT_VERSIONS). An unknown version is an error, never a silent default,
+    so the audit log's prompt_version always names the text that was sent."""
+    t = _templates()
+    if version not in t:
+        raise ValueError(f"unknown prompt version {version!r}; known: {', '.join(PROMPT_VERSIONS)}")
+    return system_prompt(cfg, t[version])

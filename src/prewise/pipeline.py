@@ -301,6 +301,8 @@ class LeadPipeline:
         self.current_ek, self.current_source = ek, source
         self.listing_cache = None
         hits = detect(" \n".join([view.text] + [v for k, v in view.form_fields.items() if k != "message"]))
+        if "no_detectors" in self.settings.ablations:          # evaluation-only ablation (settings.ABLATIONS)
+            hits = {k: False for k in hits}
         self._log(f"event {ek} source={source.value} contact={cid} item={tag} detectors="
                   f"{sorted(k for k, v in hits.items() if v)}")
         was_opted_out = contact.rec.opted_out
