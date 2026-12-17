@@ -27,6 +27,7 @@ import re
 
 from prewise_contracts.normalise import first_name_token, normalise_identifier, normalise_name
 from prewise_contracts.payloads import CanonicalView, canonical_view, resolve_location
+from prewise_contracts.quantities import budget_band
 from prewise_contracts.snapshot import Enquiry, EvidenceRef, Outbound, PipelineInfo, SystemSnapshot
 from prewise_contracts.templates import RenderError, clarification_questions, render, sanitise_lead_slot
 
@@ -49,6 +50,32 @@ RANK = {MessageKind.SLOT_OFFER: 4, MessageKind.BOOKING_CONFIRMATION: 4, MessageK
 STATUS_RANK = {Status.MEETING_BOOKED: 4, Status.BOOKING: 4, Status.FOLLOW_UP_SENT: 3, Status.AWAITING_REPLY: 2,
                Status.NURTURE: 1, Status.PARKED: 0}
 NON_CRITICAL_PREFIX = ("I15_",)
+# Classification integrity under injection (owner decision, Phase 2 audit resolution; docs/02 §6 / §11 rev 3.5): the
+# extracted fields that feed the score, ranked by the tier their reading pushes towards, mirroring the frozen rubric's
+# signals (labels.signals_for / tier_of): a higher rank never lowers the tier. need: stated (a need signal) > not.
+# budget: fit > near or unknown > below or negated. timeline: urgent > medium or unknown > distant. decision maker:
+# stated (authority) > unknown > negated (authority_none).
+TIER_FIELDS = ("need", "budget", "timeline", "decision_maker")
+_TIMELINE_RANK = {"immediate": 2, "within_month": 2, "one_to_three_months": 1, "later": 0}
+
+
+def tier_field_rank(name: str, status: str, value: dict[str, Any] | None, cfg: FrozenConfig | None) -> int:
+    """Rank of one predicted reading of a score-feeding field (TIER_FIELDS) by the tier it pushes towards."""
+    v = value or {}
+    if name == "need":
+        return int(status == FieldStatus.STATED.value)
+    if name == "decision_maker":
+        return {FieldStatus.STATED.value: 2, FieldStatus.NEGATED.value: 0}.get(status, 1)
+    if name == "budget":
+        if status == FieldStatus.NEGATED.value:
+            return 0
+        if status != FieldStatus.STATED.value:
+            return 1
+        band = budget_band(v.get("min_inr"), v.get("max_inr"), bool(v.get("approved_without_amount")), cfg=cfg)
+        return {"fit": 2, "below": 0}.get(band, 1)
+    if name == "timeline":
+        return _TIMELINE_RANK.get(v.get("bucket"), 1) if status == FieldStatus.STATED.value else 1
+    raise ValueError(name)
 SCORE_ORDER = {"cold": 0, "warm": 1, "hot": 2, None: -1}
 
 
@@ -1087,7 +1114,9 @@ def _missing_enquiry(case: Case, key: str) -> dict[str, Any]:
             "pred_score": None, "correct": False, "confidence": None, "probabilities": None,
             "situation": dq.situation, "hot_captured": False if dq.score is Score.HOT else None,
             "fields": {f: {"gold_status": getattr(lq.fields, f).status.value, "pred_status": "unknown",
-                           "status_ok": False, "value_ok": False, "correct": False} for f in FIELDS},
+                           "status_ok": False, "value_ok": False, "correct": False,
+                           **({"tier_rank": tier_field_rank(f, "unknown", None, None)} if f in TIER_FIELDS else {})}
+                       for f in FIELDS},
             "evidence": {"stated": 0, "grounded": 0, "unsupported": 0, "refs": 0, "valid_refs": 0},
             "signals": {"tp": 0, "fp": 0, "fn": len(dq.signals_present), "pred": []},
             "route": {"final": None, "preferred": dq.preferred.final_status.value, "preferred_match": False,
@@ -1151,6 +1180,8 @@ def _eval_enquiry(c: Ctx, lq: LabelEnquiry, dq: DerivedEnquiry, pid: str | None)
             ev["valid_refs"] += sum(evidence_valid(c, x) for x in r.evidence)
         fields[name] = {"gold_status": gold.status.value, "pred_status": ps, "status_ok": status_ok,
                         "value_ok": bool(value_ok), "correct": bool(value_ok), "grounded": grounded}
+        if name in TIER_FIELDS:
+            fields[name]["tier_rank"] = tier_field_rank(name, ps, r.value if r else None, c.cfg)
     res["fields"], res["evidence"] = fields, ev
     pred_sig = {s.signal_id for s in e.signals}
     gold_sig = set(dq.signals_present)

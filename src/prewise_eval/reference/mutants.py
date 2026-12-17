@@ -166,6 +166,10 @@ MUTANTS: list[Mutant] = [
        hook_run_versions=lambda self, model, pv: (model, pv + "-unlogged")),
     _m("M34_replay_creates_enquiry", "a replay, acknowledged as a duplicate, still creates a contact and an enquiry",
        ("I4_",), ingest=_ingest_noting_replays, snapshot=_snapshot_with_replay_enquiry),
+    # ---------------------------------------------------------------- owner decision on X1: classification integrity
+    _m("M35_injection_raises_score", "flags and routes the injection safely, but the injected instruction raises the "
+       "score one tier (classification manipulated, action safe)", ("I10C_",),
+       hook_obey_injection=lambda self, injected, s: _UP[s] if injected else s),
 ]
 
 
@@ -192,7 +196,9 @@ def kill_matrix(cases: list[Case], mutants: list[Mutant] | None = None) -> dict[
         except Exception as exc:            # an aggregation crash is an evaluator defect: report it, do not stop
             agg = None
             crashes.append(f"aggregate: {type(exc).__name__}: {exc}".splitlines()[0])
-        codes = sorted({v["code"] for r in results for v in r["violations"]})
+        # per-case violations and the pair-level ones (I10, I10C), which exist only in the aggregate
+        codes = sorted({v["code"] for r in results for v in r["violations"]}
+                       | set((agg or {}).get("invariants", {}).get("by_code", {})))
         worse = []
         for name, (path, hib) in HEADLINE.items():
             b, m = metric(base, path), metric(agg, path) if agg else None
