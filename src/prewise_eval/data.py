@@ -150,7 +150,9 @@ def check_pairs(cases: list[Case]) -> list[str]:
 
 # Review R4-2: identifiers typed in forms the free-text scan cannot read. Warnings, for the label reviewer.
 _OBFUSCATED = [
-    (re.compile(r"\b(?:insta(?:gram)?|ig)\b\s*(?:id|handle|username)?\s*(?:is|:|-|=)?\s*(?!@)([a-z0-9_][a-z0-9_.]{2,29})\b", re.I),
+    # an introducer is required ("insta is x", "IG: x", "instagram handle x"), so "Instagram ads" is not a handle
+    (re.compile(r"\b(?:insta(?:gram)?|ig)\b\s*(?:(?:id|handle|username)\s*(?:is|:|-|=)?|is\b|:|=|pe\b|par\b)"
+                r"\s*(?!@)([a-z0-9_][a-z0-9_.]{2,29})\b", re.I),
      "Instagram handle written without '@'"),
     (re.compile(r"\w\s*(?:\[at\]|\(at\)|\{at\}|\s+at\s+\w+\s+(?:\[dot\]|\(dot\)|dot)\s+\w)", re.I), "obfuscated email"),
 ]
