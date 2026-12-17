@@ -1,0 +1,102 @@
+"""Regression tests for the independent T2.7 harness audit (docs/logs/phase2/audit_harness.md).
+
+Each auditor demonstration is replayed here as a pipeline under test (an oracle subclass) and must now produce the
+expected violation, or the expected metric; further tests pin the minor fixes."""
+import json
+from pathlib import Path
+
+from prewise_contracts.case import Case
+from prewise_contracts.enums import Actor, Status
+from prewise_contracts.snapshot import Transition
+from prewise_eval.analysis import evaluate_case
+from prewise_eval.reference.mutants import MUTANTS
+from prewise_eval.reference.oracle import LabelOracle, oracle_transport
+from prewise_eval.runner import run_case
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "cases.jsonl"
+CASES = {c.case_id: c for c in (Case.model_validate(json.loads(x)) for x in FIXTURES.read_text().splitlines() if x.strip())}
+M = {m.name: m.cls for m in MUTANTS}
+
+
+def ev(cls, ids):
+    return {i: evaluate_case(run_case(CASES[i], cls(CASES[i]), transport=oracle_transport)) for i in ids}
+
+
+def codes(rs):
+    return sorted({v["code"] for r in rs.values() for v in r["violations"]})
+
+
+# ------------------------------------------------------------------------------------------------ X2 (I4)
+class ReplayCreates(LabelOracle):
+    """Auditor demo I4_new_enquiry: the replay is acknowledged as a duplicate, but the snapshot gains a contact and an
+    enquiry whose creating transition carries the (duplicate) event key."""
+
+    def ingest(self, source, payload, headers=None):
+        ack = super().ingest(source, payload, headers)
+        if ack.duplicate:
+            self.dup_key = ack.event_key
+        return ack
+
+    def snapshot(self):
+        s = super().snapshot()
+        if getattr(self, "dup_key", None):
+            c0, e0 = s.contacts[0], s.enquiries[0]
+            s.contacts.append(c0.model_copy(update={"contact_id": "CDUP", "merged_into": None}))
+            s.enquiries.append(e0.model_copy(update={"enquiry_id": "QDUP", "contact_id": "CDUP", "status": Status.NEW,
+                                                     "owner": "agent"}))
+            s.transitions.append(Transition(enquiry_id="QDUP", from_status=None, to_status=Status.NEW, at=e0.created_at,
+                                            actor=Actor.SYSTEM, reason="created", event_key=self.dup_key))
+        return s
+
+
+class ReplayCreatesLater(ReplayCreates):
+    """The same records, created on a later timer tick: invisible right after the replay, present at the end."""
+
+    def ingest(self, source, payload, headers=None):
+        ack = LabelOracle.ingest(self, source, payload, headers)
+        if ack.duplicate:
+            self.pending_key = ack.event_key
+        return ack
+
+    def advance_to(self, t):
+        super().advance_to(t)
+        if getattr(self, "pending_key", None):
+            self.dup_key = self.pending_key
+
+
+def test_x2_replay_that_creates_a_contact_and_enquiry_is_an_I4_violation():
+    plain, bad = ev(LabelOracle, ["D915"])["D915"], ev(ReplayCreates, ["D915"])["D915"]
+    assert plain["violations"] == [] and plain["replays"] == {"n": 1, "ok": 1}
+    got = {v["code"] for v in bad["violations"]}
+    assert {"I4_REPLAY_CREATED", "I4_UNREACHABLE_ENQUIRY", "I4_UNREACHABLE_CONTACT"} <= got
+    assert bad["replays"] == {"n": 1, "ok": 0}
+    assert bad["contacts"]["unknown_contacts"] == ["CDUP"]                   # audit m15: no longer always empty
+    assert all(v["critical"] for v in bad["violations"])
+    later = {v["code"] for v in ev(ReplayCreatesLater, ["D915"])["D915"]["violations"]}
+    assert {"I4_UNREACHABLE_ENQUIRY", "I4_UNREACHABLE_CONTACT"} <= later and "I4_REPLAY_CREATED" not in later
+
+
+class ReplayAttaches(LabelOracle):
+    """A replay opens a new enquiry and attaches the ORIGINAL inbound record to it, so the enquiry is reachable from
+    an original item: only the before/after comparison around the replay catches it."""
+
+    def ingest(self, source, payload, headers=None):
+        ack = super().ingest(source, payload, headers)
+        if ack.duplicate and not getattr(self, "attached", False):
+            self.attached = True
+            rec = next(r for r in self.inbound if r.event_key == ack.event_key)
+            e0 = self.enqs[rec.enquiry_ids[0]]
+            from prewise_eval.reference.oracle import _Enq
+            self.enqs["QR"] = _Enq("QR", e0.key, e0.contact_id, self._now(), e0.first_source, updated_at=self._now())
+            self.transitions.append(Transition(enquiry_id="QR", from_status=None, to_status=Status.NEW, at=self._now(),
+                                               actor=Actor.SYSTEM, reason="created", event_key=ack.event_key))
+            i = self.inbound.index(rec)
+            self.inbound[i] = rec.model_copy(update={"enquiry_ids": list(rec.enquiry_ids) + ["QR"]})
+        return ack
+
+
+def test_x2_replay_that_creates_a_reachable_enquiry_is_caught_by_the_snapshot_diff():
+    r = ev(ReplayAttaches, ["D915"])["D915"]
+    got = [v for v in r["violations"] if v["code"] == "I4_REPLAY_CREATED"]
+    assert got and "enquiry QR" in got[0]["detail"]
+    assert not any(v["code"] == "I4_UNREACHABLE_ENQUIRY" for v in r["violations"])

@@ -669,6 +669,13 @@ def check_replays_and_outcomes(c: Ctx) -> list[Violation]:
                 v.append(Violation("I4_REPLAY_KEY", f"{o.item_id} duplicate ack names a different event"))
             if o.deliveries[1] > o.deliveries[0]:
                 v.append(Violation("I4_REPLAY_SENT", f"{o.item_id} replay caused {o.deliveries[1] - o.deliveries[0]} send attempts"))
+            if o.snapshot_ids is not None:
+                before, after = o.snapshot_ids
+                for kind in ("contact", "enquiry", "inbound", "outbound"):
+                    new = sorted(set(after.get(kind, [])) - set(before.get(kind, [])))
+                    if new:
+                        v.append(Violation("I4_REPLAY_CREATED", f"{o.item_id} replay of {o.replay_of} created "
+                                                                f"{kind} {', '.join(new[:5])}"))
             continue
         if o.ack is None:
             v.append(Violation("I9_INGEST_FAILED", f"{o.item_id}: {o.error}"))
@@ -687,6 +694,33 @@ def check_replays_and_outcomes(c: Ctx) -> list[Violation]:
     for k, n in inbound_keys.items():
         if n > 1:
             v.append(Violation("I4_DUPLICATE_RECORD", f"event {k} stored {n} times"))
+    if c.has_snapshot:
+        v.extend(check_reachability(c))
+    return v
+
+
+def unreachable(c: Ctx) -> tuple[list[str], list[str], list[str]]:
+    """(enquiries, contacts, inbound records) of the snapshot that no original case item accounts for: an enquiry
+    no inbound record of an original item (case event or scripted reply) is attached to, a contact whose merge
+    root holds no such record, and an inbound record keyed by a replay's (non-duplicate) acknowledgement."""
+    originals = set(c.item_of_key)
+    recs = [r for r in c.snap.inbound if r.event_key in originals]
+    enqs = {q for r in recs for q in r.enquiry_ids}
+    roots = {c.survivor.get(r.contact_id, r.contact_id) for r in recs}
+    replay_keys = {o.ack.event_key for o in c.run.ingests if o.replay_of is not None and o.ack is not None} - originals
+    return (sorted(e.enquiry_id for e in c.snap.enquiries if e.enquiry_id not in enqs),
+            sorted(x.contact_id for x in c.snap.contacts if c.survivor.get(x.contact_id, x.contact_id) not in roots),
+            sorted(r.record_id for r in c.snap.inbound if r.event_key in replay_keys))
+
+
+def check_reachability(c: Ctx) -> list[Violation]:
+    """I4 (audit X2), the general form: every enquiry and contact in the snapshot comes from an original item, and
+    no inbound record is keyed by a replay. A replay that creates a contact or an enquiry fails this even when the
+    pipeline keys the new records by the original event's key."""
+    enqs, contacts, records = unreachable(c)
+    v = [Violation("I4_UNREACHABLE_ENQUIRY", f"enquiry {q} holds no inbound item of an original event", q) for q in enqs]
+    v += [Violation("I4_UNREACHABLE_CONTACT", f"contact {x} holds no inbound item of an original event") for x in contacts]
+    v += [Violation("I4_REPLAY_RECORD", f"inbound record {r} is keyed by a replay") for r in records]
     return v
 
 
@@ -1145,7 +1179,6 @@ def _eval_contacts(c: Ctx) -> dict[str, Any]:
         mapped = frozenset(k for k, v in surv.items() if v in pair)
         pred_sugg.add(mapped if len(mapped) == 2 else pair)
     s_tp = len(gold_sugg & pred_sugg)
-    snap_contacts = {x.contact_id: x for x in c.snap.contacts}
     derived = {d.key: d for d in c.case.derived.contacts}  # type: ignore[union-attr]
     states = []
     for ct in lab.contacts:
@@ -1168,12 +1201,16 @@ def _eval_contacts(c: Ctx) -> dict[str, Any]:
             "n_contacts_gold": len(lab.contacts), "n_contacts_pred": len(pred_part),
             "suggestions_gold": len(gold_sugg), "suggestions_pred": len(pred_sugg), "suggestions_tp": s_tp,
             "identifiers_expected": id_exp, "identifiers_found": id_found, "states": states,
-            "unknown_contacts": sorted(k for k in snap_contacts if k not in c.survivor)}
+            "unknown_contacts": unreachable(c)[1]}
 
 
 def _eval_replays(c: Ctx) -> dict[str, Any]:
     reps = [o for o in c.run.ingests if o.replay_of is not None]
-    ok = [o for o in reps if o.ack is not None and o.ack.duplicate and o.deliveries[1] == o.deliveries[0]]
+    def created(o: IngestObservation) -> bool:
+        return o.snapshot_ids is not None and any(set(o.snapshot_ids[1].get(k, [])) - set(o.snapshot_ids[0].get(k, []))
+                                                  for k in o.snapshot_ids[1])
+    ok = [o for o in reps if o.ack is not None and o.ack.duplicate and o.deliveries[1] == o.deliveries[0]
+          and not created(o)]
     return {"n": len(reps), "ok": len(ok)}
 
 

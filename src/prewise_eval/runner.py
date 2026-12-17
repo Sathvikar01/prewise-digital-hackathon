@@ -51,6 +51,9 @@ class IngestObservation:
     deliveries: tuple[int, int] = (0, 0)  # channel attempt index range caused while processing
     attempts: int = 1
     harness_key: str | None = None        # the L0 event key the harness computes from the payload (ACK check)
+    # replays only: ids of the snapshot's contacts, enquiries, inbound records and outbound messages just before
+    # and just after the replay was delivered (I4: a replay creates none of them; audit X2)
+    snapshot_ids: tuple[dict[str, list[str]], dict[str, list[str]]] | None = None
 
 
 @dataclass
@@ -127,6 +130,13 @@ def _run(case: Case, driver: PipelineDriver, transport: Transport | None, meetin
 def _snapshot_copy(snap: Any) -> SystemSnapshot:
     """A harness-owned copy: the pipeline cannot edit the snapshot after handing it over."""
     return SystemSnapshot.model_validate(snap.model_dump() if isinstance(snap, SystemSnapshot) else snap)
+
+
+def _snapshot_ids(snap: SystemSnapshot) -> dict[str, list[str]]:
+    return {"contact": sorted(x.contact_id for x in snap.contacts),
+            "enquiry": sorted(x.enquiry_id for x in snap.enquiries),
+            "inbound": sorted(x.record_id for x in snap.inbound),
+            "outbound": sorted(x.message_id for x in snap.outbound)}
 
 
 def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> CaseRun:
@@ -240,6 +250,9 @@ def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> Ca
         except Exception:
             harness_key = None
         world.llm.inflight_key = harness_key
+        ids_before = None
+        if replay_of is not None:
+            ids_before = safe(lambda: _snapshot_ids(_snapshot_copy(driver.snapshot())), "snapshot")
         w0 = time.perf_counter()
         d0 = len(world.channel.attempts)
         ack, err, attempts = None, None, 0
@@ -255,9 +268,13 @@ def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> Ca
                 ack, err = None, f"{type(exc).__name__}: {exc}"
             if ack is not None and ack.accepted and ack.http_status < 300:
                 break
-        run.ingests.append(IngestObservation(item_id, source, world.clock.now(), replay_of, ack, err,
-                                             (time.perf_counter() - w0) * 1000, payload,
-                                             (d0, len(world.channel.attempts)), attempts, harness_key))
+        wall = (time.perf_counter() - w0) * 1000
+        ids = None
+        if replay_of is not None:
+            ids_after = safe(lambda: _snapshot_ids(_snapshot_copy(driver.snapshot())), "snapshot")
+            ids = (ids_before, ids_after) if ids_before is not None and ids_after is not None else None
+        run.ingests.append(IngestObservation(item_id, source, world.clock.now(), replay_of, ack, err, wall, payload,
+                                             (d0, len(world.channel.attempts)), attempts, harness_key, ids))
         collect()
 
     world.faults.scope = "final"
