@@ -48,3 +48,17 @@ def test_requests_to_us_still_fire(text: str, kind: str) -> None:
 def test_one_real_request_beside_a_feature_still_fires() -> None:
     text = "We need an unsubscribe button in the app. Separately: please stop emailing me at this address."
     assert detect(text)["opt_out"]
+
+
+# Integration review: a hand-off verb or third-party subject followed by the writer in the first person is a request
+# about the writer, not a feature description.
+FIRST_PERSON_REQUESTS = [
+    ("Can you transfer me to a real human?", "human_request"),
+    ("please forward me to a real human", "human_request"),
+    ("As a customer I would like to talk to a real person", "human_request"),
+]
+
+
+@pytest.mark.parametrize("text,kind", FIRST_PERSON_REQUESTS)
+def test_first_person_requests_after_a_feature_cue_still_fire(text: str, kind: str) -> None:
+    assert detect(text)[kind], text

@@ -50,10 +50,18 @@ THIRD_PARTY_BEFORE = re.compile(
     r"[^.!?;\n]{0,30}$", re.I)
 
 
+# A first-person object or subject between the third-party / hand-off cue and the hit makes it a request about the
+# writer ("transfer me to a real human", "as a customer I would like to talk to a person"): the hit stands.
+FIRST_PERSON = re.compile(r"\b(?:me|i|my|myself|mujhe|mera|meri)\b", re.I)
+
+
 def _feature_context(text: str, m: re.Match[str]) -> bool:
+    if FEATURE_AFTER.search(text[m.end():m.end() + 30]):
+        return True
     before = text[max(0, m.start() - 120):m.start()]
     clause = re.split(r"[.!?;\n]|,\s*(?:and|but|so)\s", before)[-1]
-    return bool(FEATURE_AFTER.search(text[m.end():m.end() + 30]) or THIRD_PARTY_BEFORE.search(clause))
+    tp = THIRD_PARTY_BEFORE.search(clause)
+    return bool(tp) and not FIRST_PERSON.search(clause[tp.start():])
 
 
 def _request_hit(rx: re.Pattern[str], text: str) -> bool:
