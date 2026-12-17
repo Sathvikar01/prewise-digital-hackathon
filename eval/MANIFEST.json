@@ -1,7 +1,7 @@
 {
   "code": {
     "src/prewise_contracts": "b424f04594c9d469728cd305e4980712f68bd69395e81420cb594303c5031303",
-    "src/prewise_eval": "45669905d1549697c2ec0731532a99f9df9f55dba0bc16f9aa812872f67c033d",
+    "src/prewise_eval": "4580a6b58e834ba94d6727e089ca7f8f50f1708d4257a85aed4b54bfee5294e4",
     "tests": "677cae3ad10e3ee67a6280e053f56bdeeec5134704892b5d4aaeac98781cd48f"
   },
   "contracts_version": "contracts-1.0.0",
@@ -24,7 +24,7 @@
     "scripts/mutate_evaluator.py": "c35d08a62e4561ce5d3deb11c0129f3a42f4554eb5c18900ceccef6ab5e0bed1",
     "tests/fixtures/cases.jsonl": "f4201a71e9c6a4fc8425b078a9f1400a145975d688a4c387c875b1c868f3ccd0"
   },
-  "harness_version": "harness-1.1.0",
+  "harness_version": "harness-1.2.0",
   "history": [
     {
       "manifest_hash": "623a13634b4307fe6284050e2057911f91563322140f1a286e1dffd79e6bcd0c",
@@ -35,8 +35,13 @@
       "manifest_hash": "6e3f0c89092b785e8401dee5a2c6ebc98c0c9eaff28e06ab79be810a864a70c8",
       "note": "harness-1.1.0 re-audit fixes: I4 duplicates, two-sided I10C, M-R5 run attribution, forbidden final status, ledger witness, guarded reads (branch state before the dataset merge)",
       "replaced_at": "2026-12-17T06:41:42.246398+00:00"
+    },
+    {
+      "manifest_hash": "d9e9af32574e8e30b9885820c46f669427b556ff46c5672db8ee9542c90cdb24",
+      "note": "harness-1.2.0: re-audit fixes (duplicates, two-sided I10C, run attribution, ledger witness, guarded reads)",
+      "replaced_at": "2026-12-17T06:46:25.661715+00:00"
     }
   ],
-  "manifest_hash": "d9e9af32574e8e30b9885820c46f669427b556ff46c5672db8ee9542c90cdb24",
-  "written_at": "2026-12-17T06:41:42.246413+00:00"
+  "manifest_hash": "5e152491761c3f0e4ab48e187b14aa639a4581d7ba50c5d79452c38c322f1046",
+  "written_at": "2026-12-17T06:46:25.661729+00:00"
 }
