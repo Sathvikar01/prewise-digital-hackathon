@@ -58,3 +58,15 @@ def test_holdout_fingerprints_are_allowed_only_as_digests(tmp_path, monkeypatch)
     other = tmp_path / "eval" / "holdout_labels.json"
     other.write_text("{}")
     assert any("plaintext holdout" in x for x in guards.check_holdout([other]))
+
+@pytest.mark.parametrize("src", [
+    "import gc\ngc.get_referrers(1)", "import inspect", "import ctypes", "from _posixsubprocess import fork_exec",
+    "import sys\nsys._getframe(1).f_locals", "def f(g):\n    return g.__closure__[0].cell_contents",
+    "x = getattr(f, '__globals__')", "import sys\nframe = sys.exc_info()[2].tb_frame.f_back",
+])
+def test_production_introspection_is_flagged(tmp_path, monkeypatch, src):
+    assert any("introspection" in f for f in findings(tmp_path, monkeypatch, {"prewise/agent.py": src}))
+
+
+def test_evaluator_may_introspect(tmp_path, monkeypatch):
+    assert findings(tmp_path, monkeypatch, {"prewise_eval/x.py": "import gc\nimport inspect\n"}) == []

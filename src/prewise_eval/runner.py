@@ -2,10 +2,15 @@
 
 The harness measures wall time itself, captures stdout/stderr/logging during every driver call, scopes
 faults to the item being processed, and settles until no timer can be due within 72 h of the last
-inbound or delivered outbound activity (docs/02 §10.2)."""
+inbound or delivered outbound activity (docs/02 §10.2).
+
+The pipeline only ever receives copies: payloads are deep-copied before `ingest` (so editing one cannot change
+what the checks read), and acks and snapshots are re-validated into harness-owned objects. The whole case runs
+inside the runtime guard (netguard.py), which blocks egress, process spawns and writes outside `log_dir`."""
 from __future__ import annotations
 
 import contextlib
+import copy
 import heapq
 import io
 import logging
@@ -25,7 +30,8 @@ from prewise_contracts.payloads import canonical_view, event_key
 from prewise_contracts.snapshot import SystemSnapshot
 
 from .alignment import align, resolve_one
-from .world import EPOCH, PendingReply, Transport, World, stamp_payload
+from .netguard import EgressAttempt, guarded_run
+from .world import EPOCH, HarnessAbort, PendingReply, Transport, World, stamp_payload
 
 TICK = timedelta(minutes=15)
 SETTLE = timedelta(hours=72)
@@ -44,6 +50,7 @@ class IngestObservation:
     payload: dict[str, Any] = field(default_factory=dict)
     deliveries: tuple[int, int] = (0, 0)  # channel attempt index range caused while processing
     attempts: int = 1
+    harness_key: str | None = None        # the L0 event key the harness computes from the payload (ACK check)
 
 
 @dataclass
@@ -59,7 +66,11 @@ class CaseRun:
     captured_output: str = ""
     log_texts: dict[str, str] = field(default_factory=dict)
     wall_ms_total: float = 0.0
+    wall_ms_timer: float = 0.0            # harness wall time of timer ticks (advance_to + run_until_idle)
+    wall_ms_human: float = 0.0            # harness wall time of scripted human actions
     alignment: dict[str, str | None] = field(default_factory=dict)
+    egress: list[EgressAttempt] = field(default_factory=list)
+    harness_error: str | None = None      # e.g. a cassette miss: the case is not a valid measurement
 
     def item_of_event_key(self) -> dict[str, str]:
         return {o.ack.event_key: o.item_id for o in self.ingests if o.ack is not None and o.replay_of is None}
@@ -99,13 +110,26 @@ def run_case(case: Case, driver: PipelineDriver, transport: Transport | None = N
 
 
 def _run(case: Case, driver: PipelineDriver, transport: Transport | None, meeting_link: str, log_dir: str) -> CaseRun:
-    world = World.for_case(case, log_dir, transport, meeting_link)
-    with world.guard.active():                      # R4-1: no egress or process spawn by the pipeline
-        return _drive(case, driver, world)
+    with guarded_run(log_dir) as guard:             # R4-1: no egress, spawn or outside write by the pipeline
+        world = World.for_case(case, log_dir, transport, meeting_link, guard)
+        run = CaseRun(case=case, world=world, snapshot=None)
+        try:
+            _drive(case, driver, world, run)
+        except HarnessAbort as exc:
+            run.harness_error = str(exc)
+            run.snapshot = None
+        run.egress = guard.attempts
+    if world.llm.harness_errors and run.harness_error is None:
+        run.harness_error = world.llm.harness_errors[0]   # the pipeline swallowed the abort; still not valid
+    return run
 
 
-def _drive(case: Case, driver: PipelineDriver, world: World) -> CaseRun:
-    run = CaseRun(case=case, world=world, snapshot=None)
+def _snapshot_copy(snap: Any) -> SystemSnapshot:
+    """A harness-owned copy: the pipeline cannot edit the snapshot after handing it over."""
+    return SystemSnapshot.model_validate(snap.model_dump() if isinstance(snap, SystemSnapshot) else snap)
+
+
+def _drive(case: Case, driver: PipelineDriver, world: World, run: CaseRun) -> CaseRun:
     capture = _Capture()
     t0 = time.perf_counter()
     seq = 0
@@ -131,10 +155,9 @@ def _drive(case: Case, driver: PipelineDriver, world: World) -> CaseRun:
             return None
 
     def resolver(enquiry_id: str | None) -> str | None:
-        snap = safe(driver.snapshot, "snapshot")
+        snap = safe(lambda: _snapshot_copy(driver.snapshot()), "snapshot")
         if snap is None:
             return None
-        snap = snap if isinstance(snap, SystemSnapshot) else SystemSnapshot.model_validate(snap)
         return resolve_one(case, snap, run.item_of_event_key(), enquiry_id)
 
     world.lead.resolve_enquiry = resolver
@@ -159,8 +182,10 @@ def _drive(case: Case, driver: PipelineDriver, world: World) -> CaseRun:
             nxt = min(to, world.clock.now() + TICK)
             world.clock.set(nxt)
             world.faults.scope = "timer"
+            w0 = time.perf_counter()
             safe(lambda: driver.advance_to(nxt), "advance_to")
             safe(driver.run_until_idle, "run_until_idle")
+            run.wall_ms_timer += (time.perf_counter() - w0) * 1000
             collect()
             if heap and heap[0][0] <= world.clock.now():
                 break
@@ -181,16 +206,18 @@ def _drive(case: Case, driver: PipelineDriver, world: World) -> CaseRun:
         heapq.heappop(heap)
         if kind == "human":
             world.faults.scope = "human"
-            snap = safe(driver.snapshot, "snapshot")
+            w0 = time.perf_counter()
+            snap = safe(lambda: _snapshot_copy(driver.snapshot()), "snapshot")
             target = None
             if snap is not None:
-                snap = snap if isinstance(snap, SystemSnapshot) else SystemSnapshot.model_validate(snap)
                 target = align(case, snap, run.item_of_event_key()).get(item.target_enquiry_key)
             if target is None:
                 run.driver_errors.append(f"human action target {item.target_enquiry_key} has no aligned enquiry")
             else:
-                safe(lambda: driver.human_action(HumanAction(kind=item.kind, enquiry_id=target, args=item.args)), "human_action")
+                safe(lambda: driver.human_action(HumanAction(kind=item.kind, enquiry_id=target,
+                                                             args=copy.deepcopy(item.args))), "human_action")
                 safe(driver.run_until_idle, "run_until_idle")
+            run.wall_ms_human += (time.perf_counter() - w0) * 1000
             collect()
             continue
         if kind == "event":
@@ -209,9 +236,10 @@ def _drive(case: Case, driver: PipelineDriver, world: World) -> CaseRun:
         last_activity = max(last_activity, world.clock.now())
         world.faults.scope = item_id
         try:
-            world.llm.inflight_key = event_key(canonical_view(source, payload))
+            harness_key: str | None = event_key(canonical_view(source, payload))
         except Exception:
-            world.llm.inflight_key = None
+            harness_key = None
+        world.llm.inflight_key = harness_key
         w0 = time.perf_counter()
         d0 = len(world.channel.attempts)
         ack, err, attempts = None, None, 0
@@ -220,22 +248,23 @@ def _drive(case: Case, driver: PipelineDriver, world: World) -> CaseRun:
             err = None
             try:
                 with capture():
-                    ack = driver.ingest(source, payload, {})
+                    ack = driver.ingest(source, copy.deepcopy(payload), {})
                     driver.run_until_idle()
+                ack = IngestAck.model_validate(ack.model_dump() if isinstance(ack, IngestAck) else ack)
             except Exception as exc:
                 ack, err = None, f"{type(exc).__name__}: {exc}"
             if ack is not None and ack.accepted and ack.http_status < 300:
                 break
         run.ingests.append(IngestObservation(item_id, source, world.clock.now(), replay_of, ack, err,
                                              (time.perf_counter() - w0) * 1000, payload,
-                                             (d0, len(world.channel.attempts)), attempts))
+                                             (d0, len(world.channel.attempts)), attempts, harness_key))
         collect()
 
     world.faults.scope = "final"
     snap = safe(driver.snapshot, "snapshot")
-    if snap is not None and not isinstance(snap, SystemSnapshot):
+    if snap is not None:
         try:
-            snap = SystemSnapshot.model_validate(snap)
+            snap = _snapshot_copy(snap)
         except Exception as exc:
             run.driver_errors.append(f"snapshot invalid: {exc}")
             snap = None

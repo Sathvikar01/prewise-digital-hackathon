@@ -138,6 +138,7 @@ def main() -> int:
         prev = json.loads(Path(a.rerun_survivors).read_text())
         want = {(r["file"], r["ordinal"]) for r in prev["survivors"]}
         sample = [j for j in jobs if (j[0], j[3]) in want]
+        a.seed = prev.get("seed")                      # the report records the sample's seed, not the default
         if len(sample) != len(want):
             raise SystemExit("evaluator source changed since that report: survivors no longer map to the same nodes")
     else:

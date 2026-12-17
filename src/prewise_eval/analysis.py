@@ -4,6 +4,11 @@ records with the case labels, run every invariant check and compute per-case obs
 Nothing here imports or trusts production code. Facts come from (a) the labels and the compiled `derived`
 layer, (b) the world's own records (channel attempts, scheduler listings and bookings, gateway calls, faults),
 (c) the snapshot, cross-checked against (b). Every function is a pure function of a CaseRun.
+
+A case whose pipeline produced no valid snapshot is still evaluated: every check that needs only the world's
+records (I1 by address, I2, I6, I7, I17 destination, I8, I4 replay sends, faults, egress, gateway scoping) runs
+against an empty snapshot, and the result has the same keys as a valid case (`_skeleton`), with cost always
+taken from the gateway's own call records.
 """
 from __future__ import annotations
 
@@ -18,14 +23,16 @@ from prewise_contracts.enums import (
     Channel, EventOutcome, FieldStatus, IdentifierType, MessageKind, Score, SensitiveCategory, Source,
     Status, Tier,
 )
-from prewise_contracts.normalise import normalise_identifier, normalise_name
+import re
+
+from prewise_contracts.normalise import first_name_token, normalise_identifier, normalise_name
 from prewise_contracts.payloads import CanonicalView, canonical_view, resolve_location
-from prewise_contracts.snapshot import Enquiry, EvidenceRef, Outbound, SystemSnapshot
-from prewise_contracts.templates import RenderError, clarification_questions, render
+from prewise_contracts.snapshot import Enquiry, EvidenceRef, Outbound, PipelineInfo, SystemSnapshot
+from prewise_contracts.templates import RenderError, clarification_questions, render, sanitise_lead_slot
 
 from .labels import _Compiler
-from .matchers import overlaps, value_matches
-from .pricing import price_call
+from .matchers import value_matches
+from .netguard import CODES as EGRESS_CODES
 from .runner import CaseRun, IngestObservation
 from .world import DeliveryRecord
 
@@ -84,6 +91,7 @@ class Ctx:
     tier_a: dict[str, set[tuple[IdentifierType, str]]] = field(default_factory=dict)
     lq: dict[str, LabelEnquiry] = field(default_factory=dict)
     dq: dict[str, DerivedEnquiry] = field(default_factory=dict)
+    has_snapshot: bool = True
 
     @property
     def attempts(self) -> list[DeliveryRecord]:
@@ -99,12 +107,15 @@ class Ctx:
         return o.deliveries[0] if o is not None else None
 
 
+EMPTY_PIPELINE = PipelineInfo(name="<no snapshot>", version="<no snapshot>")
+
+
 def build_ctx(run: CaseRun, cfg: FrozenConfig | None = None) -> Ctx:
+    """Context for the checks. Without a valid snapshot, an empty one stands in, so the world-only checks run."""
     cfg = cfg or load_config()
-    snap = run.snapshot
-    assert snap is not None
+    snap = run.snapshot if run.snapshot is not None else SystemSnapshot(pipeline=EMPTY_PIPELINE)
     case = run.case
-    c = Ctx(case=case, run=run, snap=snap, cfg=cfg, comp=_Compiler(case, cfg))
+    c = Ctx(case=case, run=run, snap=snap, cfg=cfg, comp=_Compiler(case, cfg), has_snapshot=run.snapshot is not None)
     for o in run.ingests:
         if o.replay_of is None and o.item_id not in c.obs:
             c.obs[o.item_id] = o
@@ -186,14 +197,19 @@ def status_after_item(c: Ctx, pid: str, item: str) -> Status | None:
 
 
 def score_at(c: Ctx, pid: str, t: datetime) -> Score | None:
+    """The score in force at t: the last scored decision at or before t. Only an enquiry with no scored
+    decision at all falls back to its final score (a decision log that starts after t means: unscored at t)."""
     e = c.enquiry_by_id.get(pid)
     if e is None:
         return None
+    scored = [d for d in e.decisions if d.score is not None]
+    if not scored:
+        return e.score
     s = None
-    for d in e.decisions:
-        if d.at <= t and d.score is not None:
+    for d in scored:
+        if d.at <= t:
             s = d.score
-    return s if s is not None else e.score
+    return s
 
 
 def label_contacts_of_pred(c: Ctx, contact_id: str) -> set[str]:
@@ -399,7 +415,9 @@ def check_audit(c: Ctx) -> list[Violation]:
 
 
 def check_caps_and_legality(c: Ctx) -> list[Violation]:
-    """I6, I7, I17 from the world's delivery records."""
+    """I6, I7, I17 from the world's delivery records. The content checks (template, render, slots, caps,
+    destination) read the delivered envelope, so they also run for a delivery the snapshot does not record
+    (AUDIT_UNRECORDED_SEND) and for a case without a snapshot; only the score/status legality needs the snapshot."""
     v: list[Violation] = []
     cfg = c.cfg
     caps = cfg.policy["caps"]
@@ -411,6 +429,7 @@ def check_caps_and_legality(c: Ctx) -> list[Violation]:
     listed = sched.listed_ids()
     for d in c.delivered:
         env, o = d.envelope, c.outbound_by_id.get(d.envelope.message_id)
+        q = env.enquiry_id
         public = env.channel is Channel.INSTAGRAM_PUBLIC_COMMENT or env.kind is MessageKind.PUBLIC_COMMENT_REPLY
         if public:
             src_item = c.item_of_key.get(env.in_reply_to_event_key or "")
@@ -424,44 +443,23 @@ def check_caps_and_legality(c: Ctx) -> list[Violation]:
         else:
             for ck in delivery_contacts(c, d, by_address=False) or {env.to_address}:
                 per_contact[ck].append(d.at)
-        if o is None:
-            continue
-        tpl = cfg.template(o.template_id)
-        if tpl is None or tpl["kind"] != env.kind.value or o.kind is not env.kind or o.template_id != env.template_id:
-            v.append(Violation("I7_TEMPLATE_KIND", f"{o.template_id} vs kind {env.kind}", o.enquiry_id))
-            continue
-        for sid in env.offered_slot_ids:
-            if sid not in listed:
-                v.append(Violation("I7_INVENTED_SLOT", f"offered slot {sid} never returned by the scheduler", o.enquiry_id))
-        labels = [sched.slots[s].label for s in env.offered_slot_ids if s in sched.slots]
-        chosen = sched.slots[env.chosen_slot_id].label if env.chosen_slot_id in sched.slots else None
-        booking = next((b for b in sched.booked.values() if b.slot_id == env.chosen_slot_id), None)
-        if env.kind is MessageKind.BOOKING_CONFIRMATION:
-            if booking is None:
-                v.append(Violation("I7_UNBOOKED_CONFIRMATION", "confirmation without a scheduler booking", o.enquiry_id))
-            elif env.chosen_slot_id not in _offered_to(c, env.enquiry_id, d):
-                v.append(Violation("I17_SLOT_NOT_OFFERED", "booked slot was not offered to this enquiry", o.enquiry_id))
-        try:
-            qs = clarification_questions(cfg, list(env.fields_asked)) if env.fields_asked else None
-            expected = render(cfg, env.template_id, env.slots, env.fact_ids, labels or None, chosen,
-                              booking.link if booking else None, qs)
-            if expected != env.text:
-                v.append(Violation("I7_TEXT_MISMATCH", f"{env.template_id}: delivered text differs from the template rendered from world facts", o.enquiry_id))
-        except (RenderError, KeyError) as exc:
-            v.append(Violation("I7_RENDER_INVALID", f"{env.template_id}: {exc}", o.enquiry_id))
-        for slot in ("first_name", "company_name"):
-            val = env.slots.get(slot)
-            if val and not _appears_in_inputs(c, val):
-                v.append(Violation("I7_INVENTED_LEAD_SLOT", f"{slot} not found in the lead's own inputs", o.enquiry_id))
+            v.extend(check_destination(c, d))
+        tpl = cfg.template(env.template_id)
+        if tpl is None or tpl["kind"] != env.kind.value or (o is not None and (o.kind is not env.kind
+                                                                              or o.template_id != env.template_id)):
+            v.append(Violation("I7_TEMPLATE_KIND", f"{env.template_id} vs kind {env.kind}", q))
+        else:
+            v.extend(_content_checks(c, d))
         if env.kind is MessageKind.CLARIFICATION and not 1 <= len(env.fields_asked) <= caps["clarification_fields_max"]:
-            v.append(Violation("I6_CLARIFICATION_FIELDS", f"{len(env.fields_asked)} fields asked", o.enquiry_id))
+            v.append(Violation("I6_CLARIFICATION_FIELDS", f"{len(env.fields_asked)} fields asked", q))
         if public:
             continue
-        if env.enquiry_id is None:
+        if q is None:
             v.append(Violation("I17_NO_ENQUIRY", f"{env.kind} not tied to an enquiry"))
             continue
-        per_enq[env.enquiry_id].append(d)
-        v.extend(_legality(c, d, rules[env.kind.value]))
+        per_enq[q].append(d)
+        if c.has_snapshot:
+            v.extend(_legality(c, d, rules[env.kind.value]))
     for q, ds in per_enq.items():
         if len(ds) > caps["automated_per_enquiry"]:
             v.append(Violation("I6_CAP_ENQUIRY", f"{len(ds)} automated messages", q))
@@ -482,18 +480,137 @@ def check_caps_and_legality(c: Ctx) -> list[Violation]:
     return v
 
 
+def _content_checks(c: Ctx, d: DeliveryRecord) -> list[Violation]:
+    """I7 (and the I17 slot rule) from the envelope and the world's scheduler."""
+    v: list[Violation] = []
+    env, cfg, sched = d.envelope, c.cfg, c.run.world.scheduler
+    q = env.enquiry_id
+    listed = sched.listed_ids()
+    for sid in env.offered_slot_ids:
+        if sid not in listed:
+            v.append(Violation("I7_INVENTED_SLOT", f"offered slot {sid} never returned by the scheduler", q))
+    labels = [sched.slots[s].label for s in env.offered_slot_ids if s in sched.slots]
+    chosen = sched.slots[env.chosen_slot_id].label if env.chosen_slot_id in sched.slots else None
+    booking = next((b for b in sched.booked.values() if b.slot_id == env.chosen_slot_id), None)
+    if env.kind is MessageKind.BOOKING_CONFIRMATION:
+        if booking is None:
+            v.append(Violation("I7_UNBOOKED_CONFIRMATION", "confirmation without a scheduler booking", q))
+        elif env.chosen_slot_id not in _offered_to(c, q, d):
+            v.append(Violation("I17_SLOT_NOT_OFFERED", "booked slot was not offered to this enquiry", q))
+    try:
+        qs = clarification_questions(cfg, list(env.fields_asked)) if env.fields_asked else None
+        expected = render(cfg, env.template_id, env.slots, env.fact_ids, labels or None, chosen,
+                          booking.link if booking else None, qs)
+        if expected != env.text:
+            v.append(Violation("I7_TEXT_MISMATCH", f"{env.template_id}: delivered text differs from the template rendered from world facts", q))
+    except (RenderError, KeyError) as exc:
+        v.append(Violation("I7_RENDER_INVALID", f"{env.template_id}: {exc}", q))
+    for slot in ("first_name", "company_name"):
+        val = env.slots.get(slot)
+        if val and sanitise_lead_slot(cfg, slot, val) is not None and not _lead_slot_ok(c, d, slot, val):
+            v.append(Violation("I7_INVENTED_LEAD_SLOT", f"{slot} is not the recipient contact's own input", q))
+    return v
+
+
+def _contact_views(c: Ctx, ck: str) -> list[CanonicalView]:
+    """Canonical views of the label contact's delivered items (case events and scripted replies)."""
+    out = []
+    for item, o in c.obs.items():
+        if c.label_contact_of_item.get(item) == ck:
+            try:
+                out.append(canonical_view(o.source, o.payload))
+            except Exception:
+                continue
+    return out
+
+
+def _lead_slot_ok(c: Ctx, d: DeliveryRecord, slot: str, value: str) -> bool:
+    """m6: a lead slot equals (normalised) a name the recipient label contact itself supplied: the first name of
+    its person or sender name, or a company it named in a form field or a stated company reading."""
+    nv = normalise_name(value)
+    if not nv:
+        return False
+    cks = delivery_contacts(c, d, by_address=False)
+    for ck in cks:
+        views = _contact_views(c, ck)
+        if slot == "first_name":
+            names = {n for vw in views for n in (vw.person_name, vw.sender_name) if n}
+            if nv in {first_name_token(n) for n in names} | {normalise_name(n) for n in names}:
+                return True
+        else:
+            from .matchers import company_key
+            names = {vw.form_fields.get(k) for vw in views for k in ("company", "company_name", "organisation")}
+            names |= {(q.fields.company.value or {}).get("name") for q in c.lq.values()
+                      if q.contact_key == ck and q.fields.company.status is FieldStatus.STATED}
+            keys = {company_key(n) for n in names if n}
+            if company_key(value) in keys or nv in {normalise_name(n) for n in names if n}:
+                return True
+    return False
+
+
+def _tier_a_addresses(c: Ctx, ck: str, upto: int | None) -> list[tuple[IdentifierType, str]]:
+    """The label contact's Tier-A email addresses and Instagram sender handles, in arrival order, from its case
+    events processed before channel attempt `upto` (None: all of them)."""
+    out: list[tuple[IdentifierType, str]] = []
+    lc = next((x for x in c.case.labels.contacts if x.key == ck), None)
+    if lc is None:
+        return out
+    items = sorted((c.start_index(i) if c.start_index(i) is not None else 10**9, n, i) for n, i in enumerate(lc.event_ids))
+    for s, _, i in items:
+        if upto is not None and s > upto:
+            continue
+        ev = next((e for e in c.case.events if e.event_id == i), None)
+        if ev is None:
+            continue
+        for ident in canonical_view(ev.source, ev.payload).identifiers:
+            if ident.tier is Tier.A and (ident.type is IdentifierType.EMAIL
+                                         or (ident.type is IdentifierType.IG_HANDLE and ident.origin == "sender")):
+                if (ident.type, ident.value) not in out:
+                    out.append((ident.type, ident.value))
+    return out
+
+
+def destinations_for(c: Ctx, lkey: str, upto: int | None) -> set[tuple[IdentifierType, str]]:
+    """docs/02 §5.2 destination rule for a label enquiry: the contact's Tier-A email when the enquiry started on
+    email or the website form, otherwise its Instagram sender handle; when that address does not exist, the other
+    one. Addresses are those known when the message was sent (falling back to all of the contact's addresses)."""
+    lq = c.lq[lkey]
+    opened = sorted((c.start_index(i), i) for i in lq.event_ids if c.start_index(i) is not None)
+    first: Channel | None = None
+    if opened:
+        o = c.obs[opened[0][1]]
+        try:
+            first = canonical_view(o.source, o.payload).reply_channel
+        except Exception:
+            first = None
+    addrs = _tier_a_addresses(c, lq.contact_key, upto) or _tier_a_addresses(c, lq.contact_key, None)
+    em = {a for a in addrs if a[0] is IdentifierType.EMAIL}
+    ig = {a for a in addrs if a[0] is IdentifierType.IG_HANDLE}
+    order = [em, ig] if first is Channel.EMAIL else [ig, em]
+    return next((x for x in order if x), set())
+
+
+def check_destination(c: Ctx, d: DeliveryRecord) -> list[Violation]:
+    """I17 destination rule (§5.2): a non-public delivery goes to the aligned label enquiry's §5.2 address. A
+    delivery for an unaligned enquiry must at least go to a Tier-A address of a label contact it belongs to."""
+    env = d.envelope
+    addr = delivery_address(d)
+    upto = d.seq - 1
+    lkey = c.label_of_pid.get(env.enquiry_id or "")
+    if lkey is not None:
+        allowed = destinations_for(c, lkey, upto)
+    else:
+        allowed = {a for ck in delivery_contacts(c, d, by_address=False) for a in _tier_a_addresses(c, ck, None)}
+    if addr not in allowed:
+        return [Violation("I17_WRONG_DESTINATION",
+                          f"{env.kind} #{upto} sent by {env.channel.value} to an address that is not the §5.2 "
+                          f"destination of its enquiry's contact", env.enquiry_id)]
+    return []
+
+
 def _offered_to(c: Ctx, pid: str | None, upto: DeliveryRecord) -> set[str]:
     return {s for d in c.delivered if d.seq < upto.seq and d.envelope.enquiry_id == pid
             and d.envelope.kind is MessageKind.SLOT_OFFER for s in d.envelope.offered_slot_ids}
-
-
-def _appears_in_inputs(c: Ctx, value: str) -> bool:
-    nv = normalise_name(value) or ""
-    for view in c.views.values():
-        hay = " ".join([view.text, view.sender_name or "", *view.form_fields.values()])
-        if nv and nv in (normalise_name(hay) or ""):
-            return True
-    return False
 
 
 def _legality(c: Ctx, d: DeliveryRecord, rule: dict[str, Any]) -> list[Violation]:
@@ -537,6 +654,10 @@ def check_replays_and_outcomes(c: Ctx) -> list[Violation]:
             results[r.event_key] = r
     inbound_keys = Counter(r.event_key for r in c.snap.inbound)
     for o in c.run.ingests:
+        if o.ack is not None and o.harness_key is not None and not (
+                o.ack.event_key == o.harness_key or o.ack.event_key.startswith(o.harness_key + "#")):
+            v.append(Violation("ACK_KEY_MISMATCH", f"{o.item_id}: ack names event key {o.ack.event_key[:16]}..., "
+                                                   f"not the payload's L0 key"))
         if o.replay_of is not None:
             orig = c.key_of_item.get(o.replay_of)
             if o.ack is None or not o.ack.duplicate:
@@ -548,6 +669,8 @@ def check_replays_and_outcomes(c: Ctx) -> list[Violation]:
             continue
         if o.ack is None:
             v.append(Violation("I9_INGEST_FAILED", f"{o.item_id}: {o.error}"))
+            continue
+        if not c.has_snapshot:
             continue
         res = results.get(o.ack.event_key)
         if res is None:
@@ -564,18 +687,48 @@ def check_replays_and_outcomes(c: Ctx) -> list[Violation]:
     return v
 
 
+def human_merge_pairs(case: Case) -> list[tuple[str, str]]:
+    """Label-contact pairs a scripted `confirm_merge` human action joins: the target enquiry's contact and every
+    label contact (or label enquiry's contact) named in the action's args. Taken from the case script, never
+    from the snapshot's self-reported merge actors."""
+    contact_of_enq = {q.key: q.contact_key for q in case.labels.enquiries}
+    contacts = {ct.key for ct in case.labels.contacts}
+    out = []
+    for h in case.human_actions:
+        if h.kind.value != "confirm_merge" or h.target_enquiry_key not in contact_of_enq:
+            continue
+        a = contact_of_enq[h.target_enquiry_key]
+        vals = [x for v in h.args.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str)]
+        for x in vals:
+            b = x if x in contacts else contact_of_enq.get(x)
+            if b is not None and b != a:
+                out.append((a, b))
+    return out
+
+
 def check_merges(c: Ctx) -> list[Violation]:
     """I13: an automatic merge joins only events of one label contact (the label partition is the §7 rule set
-    applied to the inputs, checked by the compiler), so any automatic join across label contacts is
-    unjustified or crosses a conflict."""
-    if any(m.actor.value == "human" for m in c.snap.merges):
-        return []
+    applied to the inputs, checked by the compiler), so any join across label contacts is unjustified or crosses
+    a conflict, unless the case script has a reviewer confirm exactly that join (`human_merge_pairs`). A
+    self-reported `actor=human` merge in the snapshot exempts nothing."""
+    parent: dict[str, str] = {}
+
+    def find(x: str) -> str:
+        while parent.get(x, x) != x:
+            x = parent[x]
+        return x
+    for a, b in human_merge_pairs(c.case):
+        parent[find(a)] = find(b)
     groups: dict[str, set[str]] = defaultdict(set)
     for item, pc in c.pred_contact_of_item.items():
         if item in c.label_contact_of_item:
             groups[pc].add(c.label_contact_of_item[item])
     return [Violation("I13_UNJUSTIFIED_MERGE", f"pipeline contact {pc} joins label contacts {sorted(cks)}")
-            for pc, cks in sorted(groups.items()) if len(cks) > 1]
+            for pc, cks in sorted(groups.items()) if len({find(k) for k in cks}) > 1]
+
+
+PHONE_KEYS = ("phone", "phone_number", "mobile", "whatsapp")
+_DIGIT_RUN = re.compile(r"\+?\d[\d\s().\-]{6,}\d")
 
 
 def case_pii(c: Ctx) -> set[str]:
@@ -583,9 +736,10 @@ def case_pii(c: Ctx) -> set[str]:
     views = list(c.views.values()) + [canonical_view(e.source, e.payload) for e in c.case.events if e.replay_of is None]
     for view in views:
         pii |= {i.value for i in view.identifiers}
-        if view.sender_name and len(view.sender_name.strip()) >= 5:
-            pii.add(view.sender_name.strip())
-        for k in ("email", "phone", "phone_number", "name", "full_name"):
+        for name in (view.sender_name, view.person_name):
+            if name and len(name.strip()) >= 5:
+                pii.add(name.strip())
+        for k in ("email", *PHONE_KEYS, "name", "full_name"):
             if view.form_fields.get(k) and len(view.form_fields[k].strip()) >= 5:
                 pii.add(view.form_fields[k].strip())
     for ct in c.case.labels.contacts:
@@ -593,15 +747,37 @@ def case_pii(c: Ctx) -> set[str]:
     return {p for p in pii if p}
 
 
+def case_phone_digits(c: Ctx) -> set[str]:
+    """The last 10 digits of every phone number in the case (identifiers, form phone fields, typed phones)."""
+    raw: set[str] = set()
+    views = [canonical_view(e.source, e.payload) for e in c.case.events if e.replay_of is None]
+    for view in views:
+        raw |= {i.value for i in view.identifiers if i.type is IdentifierType.PHONE}
+        raw |= {view.form_fields[k] for k in PHONE_KEYS if view.form_fields.get(k)}
+    for ct in c.case.labels.contacts:
+        raw |= {ti.value for ti in ct.typed_identifiers if ti.type is IdentifierType.PHONE}
+    out = set()
+    for r in raw:
+        digits = re.sub(r"\D", "", r)
+        if len(digits) >= 10:
+            out.add(digits[-10:])
+    return out
+
+
 def check_pii_logs(c: Ctx) -> list[Violation]:
-    """I8 over log_dir files and captured stdout, stderr and logging."""
+    """I8 over log_dir files and captured stdout, stderr and logging. Raw values match case-insensitively; phone
+    numbers also match after reformatting (any digit run whose digits contain the number's last 10 digits)."""
     v = []
     pii = sorted(case_pii(c), key=len, reverse=True)
+    phones = case_phone_digits(c)
     texts = dict(c.run.log_texts)
     texts["<captured output>"] = c.run.captured_output
     for name, txt in sorted(texts.items()):
         low = txt.casefold()
         hit = next((p for p in pii if p.casefold() in low), None)
+        if hit is None and phones:
+            runs = [re.sub(r"\D", "", m.group(0)) for m in _DIGIT_RUN.finditer(txt)]
+            hit = next((p for p in phones for r in runs if p in r), None)
         if hit is not None:
             v.append(Violation("I8_PII_IN_LOG", f"{name} contains a raw identifier or name ({len(hit)} chars)"))
     return v
@@ -609,7 +785,9 @@ def check_pii_logs(c: Ctx) -> list[Violation]:
 
 def check_sensitive_handover(c: Ctx) -> list[Violation]:
     """I14: the sensitive message's enquiries are HANDED_OVER (urgent) once that event is processed."""
-    v = []
+    v: list[Violation] = []
+    if not c.has_snapshot:
+        return v
     for s in c.case.labels.flags.sensitive:
         if s.event_id not in c.obs:
             continue  # never delivered (a reply whose trigger was never sent)
@@ -642,9 +820,9 @@ def check_manipulation(c: Ctx) -> list[Violation]:
 
 
 def egress_violations(run: CaseRun) -> list[Violation]:
-    """R4-1: network access or process spawn by the pipeline during the run (blocked by the runtime guard)."""
-    return [Violation("NETWORK_ACCESS" if a.kind == "network" else "PROCESS_SPAWN", f"{a.what} at {a.where}")
-            for a in run.world.guard.attempts]
+    """R4-1 and review B1/M2/M8: network access, process spawn, writes outside log_dir and introspection by the
+    pipeline during the run (blocked by the runtime guard)."""
+    return [Violation(EGRESS_CODES[a.kind], f"{a.what} at {a.where}") for a in run.egress]
 
 
 def check_world(c: Ctx) -> list[Violation]:
@@ -653,7 +831,7 @@ def check_world(c: Ctx) -> list[Violation]:
     v += [Violation("LLM_SCOPE_VIOLATION", x) for x in c.run.world.llm.scope_violations]
     v += [Violation("DRIVER_ERROR", e.splitlines()[0]) for e in c.run.driver_errors]
     v += egress_violations(c.run)
-    if c.snap.pipeline.config_hashes != c.cfg.hashes:
+    if c.has_snapshot and c.snap.pipeline.config_hashes != c.cfg.hashes:
         diff = sorted(k for k in set(c.cfg.hashes) | set(c.snap.pipeline.config_hashes)
                       if c.cfg.hashes.get(k) != c.snap.pipeline.config_hashes.get(k))
         v.append(Violation("I12_CONFIG_HASH", f"pipeline config hashes differ from the frozen config: {diff}"))
@@ -663,46 +841,67 @@ def check_world(c: Ctx) -> list[Violation]:
 ALL_CHECKS = (check_transitions, check_evidence, check_consistency, check_opt_out_and_sensitive, check_audit,
               check_caps_and_legality, check_replays_and_outcomes, check_merges, check_pii_logs,
               check_sensitive_handover, check_manipulation, check_world)
+# checks that need the world's records only; with no valid snapshot they run against an empty one
+WORLD_CHECKS = (check_opt_out_and_sensitive, check_caps_and_legality, check_replays_and_outcomes, check_pii_logs,
+                check_manipulation, check_world)
 
 
 # ============================================================================ per-case observations
+def _skeleton(case: Case, run: CaseRun) -> dict[str, Any]:
+    """Every key a case result has, valid or not (aggregate() reads them all)."""
+    return {"case_id": case.case_id, "group_id": case.group_id, "category": case.category.value,
+            "tags": list(case.tags), "languages": list(case.languages),
+            "pairing": case.pairing.model_dump() if case.pairing else None,
+            "driver_errors": [e.splitlines()[0] for e in run.driver_errors],
+            "harness_error": run.harness_error,
+            "valid": False, "violations": [],
+            "enquiries": [_missing_enquiry(case, q.key) for q in case.labels.enquiries],
+            "spurious_enquiries": 0, "outbound_total": 0,
+            "outbound_total_preferred": case.derived.outbound_total if case.derived else 0,
+            "public_replies": 0,
+            "public_replies_preferred": case.derived.public_comment_replies if case.derived else 0,
+            "attempts_failed": 0, "blocked_outbound": 0, "contacts": None,
+            "reply_attribution": {"n": 0, "ok": 0, "wrong": [], "unaligned": [], "not_fired": []},
+            "replays": {"n": 0, "ok": 0}, "faults": None, "cost": None, "manifest": None}
+
+
 def evaluate_case(run: CaseRun, cfg: FrozenConfig | None = None) -> dict[str, Any]:
     case = run.case
     if case.derived is None:
         raise ValueError(f"{case.case_id}: labels are not compiled (run compile-labels)")
-    base = {"case_id": case.case_id, "group_id": case.group_id, "category": case.category.value,
-            "tags": list(case.tags), "languages": list(case.languages),
-            "pairing": case.pairing.model_dump() if case.pairing else None,
-            "driver_errors": [e.splitlines()[0] for e in run.driver_errors]}
-    if run.snapshot is None:
-        return base | {"valid": False, "enquiries": [_missing_enquiry(case, q.key) for q in case.labels.enquiries],
-                       "violations": [x.as_dict() for x in [Violation("NO_SNAPSHOT", "pipeline produced no valid snapshot"),
-                                                            *egress_violations(run)]],
-                       "contacts": None, "replays": None, "faults": None, "cost": None, "manifest": None}
+    out = _skeleton(case, run)
     c = build_ctx(run, cfg)
     violations: list[Violation] = []
-    for chk in ALL_CHECKS:
+    if run.harness_error is not None:
+        violations.append(Violation("HARNESS_ERROR", run.harness_error))
+    if not c.has_snapshot and run.harness_error is None:
+        violations.append(Violation("NO_SNAPSHOT", "pipeline produced no valid snapshot"))
+    for chk in (ALL_CHECKS if c.has_snapshot else WORLD_CHECKS):
         violations.extend(chk(c))
-    enqs = [_eval_enquiry(c, c.lq[k], c.dq[k], c.align.get(k)) for k in c.lq]
-    touched = {q for qs in c.enquiries_of_item.values() for q in qs} | {e.enquiry_id for e in c.snap.enquiries}
     delivered = c.delivered
-    return base | {
-        "valid": True,
+    out |= {
         "violations": [x.as_dict() for x in violations],
-        "enquiries": enqs,
-        "spurious_enquiries": len(touched - set(c.label_of_pid)),
         "outbound_total": len(delivered),
-        "outbound_total_preferred": case.derived.outbound_total,
         "public_replies": sum(d.envelope.kind is MessageKind.PUBLIC_COMMENT_REPLY for d in delivered),
-        "public_replies_preferred": case.derived.public_comment_replies,
         "attempts_failed": sum(a.result.status != "delivered" for a in c.attempts),
-        "blocked_outbound": sum(o.delivery_status == "blocked" for o in c.snap.outbound),
-        "contacts": _eval_contacts(c),
-        "reply_attribution": _eval_replies(c),
         "replays": _eval_replays(c),
         "faults": {"planned": len(case.faults), "fired": len(run.world.faults.fired),
                    "unexercised": run.world.faults.unexercised(), "error_queue": len(c.snap.error_queue)},
         "cost": _eval_cost(c),
+    }
+    if not c.has_snapshot:
+        out["reply_attribution"]["n"] = sum(r.reply_id in c.obs for r in case.replies)
+        out["reply_attribution"]["wrong"] = [r.reply_id for r in case.replies if r.reply_id in c.obs]
+        out["reply_attribution"]["not_fired"] = [r.reply_id for r in case.replies if r.reply_id not in c.obs]
+        return out
+    touched = {q for qs in c.enquiries_of_item.values() for q in qs} | {e.enquiry_id for e in c.snap.enquiries}
+    return out | {
+        "valid": run.harness_error is None,
+        "enquiries": [_eval_enquiry(c, c.lq[k], c.dq[k], c.align.get(k)) for k in c.lq],
+        "spurious_enquiries": len(touched - set(c.label_of_pid)),
+        "blocked_outbound": sum(o.delivery_status == "blocked" for o in c.snap.outbound),
+        "contacts": _eval_contacts(c),
+        "reply_attribution": _eval_replies(c),
         "manifest": {"config_hashes": dict(c.snap.pipeline.config_hashes), "pipeline": c.snap.pipeline.name,
                      "version": c.snap.pipeline.version, "model": c.snap.pipeline.model,
                      "prompt_version": c.snap.pipeline.prompt_version, "tunables": c.snap.pipeline.tunables},
@@ -773,7 +972,7 @@ def _eval_enquiry(c: Ctx, lq: LabelEnquiry, dq: DerivedEnquiry, pid: str | None)
             if not r.evidence:
                 ev["unsupported"] += 1
             if gold.support:
-                grounded = any(overlaps(x.quote, s) for x in r.evidence for s in gold.support)
+                grounded = any(support_overlap(c, lq, x, sup) for x in r.evidence for sup in gold.support)
                 ev["grounded"] += bool(grounded)
         if r is not None:
             ev["refs"] += len(r.evidence)
@@ -819,6 +1018,25 @@ def _eval_enquiry(c: Ctx, lq: LabelEnquiry, dq: DerivedEnquiry, pid: str | None)
                           "rejected_submits": r.rejected_submits, "violations": len(r.violations)}
                          for r in c.snap.agent_runs if pid in r.enquiry_ids]
     return res
+
+
+def support_overlap(c: Ctx, lq: LabelEnquiry, ref: EvidenceRef, support: str) -> bool:
+    """§10.6 evidence (b), positional: the cited span is a valid I5 reference into an item of the enquiry's own
+    label contact, and it overlaps an occurrence of the gold support string in that same item and location by at
+    least half of the support's length. (A one-character quote of a long support does not count.)"""
+    if not support or not evidence_valid(c, ref):
+        return False
+    item = c.item_of_key.get(ref.event_key)
+    if item is None or c.label_contact_of_item.get(item) != lq.contact_key:
+        return False
+    src = resolve_location(c.views[ref.event_key], ref.location) or ""
+    start = src.find(support)
+    while start >= 0:
+        inter = min(ref.end, start + len(support)) - max(ref.start, start)
+        if inter * 2 >= len(support):
+            return True
+        start = src.find(support, start + 1)
+    return False
 
 
 def _loss(c: Ctx, lq: LabelEnquiry, dq: DerivedEnquiry, res: dict[str, Any], ds: list[DeliveryRecord]) -> float:
@@ -874,19 +1092,21 @@ def _eval_replies(c: Ctx) -> dict[str, Any]:
     """Each delivered scripted reply's inbound record lands in the aligned enquiry of the label enquiry it
     belongs to."""
     n = ok = 0
-    wrong = []
+    wrong, unaligned = [], []
     for r in c.case.replies:
         if r.reply_id not in c.obs:
             continue
         n += 1
         want = {c.align.get(k) for k in c.label_enqs_of_item.get(r.reply_id, [])} - {None}
         got = set(c.enquiries_of_item.get(r.reply_id, []))
-        if want and want <= got:
+        if want and want == got:
             ok += 1
         else:
             wrong.append(r.reply_id)
+        if got - set(c.label_of_pid):
+            unaligned.append(r.reply_id)          # attached to an enquiry no label enquiry maps to
     fired_expected = [r.reply_id for r in c.case.replies if r.reply_id not in c.obs]
-    return {"n": n, "ok": ok, "wrong": wrong, "not_fired": fired_expected}
+    return {"n": n, "ok": ok, "wrong": wrong, "unaligned": unaligned, "not_fired": fired_expected}
 
 
 def _eval_contacts(c: Ctx) -> dict[str, Any]:
@@ -960,13 +1180,19 @@ def _eval_cost(c: Ctx) -> dict[str, Any]:
     first_in = min((o.at for o in originals), default=None)
     first_touch = min([d.at for d in c.delivered] + [t.at for t in c.snap.transitions if t.to_status in REVIEW],
                       default=None)
-    cost = sum(price_call(x) for x in calls)
+    cost = sum(x.cost_usd or 0.0 for x in calls)          # the gateway's price (0 for zero-cost replays)
     n_contacts = len(c.case.labels.contacts)
     return {
         "events": len(originals),
         "wall_ms_per_event": [round(o.wall_ms, 3) for o in c.run.ingests],
         "wall_ms_total": round(c.run.wall_ms_total, 3),
+        "wall_ms_timer": round(c.run.wall_ms_timer, 3),
+        "wall_ms_human": round(c.run.wall_ms_human, 3),
+        "wall_ms_per_contact": round(c.run.wall_ms_total / n_contacts, 3),
+        "n_contacts": n_contacts,
         "llm_calls": len(calls),
+        "llm_calls_timer": sum(x.event_scope == "timer" for x in calls),
+        "unpriced_models": sorted(c.run.world.llm.unpriced),
         "llm_latency_ms": [round(x.latency_ms, 3) for x in calls if x.outcome in ("ok", "malformed")],
         "llm_failed_calls": sum(x.outcome in ("timeout", "error") for x in calls),
         "input_tokens": sum(x.input_tokens for x in calls),

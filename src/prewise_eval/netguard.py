@@ -1,113 +1,251 @@
-"""Runtime egress guard (review R4-1).
+"""Runtime egress, process and file-write guard for the pipeline under test (review R4-1, code review B1/M2/M8).
 
-The static guards (scripts/guards.py) ban imports, but can be evaded on purpose: `asyncio.open_connection`, a
-subprocess running curl, a computed `import_module`, or a vendored client. While a case runs, this guard blocks
-and records every outbound socket connection, DNS lookup and process spawn made by the pipeline under test.
-The only exception is the LLM transport the harness itself injects into its gateway, which runs inside
-`allow()`. Each blocked attempt becomes a critical NETWORK_ACCESS or PROCESS_SPAWN violation.
+The static guards (scripts/guards.py) ban imports, but can be evaded on purpose: `asyncio.open_connection`, the
+private `_socket` module, a subprocess running curl, a computed `import_module`, or a vendored client. While a case
+runs, this guard blocks and records:
 
-The guard patches process-wide functions, so cases must not run concurrently in one process (the harness runs
-them sequentially).
+- network: `socket.connect`, `socket.getaddrinfo`, `socket.gethostbyname`, `socket.gethostbyaddr`,
+  `socket.sendto`, `socket.sendmsg`, `socket.bind` (AF_UNIX paths excepted) -> NETWORK_ACCESS;
+- processes: `subprocess.Popen`, `os.system`, `os.exec`, `os.posix_spawn`, `os.spawn`, `os.fork`, `os.forkpty`,
+  plus `_posixsubprocess.fork_exec` (which raises no audit event, so it is also wrapped while a run is active)
+  -> PROCESS_SPAWN;
+- file writes outside the run's `log_dir` (`open` for writing/creating/appending, `os.rename`, `os.remove`,
+  `os.rmdir`, `os.mkdir`, `os.symlink`, `os.link`, `os.truncate`, `os.chmod`, `os.chown`) -> FILE_WRITE;
+- introspection that reaches harness state: `gc.get_objects`, `gc.get_referrers`, `gc.get_referents`,
+  `sys._current_frames`, `sys.settrace`, `sys.setprofile`, `sys.addaudithook`, `ctypes.*` -> INTROSPECTION.
+
+It is built on `sys.addaudithook`, which sees the C-level events whatever Python wrapper (or none) the pipeline
+uses. Audit hooks cannot be removed, so ONE process-wide hook is installed on first use. It is inert unless a run
+is active. A run is started with `begin_run(log_dir)`, which refuses while another run is active and returns a
+`RunGuard`; only the holder of that object can end the run or open the egress allowance (`RunGuard.allow()`, used
+by the harness's own LLM transport). The run state lives in closures, not in module attributes, so importing
+this module gives a pipeline nothing to flip: it can neither start a second run, nor end the current one, nor
+enter the allowance without first obtaining the harness's RunGuard object. The allowance is per thread, so a
+pipeline thread cannot ride on the transport's allowance either.
+
+Residual risk (same-process isolation is never perfect). The pipeline runs in the harness's process, so code
+that deliberately walks object graphs or frames can still reach harness objects: a frame's `f_back` and
+`f_locals`, a function's `__closure__` and `__globals__` raise no audit event. The static guards ban those
+names (and gc, inspect, sys._getframe, ctypes) in production code, and the runtime hook blocks the audited ones,
+but a pipeline that builds such names at run time, or that runs native code loaded before the run started, is
+not stopped. Writes through file descriptors opened before the run, writes to `sys.__stdout__`, and threads
+that outlive the run (the hook is inert between runs) are not seen either. A subprocess boundary around the
+pipeline would close these gaps; it is not implemented (the evaluated pipelines are this project's own code,
+and the guard targets accidental and casual evasion, not a determined adversary).
 """
 from __future__ import annotations
 
 import os
-import socket
-import subprocess
+import sys
 import threading
 import traceback
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable, Iterator
 
 
 class EgressBlocked(PermissionError):
-    """Raised inside the pipeline when it tries to reach the network or spawn a process during a case."""
+    """Raised inside the pipeline when it tries to reach the network, spawn a process, write outside log_dir or
+    introspect harness state during a case."""
 
 
-@dataclass
+@dataclass(frozen=True)
 class EgressAttempt:
-    kind: str          # "network" | "process"
+    kind: str          # "network" | "process" | "file" | "introspection"
     what: str
     where: str         # the innermost non-guard frame, for the failure report
 
 
-@dataclass
-class NetworkGuard:
-    attempts: list[EgressAttempt] = field(default_factory=list)
-    _allowed: threading.local = field(default_factory=threading.local)
+CODES = {"network": "NETWORK_ACCESS", "process": "PROCESS_SPAWN", "file": "FILE_WRITE",
+         "introspection": "INTROSPECTION"}
 
-    @contextmanager
-    def allow(self) -> Iterator[None]:
-        """Egress permitted (the harness's own LLM transport)."""
-        depth = getattr(self._allowed, "depth", 0)
-        self._allowed.depth = depth + 1
-        try:
-            yield
-        finally:
-            self._allowed.depth = depth
+_NET_EVENTS = {"socket.connect", "socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr",
+               "socket.sendto", "socket.sendmsg", "socket.bind"}
+_PROC_EVENTS = {"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.spawn", "os.fork", "os.forkpty",
+                "_posixsubprocess.fork_exec"}
+_INTROSPECTION_EVENTS = {"gc.get_objects", "gc.get_referrers", "gc.get_referents", "sys._current_frames",
+                         "sys.settrace", "sys.setprofile", "sys.addaudithook"}
+# file events whose first argument(s) are paths; every path must lie inside log_dir
+_FILE_PATH_EVENTS = {"os.rename": 2, "os.remove": 1, "os.rmdir": 1, "os.mkdir": 1, "os.symlink": 2, "os.link": 2,
+                     "os.truncate": 1, "os.chmod": 1, "os.chown": 1}
+_WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
 
-    def _block(self, kind: str, what: str) -> None:
-        if getattr(self._allowed, "depth", 0):
+
+class _Run:
+    """State of one active run. Reachable only from the hook's closure and the RunGuard."""
+
+    def __init__(self, log_dir: str):
+        self.log_dir = os.path.realpath(log_dir)
+        self.attempts: list[EgressAttempt] = []
+        self.allowed = threading.local()
+
+    def inside(self, path: Any) -> bool:
+        if isinstance(path, int):                   # an already-open descriptor: no new file is named
+            return True
+        if isinstance(path, bytes):
+            path = os.fsdecode(path)
+        if not isinstance(path, (str, os.PathLike)):
+            return False
+        p = os.path.realpath(os.fspath(path))
+        if p == os.devnull:
+            return True
+        return p == self.log_dir or p.startswith(self.log_dir + os.sep)
+
+    def audit(self, event: str, args: tuple[Any, ...]) -> None:
+        if getattr(self.allowed, "depth", 0):
             return
-        frames = [f for f in traceback.extract_stack()[:-2] if not f.filename.endswith("netguard.py")]
+        if event in _NET_EVENTS:
+            if event in ("socket.connect", "socket.sendto", "socket.bind"):
+                target = args[-1] if args else None
+            elif event == "socket.sendmsg":
+                target = args[-1] if len(args) > 1 else None
+            else:
+                target = args[0] if args else None
+            if not _is_local(target):
+                self.block("network", f"{event}({target!r})")
+        elif event in _PROC_EVENTS:
+            what = args[1] if event == "subprocess.Popen" and len(args) > 1 else (args[0] if args else "")
+            self.block("process", f"{event}({str(what)[:80]!r})")
+        elif event == "open":
+            path, mode, flags = (tuple(args) + (None, None, None))[:3]
+            writing = (isinstance(mode, str) and any(ch in mode for ch in "wax+")) or \
+                      (isinstance(flags, int) and bool(flags & _WRITE_FLAGS))
+            if writing and not self.inside(path) and not _bytecode_cache(path):
+                self.block("file", f"open({str(path)[:120]!r}, {mode or flags!r})")
+        elif event in _FILE_PATH_EVENTS:
+            paths = args[:_FILE_PATH_EVENTS[event]]
+            if event == "os.rename" and _bytecode_cache(paths[0]):
+                return                                # the import system finishing a .pyc write
+            if not all(self.inside(p) for p in paths):
+                self.block("file", f"{event}({', '.join(repr(str(p)[:80]) for p in paths)})")
+        elif event in _INTROSPECTION_EVENTS or event.startswith("ctypes."):
+            self.block("introspection", event)
+
+    def block(self, kind: str, what: str) -> None:
+        frames = [f for f in traceback.extract_stack()[:-3] if not f.filename.endswith("netguard.py")]
         where = f"{frames[-1].filename}:{frames[-1].lineno}" if frames else "?"
         self.attempts.append(EgressAttempt(kind, what, where))
-        raise EgressBlocked(f"{kind} egress is not allowed during an evaluation run: {what}")
+        raise EgressBlocked(f"{kind} access is not allowed during an evaluation run: {what}")
 
-    @contextmanager
-    def active(self) -> Iterator["NetworkGuard"]:
-        guard = self
-        originals: list[tuple[Any, str, Any]] = []
 
-        def patch(owner: Any, name: str, make: Callable[[Any], Any]) -> None:
-            orig = getattr(owner, name)
-            originals.append((owner, name, orig))
-            setattr(owner, name, make(orig))
-
-        def net(name: str) -> Callable[[Any], Any]:
-            def make(orig: Any) -> Any:
-                def wrapper(*args: Any, **kwargs: Any) -> Any:
-                    target = args[1] if name in ("connect", "connect_ex", "sendto") and len(args) > 1 else \
-                        (args[0] if args else kwargs.get("host") or kwargs.get("address"))
-                    if not _is_local(target):
-                        guard._block("network", f"{name}({target!r})")
-                    return orig(*args, **kwargs)
-                return wrapper
-            return make
-
-        def proc(name: str) -> Callable[[Any], Any]:
-            def make(orig: Any) -> Any:
-                def wrapper(*args: Any, **kwargs: Any) -> Any:
-                    a = args[1] if name == "Popen.__init__" and len(args) > 1 else (args[0] if args else kwargs.get("args"))
-                    guard._block("process", f"{name}({str(a)[:80]!r})")
-                    return orig(*args, **kwargs)
-                return wrapper
-            return make
-
-        patch(socket.socket, "connect", net("connect"))
-        patch(socket.socket, "connect_ex", net("connect_ex"))
-        patch(socket.socket, "sendto", net("sendto"))
-        patch(socket, "getaddrinfo", net("getaddrinfo"))
-        patch(socket, "gethostbyname", net("gethostbyname"))
-        patch(subprocess.Popen, "__init__", proc("Popen.__init__"))
-        patch(os, "system", proc("os.system"))
-        for name in ("posix_spawn", "posix_spawnp", "execv", "execve", "execvp", "execvpe", "fork", "forkpty"):
-            if hasattr(os, name):
-                patch(os, name, proc(f"os.{name}"))
-        try:
-            yield self
-        finally:
-            for owner, name, orig in reversed(originals):
-                setattr(owner, name, orig)
+def _bytecode_cache(path: Any) -> bool:
+    """The import system writes `__pycache__/<mod>.<tag>.pyc.<id>` and renames it; that is not pipeline output."""
+    if isinstance(path, bytes):
+        path = os.fsdecode(path)
+    if not isinstance(path, str):
+        return False
+    head, name = os.path.split(path)
+    if os.path.basename(head) != "__pycache__":
+        return False
+    stem, sep, tail = name.rpartition(".pyc")
+    return bool(stem and sep) and (tail == "" or (tail.startswith(".") and tail[1:].isdigit()))
 
 
 def _is_local(target: Any) -> bool:
-    """Unix-domain sockets and socketpairs stay inside the process; loopback is still egress from the
-    sandbox's point of view only if it leaves the process, so it is blocked like any other address."""
-    if target is None:
-        return False
-    if isinstance(target, (str, bytes)) and not isinstance(target, tuple):
-        s = target.decode() if isinstance(target, bytes) else target
-        return s.startswith("/") or s.startswith("\0")           # AF_UNIX path
+    """Unix-domain socket paths stay on the machine; every IP address (loopback included) and host name is egress."""
+    if isinstance(target, (str, bytes)):
+        s = target.decode(errors="replace") if isinstance(target, bytes) else target
+        return s.startswith("/") or s.startswith("\0")
     return False
+
+
+class RunGuard:
+    """Handle of the active run, held by the harness only (runner and LLM gateway)."""
+
+    __slots__ = ("_run", "_end")
+
+    def __init__(self, run: _Run, end: Callable[[_Run], None]):
+        self._run, self._end = run, end
+
+    @property
+    def attempts(self) -> list[EgressAttempt]:
+        return list(self._run.attempts)
+
+    @contextmanager
+    def allow(self) -> Iterator[None]:
+        """Everything permitted in this thread (the harness's own LLM transport)."""
+        local = self._run.allowed
+        depth = getattr(local, "depth", 0)
+        local.depth = depth + 1
+        try:
+            yield
+        finally:
+            local.depth = depth
+
+    def end(self) -> None:
+        self._end(self._run)
+
+
+def _make_guard() -> tuple[Callable[[str], RunGuard], Callable[[], bool]]:
+    lock = threading.Lock()
+    current: list[_Run | None] = [None]
+    installed = [False]
+    originals: dict[str, Any] = {}
+
+    def hook(event: str, args: tuple[Any, ...]) -> None:
+        run = current[0]
+        if run is not None:
+            run.audit(event, args)
+
+    def wrap_fork_exec() -> None:
+        """`_posixsubprocess.fork_exec` raises no audit event: route it through the hook while a run is active."""
+        try:
+            import _posixsubprocess
+            import subprocess
+        except ImportError:                              # pragma: no cover - non-POSIX
+            return
+        orig = _posixsubprocess.fork_exec
+        originals["fork_exec"] = orig
+
+        def fork_exec(*a: Any, **k: Any) -> Any:
+            sys.audit("_posixsubprocess.fork_exec", a[0] if a else None)
+            return orig(*a, **k)
+        _posixsubprocess.fork_exec = fork_exec           # type: ignore[attr-defined]
+        if getattr(subprocess, "_fork_exec", None) is orig:
+            subprocess._fork_exec = fork_exec            # type: ignore[attr-defined]
+
+    def unwrap_fork_exec() -> None:
+        orig = originals.pop("fork_exec", None)
+        if orig is None:
+            return
+        import _posixsubprocess
+        import subprocess
+        wrapped = _posixsubprocess.fork_exec
+        _posixsubprocess.fork_exec = orig                # type: ignore[attr-defined]
+        if getattr(subprocess, "_fork_exec", None) is wrapped:
+            subprocess._fork_exec = orig                 # type: ignore[attr-defined]
+
+    def end(run: _Run) -> None:
+        with lock:
+            if current[0] is run:
+                current[0] = None
+                unwrap_fork_exec()
+
+    def begin(log_dir: str) -> RunGuard:
+        with lock:
+            if current[0] is not None:
+                raise RuntimeError("an evaluation run is already active in this process (runs are sequential)")
+            if not installed[0]:
+                sys.addaudithook(hook)
+                installed[0] = True
+            run = _Run(log_dir)
+            wrap_fork_exec()
+            current[0] = run
+        return RunGuard(run, end)
+
+    def active() -> bool:
+        return current[0] is not None
+
+    return begin, active
+
+
+begin_run, run_active = _make_guard()
+
+
+@contextmanager
+def guarded_run(log_dir: str) -> Iterator[RunGuard]:
+    g = begin_run(log_dir)
+    try:
+        yield g
+    finally:
+        g.end()

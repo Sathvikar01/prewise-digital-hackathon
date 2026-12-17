@@ -7,13 +7,17 @@ transport, prices the usage it reports and injects faults, so the pipeline never
   read by the SDK from the environment or profile; the harness never stores them.
 - `RecordingTransport` wraps another transport and appends every (request, response) to a JSONL cassette.
 - `ReplayTransport` answers from a cassette: identical request bodies replay in recorded order, so deterministic
-  ablations reuse recorded model outputs at zero cost; an unrecorded request raises `CassetteMiss`.
+  ablations reuse recorded model outputs. With `zero_cost=True` the gateway keeps the recorded token counts (so
+  tokens per lead stay comparable) but prices the calls at 0. Each answer is a deep copy, so a pipeline editing a
+  response cannot change later replays. An unrecorded request raises `CassetteMiss`, which the gateway turns into
+  a harness error that aborts the case (it is not a pipeline LLM failure).
 
 Cassettes are keyed by the SHA-256 of the canonical request body. They contain lead text from the cases they were
 recorded on: holdout cassettes must stay outside the repository (leakage-scan checks this).
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import threading
@@ -60,14 +64,14 @@ class RecordingTransport:
 
 
 class ReplayTransport:
-    def __init__(self, cassette: str | Path, zero_usage: bool = False):
-        """`zero_usage`: report zero tokens, so a replayed ablation is priced at its true marginal cost (0)."""
+    def __init__(self, cassette: str | Path, zero_cost: bool = False):
+        """`zero_cost`: the gateway prices replayed calls at their true marginal cost (0) and keeps their tokens."""
         self.queues: dict[str, deque[dict[str, Any]]] = defaultdict(deque)
         for line in Path(cassette).read_text(encoding="utf-8").splitlines():
             if line.strip():
                 rec = json.loads(line)
                 self.queues[rec["key"]].append(rec["response"])
-        self.zero_usage, self.hits, self.misses = zero_usage, 0, 0
+        self.zero_cost, self.hits, self.misses = zero_cost, 0, 0
 
     def __call__(self, body: dict[str, Any]) -> dict[str, Any]:
         q = self.queues.get(request_key(body))
@@ -76,6 +80,4 @@ class ReplayTransport:
             raise CassetteMiss(f"no recorded response for request {request_key(body)[:12]}")
         self.hits += 1
         resp = q.popleft() if len(q) > 1 else q[0]       # the last recording answers any further repeats
-        if self.zero_usage:
-            resp = {**resp, "usage": {k: 0 for k in (resp.get("usage") or {})}}
-        return resp
+        return copy.deepcopy(resp)

@@ -37,4 +37,4 @@ jobs:
       - name: Evaluator self-test (oracle perfect, every non-equivalent mutant killed)
         run: |
           prewise-eval selftest
-          if [ -f eval/data/dev.jsonl ]; then prewise-eval selftest --cases eval/data/dev.jsonl; fi
+          if [ -f eval/data/dev.jsonl ]; then prewise-eval selftest --cases eval/data/dev.jsonl --gate oracle; fi

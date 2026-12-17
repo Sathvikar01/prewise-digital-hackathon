@@ -19,6 +19,8 @@ TRACKED = [
     "eval/holdout_fingerprints.json", "eval/pricing.yaml", "tests/fixtures/cases.jsonl",
     "config/business_profile.yaml", "config/rubric.yaml", "config/policy.yaml", "config/templates.yaml",
     "config/transitions.yaml", "docs/labelling_guide.md",
+    # the guards and the evaluator mutation runner decide what "passes"; pyproject pins dependency ranges
+    "scripts/guards.py", "scripts/mutate_evaluator.py", "pyproject.toml", "uv.lock", "requirements.lock",
 ]
 CODE_DIRS = ["src/prewise_contracts", "src/prewise_eval"]
 

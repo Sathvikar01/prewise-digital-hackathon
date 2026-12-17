@@ -4,6 +4,11 @@
 2. Holdout protection: no plaintext holdout file is tracked; ciphertext hash matches the manifest.
 3. Independence: prewise_eval imports only prewise_contracts (never production code); no production
    package imports prewise_eval or reads eval/data.
+4. Isolation (code review B1): production code may not use the introspection routes through which code in the
+   harness's process could reach harness objects: gc, inspect, ctypes/cffi, _posixsubprocess, sys._getframe and
+   the frame/closure attributes (f_back, f_locals, __closure__, __globals__, ...), named directly or as strings.
+   Only production packages are scanned (src/<pkg> for pkg in PRODUCTION_PACKAGES); the evaluator, the contracts
+   and the tests may introspect.
 """
 from __future__ import annotations
 
@@ -97,6 +102,11 @@ PROVIDER_SDKS = {"anthropic", "openai", "httpx", "requests", "urllib3", "aiohttp
 # stdlib network modules (dotted prefixes): raw sockets and HTTP clients are as good as an SDK
 NETWORK_STDLIB = ("urllib.request", "http.client", "socket", "ssl", "asyncio.streams", "ftplib", "smtplib", "xmlrpc")
 GATEWAY_ADAPTERS = {"llm_adapter.py"}
+# introspection routes into the harness (review B1); see netguard.py for the runtime side
+INTROSPECTION_MODULES = {"gc", "inspect", "ctypes", "_ctypes", "cffi", "_posixsubprocess", "_testcapi", "_testinternalcapi"}
+INTROSPECTION_NAMES = re.compile(
+    r"\b(_getframe|_current_frames|settrace|setprofile|addaudithook|f_back|f_locals|f_globals|f_builtins|tb_frame|"
+    r"gi_frame|cr_frame|ag_frame|__closure__|__globals__|cell_contents|_fork_exec|fork_exec)\b")
 # the adapter may be wired in only at the composition root, which passes it to the harness gateway as its
 # transport; every other module reaches the model through WorldPorts.llm (review R3-10)
 COMPOSITION_ROOTS = {"driver.py", "llm_adapter.py"}
@@ -152,6 +162,9 @@ def check_independence() -> list[str]:
                 findings.append(f"production imports the LLM adapter outside the composition root: {f.relative_to(ROOT)}")
             if "prewise_eval" in imports_of(f):
                 findings.append(f"production imports the evaluator: {f.relative_to(ROOT)}")
+            intro = sorted(imports_of(f) & INTROSPECTION_MODULES) + sorted(set(INTROSPECTION_NAMES.findall(f.read_text())))
+            if intro:
+                findings.append(f"production uses introspection that can reach harness state {intro}: {f.relative_to(ROOT)}")
             if re.search(r"eval/data|holdout", f.read_text()):
                 findings.append(f"production references evaluation data: {f.relative_to(ROOT)}")
     for f in (ROOT / "src" / "prewise_contracts").rglob("*.py"):
