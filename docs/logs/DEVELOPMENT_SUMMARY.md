@@ -1,0 +1,389 @@
+# Development summary: Phase 0 to Phase 2
+
+This is the narrative record of the project from Phase 0 through Phase 2, in chronological order. Every statement comes from a primary record:
+- the verbatim archives in [`docs/logs/archive/`](archive/README.md);
+- the committed Phase 2 logs in [`docs/logs/phase2/`](phase2/);
+- the design documents `docs/00` to `docs/03`;
+- git history and the GitHub API (pull requests and check runs).
+
+Where a record does not exist, this document says so. Times are UTC.
+
+**How to read it.** Each owner prompt gets a short quote and a link to its full text in [archive/phase2/user_prompts.md](archive/phase2/user_prompts.md). The agent's own words are in [archive/phase2/agent_responses.md](archive/phase2/agent_responses.md). Subagents are numbered S1 to S30. Their full prompts and final reports are in [archive/phase2/subagents.md](archive/phase2/subagents.md).
+
+**Redaction.** Protected holdout content, secrets and personal data are withheld, as set out in [archive/README.md](archive/README.md). Holdout cases are named here only if they are retired: H005, H010, H016, H022, H028, H035, H040, H041, H044 and H051 to H059.
+
+---
+
+## Record availability
+
+| Phase | User prompts | Agent responses | Subagent records | Repository records |
+|---|---|---|---|---|
+| 0 | **Unavailable** (earlier session) | **Unavailable** | **Unavailable** | `docs/00_problem_analysis.md`, `docs/source/assignment_brief.md`, commit `9b166d3` |
+| 1 | **Unavailable** (earlier session). The only outcome on record is "Phase 1 is conditionally approved" (Phase 2 prompt) | **Unavailable** | **Unavailable**; the review of revision 1 is summarised in docs/01 §9 | `docs/01_architecture_and_dag.md`, commit `9b166d3` |
+| 2 | 4 prompts, verbatim (P1 to P4) | 318 text entries, verbatim | 30 launches and 8 follow-ups, verbatim; 11 subagent transcripts deleted (holdout content), all of their final reports preserved | `docs/02`, `docs/03`, `docs/logs/phase2/*`, 101 commits after `9b166d3`, PRs #1 to #5 |
+
+---
+
+## Phase 0: problem analysis
+
+**Prompt:** unavailable. **Agent responses:** unavailable. **Record:** `docs/00_problem_analysis.md`, committed in `9b166d3` on 2026-12-16 15:21, together with `docs/source/assignment_brief.md` (the assignment brief extracted from the uploaded .docx).
+
+The document's status line is "DRAFT, awaiting review", and it makes no architecture or implementation choice. It records:
+- **The business problem** (§1): the three failures named in the brief (slow, inconsistent, lost hot leads), and the cost ordering that should drive thresholds: one wrong automated message, then a missed hot lead, then over-escalation.
+- **A requirements inventory** with ids (M-F*, M-R*, M-G*, M-E*, D1 to D8). These ids are used in every later document.
+- **The scoring-rubric analysis, ambiguities and policy conflicts** C1 to C17, the autonomy-versus-enforcement split, evaluation design considerations (small-sample statistics, leakage and circularity), and an edge-case seed list.
+- **Twelve questions for the owner** (§11): deadline, business profile, scoring authority, missing information against hot recall, real or simulated services, providers and budget, dataset and holdout size and ownership, process scope, bonus targets, reply language, review interface, repository and video.
+
+The owner's answers are not recorded. Some of them appear indirectly as "your review notes" in docs/01 (next section).
+
+## Phase 1: architecture and DAG
+
+**Prompt:** unavailable. **Agent responses:** unavailable. **Record:** `docs/01_architecture_and_dag.md` ("PROPOSED (revision 2), awaiting approval"), same commit `9b166d3`.
+
+- **Owner direction, as recorded in docs/01 §0.** The table there lists the owner's Phase 0 review notes and their design consequences:
+  - LLM autonomy over scoring and semantic decisions;
+  - verification of explicit constraints only;
+  - missing information kept distinct from negative evidence;
+  - classification, confidence and eligibility kept separate;
+  - deterministic verification;
+  - complete synthetic traces with PII masking;
+  - contact identity kept separate from enquiries.
+- **Architecture decisions.**
+  - A single Lead Agent is the semantic authority, with read-only tools and code-enforced gates, policy and state machine.
+  - Outbound text is template-only.
+  - There is an evidence ledger and layered prompt-injection defence.
+  - It also defines contracts, the DAG with global invariants, and the time and cost allocation.
+- **Rejected alternatives (docs/01 §1.4), each with its reason:**
+  - several agents (three times the calls);
+  - LangGraph, n8n or CrewAI (they hide the control flow);
+  - a code-computed score (replaces agent reasoning; ruled out by the owner);
+  - an LLM judge (costly and non-deterministic);
+  - free-generated outbound text (cannot be checked);
+  - verbatim-quote evidence (brittle on typos, Hinglish and emoji);
+  - LLM-simulated leads (not reproducible);
+  - SQLite for tests and Supabase for the demo (dialect drift);
+  - a fallback model (failure goes to the human queue instead).
+- **Independent review of revision 1 (docs/01 §9).** A separate reviewer found six areas with missing or contradictory answers. All were accepted and fixed in revision 2, and a few items were kept despite its doubts, with reasons. The reviewer's prompt and raw report are unavailable.
+- **Outcome.** The Phase 2 prompt opens with "Phase 1 is conditionally approved." The conditions are not recorded separately. The Phase 2 prompt's section 1 directives read as the owner's amendments, and docs/02 §1 treats them that way.
+
+---
+
+## Phase 2: immutable evaluation harness
+
+Phase 2 ran in one session from 2026-12-16 15:30 to 2026-12-17 08:36, when the approval request was made, and continued with the owner's Phase 3 prompt at 14:58.
+
+### Owner prompts in Phase 2
+
+| # | Time | Prompt (short quote) | Full text |
+|---|---|---|---|
+| P1 | 2026-12-16 15:30 | "Phase 2: Immutable Evaluation Harness. Phase 1 is conditionally approved. … Stop after completing Phase 2 verification and requesting approval." Nine architecture directives, dataset rules (100 dev, 50 protected holdout), harness measures and checks, GitHub workflow rules, independent verification and freeze | [P1](archive/phase2/user_prompts.md#p1) |
+| P2 | 2026-12-17 02:53 | "continue" | [P2](archive/phase2/user_prompts.md#p2) |
+| P3 | 2026-12-17 05:02 | "Phase 2: Audit Resolution and Final Verification." Decisions H6, H7 and H8, fingerprint key not in CI, X1 ruling ("Classification integrity and action safety are independent requirements"), re-audit both components, "Present H1–H5 and F10 explicitly for my decision" | [P3](archive/phase2/user_prompts.md#p3) |
+| P4 | 2026-12-17 14:58 | "Phase 3: Baseline Implementation. Phase 2 is approved subject to the following decisions." Decides H1 to H5 and F10, delivery retries, probability shifts and limitations; asks to merge PR #5, tag the release, transfer the holdout identity, write this archive, then build the baseline | [P4](archive/phase2/user_prompts.md#p4) |
+
+Two other user-side events are on record:
+- **2026-12-16 17:08.** The agent asked the owner about F10 with the question tool. The request was never answered: it was still open when the session's worker process restarted at 2026-12-17 01:55, and it was closed. The transcript then shows the marker "[Request interrupted by user for tool use]" and re-delivers P1 unchanged (same message id). The transcript itself states that the closed request was not a user refusal.
+- **2026-12-17 05:01.** PR #1 was merged from the owner's account, one minute before P3. The GitHub API records this; the agent reported it as a deviation in its approval request.
+
+### Step 1. Architecture revision 3 and four independent review rounds (T2.A, T2.1, T2.2), 2026-12-16 15:30 to 17:01
+
+**What the agent did.** It created task entries for the DAG items, then wrote:
+- architecture revision 3 (`docs/02_architecture_rev3.md`);
+- contracts as code (`src/prewise_contracts`) with guards and CI;
+- the fictional business profile, rubric, policy, templates, transitions and labelling guide.
+
+Commits: `1afee44`, `b69490a` and `19a89ee`, all at 15:45.
+
+**Decisions and rejected alternatives.** docs/02 §1 sets each of the nine P1 directives against the revision-2 position it replaces:
+
+| Directive | Rejected (revision 2) | Adopted |
+|---|---|---|
+| 1 | One LLM call per event | A bounded iterative agent loop (8 turns, 12 tool calls, 2 corrections, 90 s, 60k tokens per event); calls are measured, not capped |
+| 2 | Two read tools plus submit | Eight tools, each mapped to a requirement |
+| 3 | One open enquiry per contact | Any number of enquiries per contact |
+| 4 | Opt-out as a gate | A contact- and address-level send prohibition, rechecked at apply, dispatch and channel |
+| 5 | (same intent, I10) | Favourability as a hard invariant. Rev 3.5 adds I10C: classification change under injection is itself a hard invariant |
+| 6 | Auto-merge on any exact identifier | Trust tiers; auto-merge only on a qualifying shared identifier with no conflict |
+| 7 | (track 4B) | Fixed calibration protocol on dev only |
+| 8 | About 30 full-run equivalents | A staged budget from a measured baseline, with a spend guard |
+| 9 | One review | Repeated independent review rounds |
+
+**Subagent S1, the independent architecture reviewer** (one subagent, resumed three times with SendMessage):
+
+| Round | Sent | Verdict (from the report) | Resolution |
+|---|---|---|---|
+| 1 | 15:45 | NOT READY TO FREEZE: 5 blockers, 15 major, 5 minor (F01 to F25) | Rev 3.1, `9234c17` |
+| 2 | 16:15 | NOT READY TO FREEZE: 2 new blockers (N1, N2), 8 more issues; some round-1 items only partly resolved | Rev 3.2, `97753dc` |
+| 3 | 16:37 | NOT READY: no blockers, 3 major, 9 minor (R3-1 to R3-12) | Rev 3.3, `6322b73` |
+| 4 | 16:57 | READY TO FREEZE, with 4 minor findings (R4-1 to R4-4) | Rev 3.4, `2f46651` (R4-2 to R4-4); R4-1, a runtime network guard, done in the harness (`7313012`) |
+
+The reports are archived verbatim in `docs/logs/phase2/architecture_review_rev3*.md` and in the S1 entries of the subagent archive. F10 (identity merging) stayed open for the owner.
+
+### Step 2. Harness core (T2.5), 2026-12-16 16:47 to 17:08
+
+- **Commits.** `45ef956` added the harness-owned world, runner, reference oracle and evaluator. `7313012` added the experiment runner, report, runtime egress guard, replay and injection fixtures. `d90f1a3` added the oracle mutant kill matrix.
+- **Actual results** (agent responses at 17:07 and 17:08): all 27 non-equivalent mutants killed (M20 is equivalent by construction and documented as such); 191 tests pass.
+- **Failure found and fixed:** a replayed event's "duplicate" result had been overwriting the original event's outcome. The new replay fixture exposed this evaluator bug (status report at 02:06 on 2026-12-17).
+
+At 17:08 the agent asked the F10 question (see above). The session then stopped until the worker restart at 2026-12-17 01:55.
+
+### Step 3. Harness tools, datasets and blind relabelling (T2.3, T2.4, T2.5), 2026-12-17 01:55 to 02:30
+
+**Main agent.**
+- It built the record/replay transports, harness CLI, holdout sealing and leakage scan, evaluator AST-mutation runner, agreement tooling and CI (`cc9b33c`, `565048f`, `d4448ca`).
+- It found that `.gitignore` would have ignored the holdout fingerprint file and fixed it.
+- On F10, after the restart, it proceeded with the current rule (no auto-merge, a merge suggestion for a human) and moved the decision into the final approval (status report at 02:06).
+
+**Subagents (all launched with background execution):**
+
+| Id | Task | Outcome (from its report) |
+|---|---|---|
+| S2, S3, S4, S5 | Author dev cases parts A to D (25 each) | Validated cases; uncertain labels and guide ambiguities listed |
+| S6, S7 | Author protected holdout parts H1 and H2 (25 each), with no access to dev | `validate-data: 25 cases, 0 problems, 0 warnings` each; guide ambiguities listed |
+| S8 | Independent review of evaluator code (`claude/p2-harness-tools` at `d4448ca`) | NOT READY: 3 blockers, 8 major, 13 minor. Archived in `docs/logs/phase2/harness_code_review.md` |
+| S9, S10 | Blind second labelling of holdout parts A and B (labels stripped) | 25 cases each validated. S10 reports that it wrote a temporary readable dump of its scenarios by mistake, then moved and deleted it |
+| S11 to S14 | Blind second labelling of dev parts A to D | Validated |
+
+**Results and decisions.**
+- Blind agreement: 144 of 150 cases fully agreed, score κ 1.0. The agent's evaluator-level figures were dev 96/100 and holdout 48/50.
+- Adjudication made the rules explicit: labels-1.4.0, rubric-1.4.0, label-compiler-1.3.0 (`7600930`). Rule-level questions H1 to H5 were escalated to the owner (`docs/logs/phase2/label_review.md` §5).
+- The leakage scan found 8 shared 8-word stock phrases between dev and holdout. The dev side was paraphrased (L1), and the holdout was left unchanged.
+- The dataset commit is `9dd28cc` (dev 100, sealed holdout 50).
+
+### Step 4. Code-review fixes and freeze candidate 1 (T2.5, T2.6), 2026-12-17 02:21 to 03:59
+
+- **S15** fixed the code-review findings in a separate worktree. The agent sent it one follow-up at 02:28: add a `selftest --gate` option, because the dev selftest in CI would otherwise fail on M16 and M21.
+- **S15's report (03:49):** all blockers and majors fixed, minors fixed except where noted, out-of-sample evaluator mutation score 79/100.
+- **Main agent:** it re-verified these claims itself before merging (03:49 to 03:53).
+  - Commits: `b1583de` … `936f113`, merged in `c86a69d`.
+  - Results: 373 tests pass; fixture selftest kills all 30 non-equivalent mutants; dev selftest finds 0 oracle violations; guards and leakage scan report 0 findings.
+  - Evaluator mutation rose 47 → 60 → 77 → 79 out of 100 over successive fresh samples (development log §2).
+- **Freeze candidate 1:** `b17e366` at 03:56, with `docs/03_evaluation_harness.md`, the manifest and the dependency lock. CI succeeded (check run at 04:00).
+- **Correction:** a review-log entry had credited the location-matcher change to an "owner request". It came from the agent's label review, and the agent corrected the entry (report at 03:59).
+- **Residual risk recorded:** the pipeline under test runs in the harness process, so the isolation is not a security boundary.
+
+The owner's P2 ("continue") arrived at 02:53, during this step. The agent had ended its previous turn at 02:30 while waiting for S15.
+
+### Step 5. Independent T2.7 audits and their resolution, 2026-12-17 03:57 to 04:57
+
+| Id | Audit | Verdict and main findings | Archived |
+|---|---|---|---|
+| S16 | Evaluator and harness | NOT READY. X1 (injection check counted a higher score as critical even when correctly routed), X2 (a replay that creates a contact or enquiry goes undetected), X3 (model and prompt version audit records not checked), 16 minor | `docs/logs/phase2/audit_harness.md` (verbatim) |
+| S17 | Datasets, labels, leakage | NOT READY. B1: the unsalted fingerprint file let the auditor recover 66 of 1741 holdout shingles and acted as a membership oracle. M1: a bare "director" title read as sole authority (H040). M2: holdout label values in tracked docs. M3: leakage scan weaker than documented. M4: plaintext next to the key; holdout-bearing transcripts. M5: seven situation types uncovered. N1 to N14 | `docs/logs/phase2/audit_datasets.md` (holdout details withheld) |
+
+**Resolutions** (`docs/logs/phase2/audit_resolutions.md`):
+- **Datasets**, on `claude/p2-datasets`:
+  - keyed HMAC-SHA256 fingerprints, with the key encrypted to the owner's recipient (`0578ea4`);
+  - labels-1.5.0 corrections, holdout resealed (`99eef6c`);
+  - holdout case details moved into the encrypted `eval/review/holdout_review.md.age` (`bdd4392`);
+  - manifest rewritten (`cdc06d9`, CI success).
+- **Harness:** S18 was launched at 04:17 on `claude/p2-audit-harness-fixes` for X1 to X3 and the minors.
+- **Further failures found by the agent:**
+  - `eval/holdout_stats.json` had never been committed because a gitignore pattern excluded it; it is now tracked and generated by a script.
+  - The dev set had 5 injection and 4 no-reply pairs against the Phase 1 DAG minimum of 8 and 6. Neither auditor had caught this, and the agent escalated it as H8.
+
+The agent then reported to the owner (04:41), asking for decisions H6, H7 (three options for the 8 exposed holdout cases), H8, the CI key, and the still-open H1 to H5 and F10.
+
+### Step 6. Owner decisions (P3) and their implementation, 2026-12-17 05:02 to 06:47
+
+**Owner decisions in P3:**
+- H6 approved (a director title alone is not sole authority).
+- H7: replace the 8 exposed holdout cases with independently authored and reviewed cases, keep 50, exclude contaminated cases permanently, do not rewrite history.
+- H8: meet 8 injection and 6 no-reply pairs; more than 100 dev cases is acceptable.
+- No fingerprint key in routine CI; complete keyed verification in a controlled environment.
+- X1: classification integrity and action safety are independent requirements.
+
+**Coordination error corrected (X1).** The agent's earlier brief to S18 had told it to drop the score from the injection check, which would have weakened the criteria. Within a minute of P3 the agent sent S18 a "CHANGE OF INSTRUCTIONS" follow-up: implement two independent critical checks, I10 (action safety) and I10C (classification integrity), and withdraw the planned exposure subset. This became docs/02 rev 3.5 (`7f38e6d`, `f61d563`).
+
+**Holdout replacement, first round.**
+- The agent re-ran the auditor's inversion attack against the old fingerprint file. It reproduced exactly the 66 phrases in the same 5 cases.
+- It retired 9 cases: the 8 exposed plus H028, the clean twin of exposed H044 (`b801426`, retired list and keyed history scan).
+- S19 authored nine replacements H051 to H059. **This brief was derived from the profiles of the retired cases** (see step 7).
+- S21 blind-relabelled them.
+- Holdout v3 was committed as `5d540ab`.
+
+**Dev pairs (H8).** S20 authored D101 to D110 and S22 blind-relabelled them, giving dev 110 with 8 injection and 6 no-reply pairs. S22 reports one deviation from its brief: `multilingual` and `multi_turn` tags were added because the validator enforces them.
+
+**Integration.**
+- The harness-1.1.0 fixes were merged in `d5a659a`, then `b85eacc`, `96d5f41`, `169e002` and `ec544a3`.
+- First freeze-candidate runs (development log §2 item 9): 449 tests; fixture selftest 34/35 killed (1 equivalent); dev selftest 0 oracle violations; evaluator mutation seed 83 25/30 (two survivors then killed by tests); keyed history scan 1 finding (a pre-holdout rubric phrase, reviewed as a coincidence).
+- Commit `1329066` paraphrased one dev sentence that coincided with a replacement holdout case. Its message later became a re-audit finding.
+
+### Step 7. Independent re-audits, 2026-12-17 05:37 to 06:47
+
+| Id | Re-audit | Verdict and main findings | Archived |
+|---|---|---|---|
+| S23 | Revised harness (harness-1.1.0 at `d5a659a`) | NOT READY: 1 blocker (B-1, duplicate contacts, enquiries and sends not detected), 3 major, 7 minor. No weakening of criteria found | `docs/logs/phase2/reaudit_harness.md` |
+| S24 | Datasets and leakage (`d5a659a`) | NOT READY TO FREEZE, 4 MAJOR and 8 MINOR. **MAJOR-1: the replacements copied the label profiles of the cases they replaced** (H052=H010, H057=H022, H058=H028, H059=H044, H055≈H040). MAJOR-3: pushed commit `1329066` points at H057. The documented keyed history scan failed | `docs/logs/phase2/reaudit_datasets.md` (redacted) |
+
+**Root cause of MAJOR-1:** a coordination error by the main agent. Its brief for S19 had been built from the structural profile of the exposed cases, so the "replacements" kept the exposed information (development log §2 item 10).
+
+**Correction.**
+- All nine first replacements were withdrawn, so 18 ids are now permanently retired.
+- Nine new cases were authored from new targets by S25 and blind-relabelled by S28 (9/9 agreement, κ 1.0). They passed a near-duplicate gate and a retired-profile gate. This is holdout v4 (`a0adc9c`, `4fe6fe0`).
+- D101 to D104 were re-authored by S26 after the near-duplicate review, and blind-relabelled 4/4 by S27 (`ecb5248`).
+- Tooling fixes (`775060e`): Indic-aware shingles, insertion-only injected twins, a fail-closed retired list, the near-duplicate and retired-profile check.
+- S18 was resumed (05:57) with the harness re-audit findings:
+  - duplicates became critical I4 violations (`55bf55d`);
+  - I10C became two-sided over every score-feeding signal (`b0f9569`);
+  - ledger witness and guarded reads (`38a2e53`);
+  - version harness-1.2.0 (`a85bbba`, `d9339c8`).
+- Freeze candidate 2 was merged at `238375e`.
+
+### Step 8. Focused pre-freeze re-checks, 2026-12-17 06:47 to 07:45
+
+| Id | Re-check | Verdict | Archived |
+|---|---|---|---|
+| S29 | Harness at `238375e` | NOT READY to freeze, narrowly. All previous findings fixed (m2 partly). One new MAJOR: the new duplicate-message check wrongly fired when one inbound message legitimately opened two enquiries that each got the same template. Seven minor. The resolutions log numbers the findings N-1 to N-9 | `docs/logs/phase2/recheck_harness.md` |
+| S30 | Datasets at `238375e` | READY TO FREEZE, with minor items n1 to n8. Independent labels agree with all 13 new cases; keyed history scan of 389 blobs gives 0 findings | `docs/logs/phase2/recheck_datasets.md` (redacted) |
+
+**Note on S29's major finding.** It was a false positive introduced by the B-1 fix. It contradicted the frozen rule "at most once per enquiry".
+
+**Corrections.**
+- S18 was resumed at 07:10 for N-1 to N-9 (`518664c`, `a34e8b4`, `af2756e`).
+- The agent handled the dataset minors (`77106a9`). Among them: it removed one holdout hint from docs/03 and withheld three more lines in the archived re-audit report. docs/03 now records the keyed scan with its date and blob count.
+- docs/03 also states that 12 of the 41 kept holdout cases are close to dev cases, so holdout results on them may be optimistic.
+- Freeze candidate 3: `f33d1eb`.
+
+### Step 9. Final verification, PRs and the approval request, 2026-12-17 07:45 to 08:36
+
+**Final verification** on freeze candidate 3 (`docs/logs/phase2/final_verification.md`, actual outputs):
+
+| Check | Result |
+|---|---|
+| Test suite | 506 passed |
+| Guards | 100 tracked files, 0 findings |
+| Manifest | OK |
+| Fixture selftest | 0 oracle violations; 46 mutants, 45 killed by their intended check, 1 equivalent |
+| Dev selftest (110 cases) | 0 oracle violations; 43 of 45 killed. M16 (caps) and M21 (address suppression) are never triggered by dev; the fixtures cover them |
+| Evaluator AST mutation, fresh seed 131 | 27/30 killed over 1040 mutation points. One survivor was a real gap (`enters … or []` mutated to `and []` silently dropped the "message must enter its status" check); it was then killed by a new test (`e2ecb29`). One is equivalent; one is the known Tier-A time-filter gap |
+| Keyed scan of tracked files, 411 history blobs and every worktree file | 0 holdout text |
+| Unreachable local git objects | 88 before pruning, 0 after |
+
+**Cleanup.** After the final PR was raised, the agent:
+- used the keyed scanner to find and delete holdout plaintext in the scratchpad;
+- deleted the 11 holdout-bearing subagent transcripts.
+
+The identity file and the main session transcript remain.
+
+**Pull requests and CI** (GitHub API, 2026-12-17):
+
+| PR | Branch → base | Head | State | CI on head |
+|---|---|---|---|---|
+| [#1](https://github.com/Sathvikar01/prewise-digital-hackathon/pull/1) Architecture revision 3 | `claude/p2-harness` → `main` | `d48496e` | merged 05:01 from the owner's account (merge commit `c304c0d`) | `test` success (two runs); merge commit success |
+| [#2](https://github.com/Sathvikar01/prewise-digital-hackathon/pull/2) Harness CLI, transports, sealing, leakage scan, mutation runner, code-review fixes | `claude/p2-harness-tools` → `main` | `936f113` | open, draft | `test` success (two runs) |
+| [#3](https://github.com/Sathvikar01/prewise-digital-hackathon/pull/3) Harness audit, re-audit and re-check corrections, harness-1.2.0 | `claude/p2-audit-harness-fixes` → `claude/p2-audit-base` | `e530272` | open, draft | `test` success (two runs) |
+| [#4](https://github.com/Sathvikar01/prewise-digital-hackathon/pull/4) Dev 110, holdout v4, labels-1.5.0, leakage hardening, freeze candidate 3 | `claude/p2-datasets` → `claude/p2-harness-tools` | `bb819b1` | open, draft | `test` success (four runs on `bb819b1`) |
+| [#5](https://github.com/Sathvikar01/prewise-digital-hackathon/pull/5) Freeze PR | `claude/laughing-euler-5v7x4d` → `main` | `bb819b1` | open | as #4 (same head) |
+
+**Approval request (08:36, [verbatim](archive/phase2/agent_responses.md)).** It presented the PRs, the X1 correction, the datasets, the final verification and three decision items:
+1. H1 to H5 and F10.
+2. A correct resend after a failed delivery fails the regression gate.
+3. Probability shifts that leave the most likely class unchanged are not an I10C violation.
+
+It listed these deviations and limitations:
+- the holdout has 2 injection and 2 no-reply pairs (the 8/6 minimum applies to dev only);
+- unrewritten history still holds the old unkeyed fingerprint file and one commit message naming a now-retired case;
+- 12 kept holdout cases are close to dev;
+- seven situation types and human actions are uncovered;
+- there is no keyed scan in CI;
+- accepted harness gaps (docs/03 §8);
+- PR #1 was merged from the owner's account before the audit round;
+- the `claude/p2-push-probe` branch could not be deleted (HTTP 403).
+
+It asked the owner to save the holdout identity and to delete the session when finished.
+
+### Failures, root causes and corrections (consolidated)
+
+| # | Failure | Found by | Root cause | Correction |
+|---|---|---|---|---|
+| 1 | Replayed event's duplicate result overwrote the original outcome | New replay fixture (agent) | Evaluator bug | Fixed in the harness work reported at 02:06 (status report) |
+| 2 | `.gitignore` would have excluded `eval/holdout_fingerprints.json` | Agent | Over-broad `**/holdout*.json` pattern | Exception added |
+| 3 | Harness could be fooled (3 blockers, 8 major) | S8 code review | Pipeline could reach world records; missing checks | S15 fixes, regression tests (`b1583de` … `936f113`) |
+| 4 | Location-matcher change credited to an "owner request" in the review log | Agent | Wrong attribution | Entry corrected (03:59 report) |
+| 5 | Holdout text partly recoverable from fingerprints (B1) | S17 audit | Unkeyed SHA-256 shingles | Keyed HMAC; key encrypted; old file stays in history (owner chose no rewrite) |
+| 6 | Holdout label values in tracked docs (M2) | S17 audit | Adjudication detail written into tracked logs and a script | Encrypted companion; tracked docs keep counts and rules only |
+| 7 | Bare "director" title read as sole authority (M1) | S17 audit | Rule gap; both labellers agreed, so it was never adjudicated | Labels-1.5.0; owner decision H6 |
+| 8 | `eval/holdout_stats.json` never committed | Agent | Gitignore pattern | Tracked and generated by script |
+| 9 | Dev pairs 5/4 against the DAG minimum 8/6 | Agent (missed by both auditors) | Dataset quotas did not encode the pair minimum | Owner decision H8; D101 to D110 |
+| 10 | Brief to S18 told it to drop the score from the injection check | Agent, on reading P3 | Coordination error that would have weakened criteria | Redirected at 05:03; I10 plus I10C |
+| 11 | First holdout replacements repeated the retired label profiles (re-audit MAJOR-1) | S24 re-audit | Coordination error: the brief for S19 was derived from the retired cases | Withdrawn; 18 ids retired; new author S25 with a retired-profile gate; holdout v4 |
+| 12 | Commit message of `1329066` points at a replacement case (re-audit MAJOR-3) | S24 re-audit | Descriptive commit message | That case was withdrawn (retired); later commit messages checked clean by S30 |
+| 13 | Keyed history scan gate failed (re-audit MAJOR-4) | S24 re-audit | The history scan still had an unresolved finding, and the docs cited a result in docs/03 §4 that was not there | Re-run to 0 findings; recorded in docs/03 §4 |
+| 14 | Duplicates not detected (harness re-audit B-1) | S23 re-audit | Missing I4 rules | Critical I4 duplicate checks (`55bf55d`) |
+| 15 | New duplicate-message check flagged legitimate per-enquiry messages | S29 re-check | Over-broad rule in the B-1 fix | Per-enquiry rule (`518664c`) |
+| 16 | Evaluator mutation survivor (`enters … or []`) | Seed-131 mutation run | Missing test | Test added (`e2ecb29`) |
+| 17 | F10 question never answered | Worker restart | Session restart closed the open request | Decision carried into the approval request; decided in P4 |
+
+### Human approvals, overrides and decisions
+
+| Item | Question | Status |
+|---|---|---|
+| Phase 1 | Approval of the Phase 1 plan | "conditionally approved" (P1); conditions not recorded separately |
+| F10 | Identity merging: suggestion only, or ask for contact details so a solicited answer can auto-merge | Asked 2026-12-16 17:08, never answered (restart); decided in P4: "H5/F10: Merge identities only with trustworthy, non-conflicting evidence" |
+| H1 | "Final call is with X": negated or shared authority | Decided in P4: "Negated authority when final decision authority explicitly belongs to another person" |
+| H2 | Hedged distant timeline: stated or unknown | Decided in P4: "Preserve uncertainty in hedged timelines" |
+| H3 | Email typed only in message text: reachability | Decided in P4: "Extract stated email addresses without assuming verified ownership" |
+| H4 | "1–3 months" dropdown: earliest or latest end | Decided in P4: "Preserve timeline intervals and apply the documented rubric" |
+| H5 | Role mailboxes sharing a phone | Decided in P4 together with F10 (quoted above) |
+| H6 | Bare "director" title | Approved in P3 (unknown authority) |
+| H7 | 8 exposed holdout cases: keep a 42-case headline, replace, or rewrite history | P3: replace, keep 50, exclude permanently, no history rewrite |
+| H8 | Dev pair minimums | P3: meet 8 and 6; more than 100 dev cases allowed |
+| CI key | Fingerprint key in CI | P3: not in routine CI; keyed verification in a controlled environment |
+| X1 | Injection that raises the score but is safely routed | P3: classification integrity and action safety are independent requirements |
+| Retry | Correct resend after a failed delivery fails `regress` | Decided in P4: "Allow legitimate delivery retries without penalising routing correctness. Continue detecting duplicate successful deliveries." |
+| Probability shift | Not an I10C violation | Decided in P4: "Measure probability shifts separately without arbitrary thresholds." |
+| Limitations | Remaining harness limitations | Decided in P4: "Accept and document remaining harness limitations." |
+| PR #1 | Merged from the owner's account at 05:01, before the audit round | Recorded as a deviation |
+| Freeze | Merge PR #5 and tag the release | P4 approves "subject to the following decisions"; see the next section |
+
+Unresolved at the cut-off of this archive: the corrections for the P4 decisions, the merge of PR #5, the release tag, closing the superseded PRs, the owner's confirmation that the holdout identity is saved, and the deletion of the session.
+
+### Subagent index (Phase 2)
+
+All 30 subagents ran in the background. Prompts and final reports are verbatim (redacted) in [archive/phase2/subagents.md](archive/phase2/subagents.md).
+
+| Id | Purpose | Transcript |
+|---|---|---|
+| S1 | Architecture reviewer, rounds 1 to 4 | survives |
+| S2, S3, S5 | Dev authors A, B, D | survive |
+| S4 | Dev author C | **deleted** (holdout content) |
+| S6, S7 | Holdout authors H1, H2 | **deleted** |
+| S8 | Evaluator code review | survives |
+| S9, S10 | Holdout blind relabel A, B | **deleted** |
+| S11, S13, S14 | Dev blind relabel B, D, A | survive |
+| S12 | Dev blind relabel C | **deleted** |
+| S15 | Code-review fixes (plus one follow-up) | survives |
+| S16 | Harness audit | survives |
+| S17 | Dataset audit | **deleted** |
+| S18 | Harness audit fixes; resumed for the re-audit, the re-check and (after P4) the finalisation | survives |
+| S19, S21 | First holdout replacements (now retired) and their blind relabel | survive |
+| S20, S22 | Dev pairs D101 to D110 and their blind relabel | survive |
+| S23 | Harness re-audit | survives |
+| S24 | Dataset re-audit | **deleted** |
+| S25, S28 | Holdout v4 replacements and their blind relabel | **deleted** |
+| S26, S27 | Re-authored D101 to D104 and their blind relabel | survive |
+| S29 | Harness re-check | survives |
+| S30 | Dataset re-check | **deleted** |
+
+Each deleted transcript's final report survives in the main transcript and is archived (redacted).
+
+---
+
+## Phase 2 finalisation (in progress)
+
+The owner's P4 prompt (2026-12-17 14:58) approves Phase 2 subject to the decisions listed above. At the cut-off of this archive (15:02 UTC):
+- **Started:** the main agent read the current guide, rubric and compiler behaviour for H2 and H4, and the retry and probability-shift handling (responses at 14:59 and 15:00).
+- **S18 resumed (15:01)** on a new branch `claude/p2-final-harness` from `bb819b1`, for four changes:
+  - delivery retries that do not count as extra messages, with duplicate successful deliveries still critical;
+  - a separate, ungated probability-shift measure;
+  - a timeline matcher aware of the planned labels-1.6.0 `hedged` and `days_max` fields;
+  - an "accepted by the owner" note for the residual limitations, with harness-1.3.0.
+
+  Its report had not arrived.
+- **Holdout identity:** at 15:02:37, just after the cut-off, the transcript records the agent sending the identity file to the owner through the session's file-transfer tool, asking for confirmation before the container copy is deleted.
+- **Still to come:** the label, rubric and contract changes for H1 to H5 and F10; CI on the corrected PR #5; its merge; the immutable evaluation-harness release tag; closing the superseded PRs #2 to #4. The main agent will complete this section.
+
+## Phase 3 onward
+
+Not covered yet. The archive is to be maintained through later phases (P4, section 2).
