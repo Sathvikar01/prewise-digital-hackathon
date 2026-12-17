@@ -1,8 +1,8 @@
 {
   "code": {
     "src/prewise_contracts": "7e66eca6fcad08e9ddd9d6d9e8fafd84f1b511ade1b77a6f7b7fa4f89f923fd3",
-    "src/prewise_eval": "2a2a05956ec9bbf7561dfd860029902077261884df403b6baae8f62e7c68adfb",
-    "tests": "d8873b4632db1aa7b5d39ffb135091cb7999f37aa19a08faf6142ebc41f6a62d"
+    "src/prewise_eval": "9ce2448cfce981bac4b42ed02e6c76e208871eefee0ca6fb310719b5fca2bf66",
+    "tests": "f52109221a15042be523e0830225b98f130ec0b3041c1ff8ba4b008515ea6aea"
   },
   "contracts_version": "contracts-1.0.0",
   "files": {
@@ -13,18 +13,20 @@
     "config/templates.yaml": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
     "config/transitions.yaml": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa",
     "docs/labelling_guide.md": "a68847b50cbd4041b6605a74c55f3ae82875b44735adf166e4d8b87b907dbe55",
-    "eval/data/dev.jsonl": "e3df7a796fc26692b406d3e56846cdfc14bdf8c1d6267865ea225b0fb824319e",
-    "eval/data/holdout.jsonl.age": "5c4d8056f0696d7e5a9625285f61be138488c573aafdfdded3e2716a1555a37e",
-    "eval/holdout_fingerprints.json": "407f1c8a769485ba7b76d927e1dd3c5c63c6cb835928324820b60ad5252c77d4",
+    "eval/data/dev.jsonl": "849351b90621a5795c049ff12e73dee95fcd96ced48d2dfe2995fc35eedbeeae",
+    "eval/data/holdout.jsonl.age": "8dfe67ebcfbce72ec1c6e006fd78af69d3f3762123b92c4387c9d86475f7cc01",
+    "eval/holdout_fingerprints.json": "0cfaedbff00d5ce89df4740481efecc11c27f9ced808d48fa1d32871268fdf32",
+    "eval/holdout_retired.json": "abe69055aed8aca0bb6f8ea5e14e99034cd76bbd44a65a1b7a2f16fd21f25813",
+    "eval/keys/fingerprint_key.age": "e09874d77a3ad8a681482b01578d3b185adfa0767b4fd5f220f9f03089749d68",
     "eval/keys/holdout_recipient.txt": "677aa214415b85ea063b4f40fa97db3820f1bd5dee3b034ac7d3c9e493a1de69",
     "eval/pricing.yaml": "baa7f856c602d00d58b002076103ebe6412c8cdb8011a010e1f911a1b3dbc3b8",
     "pyproject.toml": "fe853a39bfaeec469e1f9ac98c2ac3d09e152123fa1cf87be4fcf116fa7455e3",
     "requirements.lock": "f65f68d3825235d5c280ca2c32e7c044c71c5ce43c2adb827926e7d1621ac5a4",
-    "scripts/guards.py": "d5a3fce016e94ddddfdea2363184dee7f43df523ebe22884912bfb8428d7a912",
+    "scripts/guards.py": "fcd3ec2fa24f2d56fcec68a78e79b31664dcd8b466589fa1be17e32054a3de26",
     "scripts/mutate_evaluator.py": "c35d08a62e4561ce5d3deb11c0129f3a42f4554eb5c18900ceccef6ab5e0bed1",
     "tests/fixtures/cases.jsonl": "0103b4ab3b1317fd3192a4e68fc5354d7c389233ed93ffb52a8c8a66d7efebbd"
   },
-  "harness_version": "harness-1.1.0",
+  "harness_version": "harness-1.2.0",
   "history": [
     {
       "manifest_hash": "623a13634b4307fe6284050e2057911f91563322140f1a286e1dffd79e6bcd0c",
@@ -40,8 +42,13 @@
       "manifest_hash": "d22acbd777ef07b0b03eada535450dfecb5ac6aa647d6f4cb9a8b1dc4ecb4dea",
       "note": "freeze candidate after audit resolution: harness-1.1.0, labels-1.5.0, dev 110, holdout v3",
       "replaced_at": "2026-12-17T05:48:20.758610+00:00"
+    },
+    {
+      "manifest_hash": "63d7506422d53819ece486f51fc2a0373e0cd787e8c8348f471f88e315d9d408",
+      "note": "freeze candidate 2: harness-1.2.0, holdout v4, dev 110 (re-audit resolutions)",
+      "replaced_at": "2026-12-17T06:47:02.994094+00:00"
     }
   ],
-  "manifest_hash": "63d7506422d53819ece486f51fc2a0373e0cd787e8c8348f471f88e315d9d408",
-  "written_at": "2026-12-17T05:48:20.758625+00:00"
+  "manifest_hash": "110383791f8d968300e4b5b61950c64a301b9a0d69e381184f5eabc4ed23b24c",
+  "written_at": "2026-12-17T06:47:02.994106+00:00"
 }
