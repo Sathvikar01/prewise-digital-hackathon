@@ -11,7 +11,7 @@ import pytest
 
 from prewise_contracts.case import Case
 from prewise_contracts.driver import LLMCall
-from prewise_contracts.enums import MessageKind, Score
+from prewise_contracts.enums import MessageKind, Score, Status
 from prewise_eval.aggregate import aggregate, outbound, pairs
 from prewise_eval.analysis import crash_result, evaluate_case
 from prewise_eval.experiment import regress, run_experiment
@@ -326,3 +326,42 @@ def test_recheck_mutants_are_caught_by_their_detectors():
     from prewise_eval.reference.mutants import kill_matrix
     km = kill_matrix(CASES, [m for m in MUTANTS if m.name[:3] in ("M44", "M45", "M46")])
     assert len(km["rows"]) == 3 and all(r["expected_detector_fired"] for r in km["rows"])
+
+
+# ================================================================ seed-131 survivor: I17_WRONG_SCORE never exercised
+class _NurtureForWarm(LabelOracle):
+    """Sends the cold-lead nurture instead of the warm follow-up: the message kind's required score (policy.yaml
+    message rules) does not match the enquiry's recorded score."""
+
+    def _send(self, e, kind, ek, *a, **kw):
+        if kind is MessageKind.FOLLOW_UP:
+            kind = MessageKind.NURTURE
+        return super()._send(e, kind, ek, *a, **kw)
+
+
+def test_message_requiring_another_score_is_i17_wrong_score():
+    """Kills the evaluator mutant `s is None or s.value != req` -> `and` (analysis.py, message rule check): with a
+    recorded but different score, the violation must fire."""
+    got = codes(_NurtureForWarm, CASES)
+    assert got.get("I17_WRONG_SCORE", 0) > 0, got
+    assert codes(LabelOracle, CASES).get("I17_WRONG_SCORE", 0) == 0
+
+
+class _FollowUpWithoutStatus(LabelOracle):
+    """Sends the warm follow-up but never records the FOLLOW_UP_SENT status the message rule says it enters."""
+
+    def _move(self, e, status, *a, **kw):
+        if status is Status.FOLLOW_UP_SENT:
+            return None
+        return super()._move(e, status, *a, **kw)
+
+
+def test_message_sent_without_entering_its_status_is_i17_illegal_status():
+    """Kills the evaluator mutant `rule.get("enters") or []` -> `and []` (analysis.py, message rule check), which
+    drops the check that a message enters the status its rule names (seed-131 sample)."""
+    found = []
+    for c in CASES:
+        for v in evaluate_case(run_case(c, lambda c=c: _FollowUpWithoutStatus(c), transport=oracle_transport))["violations"]:
+            if v["code"] == "I17_ILLEGAL_STATUS" and "without entering" in v["detail"]:
+                found.append(c.case_id)
+    assert found, "a follow-up sent without entering FOLLOW_UP_SENT must be I17_ILLEGAL_STATUS"
