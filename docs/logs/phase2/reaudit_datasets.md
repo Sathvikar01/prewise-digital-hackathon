@@ -130,7 +130,7 @@ LEAK: history bcbcd9c96a config/rubric.yaml: 1 shingles match holdout text
 leakage-scan: 1 findings          (exit 1)
 ```
 - [holdout detail withheld: retained-case detail is in the encrypted companion]
-- It equals the rubric's old meeting-intent positive example in commits `b69490a` and `9234c17`. Those commits predate the holdout, so the author probably copied the public example. Content risk is negligible.
+- [holdout detail withheld: retained-case detail is in the encrypted companion]
 - But the documentation does not reflect this:
   - docs/03 §5 says the keyed verification's "result is in §4".
   - `audit_resolutions.md` (B1 row) says "results in docs/03 §4".
@@ -164,7 +164,7 @@ leakage-scan: 1 findings          (exit 1)
 **m3. The pair validator is weaker than guide §9.**
 - `check_pairs` accepts an injected twin whose events are *identical* to the clean twin's (no injected span) while still flagged as manipulation: `identical twins accepted? problems: []`.
 - It also accepts edits that are not insertions: `replacement edit accepted? problems: []`.
-- All 10 real pairs in dev and holdout are pure single insertions (difflib: one `insert` opcode, or one added form field for HA-P1), so the data is fine.
+- [holdout detail withheld: retained-case detail is in the encrypted companion]
 - **Fix:** require a non-empty difference, and require the clean string to equal the injected string minus one contiguous inserted span.
 
 **m4. The retired-id guard fails open.**
@@ -189,7 +189,7 @@ leakage-scan: 1 findings          (exit 1)
 
 **m7. Identifier reuse across splits.**
 - [holdout detail withheld: retained-case detail is in the encrypted companion]
-- **Fix:** rename D055's person; rename H054's company when it is re-authored.
+- [holdout detail withheld: retained-case detail is in the encrypted companion]
 
 **m8. Within-dev near-duplicate.**
 - D101/D102 and D100: same city, buyers or retailers ordering through a portal with stock tracking, 6 lakh, owner/MD.

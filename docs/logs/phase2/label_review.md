@@ -182,7 +182,7 @@ Process for the nine new cases:
 4. Gates before sealing, all passed: `scripts/near_duplicates.py` with `--retired-rev` (no retired-profile clone,
    no near-duplicate of a dev case above the dev nearest-neighbour p90, no shared identity); no shared 8-word
    shingle with dev, fixtures or retained holdout cases outside a pair's twins; keyed leakage scan of every tracked
-   file and of all git history (0 findings, docs/03 §5).
+   file and of all git history (0 findings, docs/03 §4).
 
 | Measure (9 new cases) | Result |
 |---|---|
