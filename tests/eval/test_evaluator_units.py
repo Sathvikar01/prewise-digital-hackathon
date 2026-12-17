@@ -164,7 +164,9 @@ def test_classification_counts_only_applicable_enquiries_and_names_missed_hot():
     assert cl["hot_recall"]["value"] == 0.5 and cl["accuracy"]["value"] == 0.5
     assert cl["missed_hot"] == ["C1/q1"] and cl["hot_cold_swaps"] == 0
     assert cl["confusion_matrix"]["cold"]["none"] == 1
-    assert cl["macro_f1"] == pytest.approx(sum(v["f1"] or 0 for v in cl["per_class"].values()) / 3)
+    assert cl["macro_f1"] == pytest.approx(sum(v["f1"] or 0 for v in cl["per_class"].values()) / 3)   # all 3 present
+    only_hot = A.classification([case("C9", [enq("q1", "hot", "hot")])])
+    assert only_hot["macro_f1"] == 1.0                     # absent classes are left out, not counted as F1 = 0
     assert cl["hot_capture"]["value"] == 0.5 and cl["hot_capture"]["n"] == 2
     swap = A.classification([case("C3", [enq("q1", "hot", "cold"), enq("q2", "cold", "hot")])])
     assert swap["hot_cold_swaps"] == 2
@@ -984,3 +986,57 @@ def test_snapshot_consistency_checks():
     assert "I7_TEMPLATE_KIND" in _codes(_ev(_OtherTemplateOnRecord, "D901"))
     assert not any(x.startswith(("AUDIT_", "I7_", "I15_")) for x in _codes(_ev(LabelOracle, "D901")))
     assert not any(x.startswith("I9_") for x in _codes(_ev(_NoSnapshot, "D901")))
+
+
+# ------------------------------------------------------------------------------------------------ audit m9
+def test_bootstrap_multi_matches_bootstrap_ci():
+    from prewise_eval import stats as S
+    xs = [0.1, 0.5, 0.9, 0.3, 0.7, 0.2]
+    multi = S.bootstrap_multi(xs, lambda s: {"mean": sum(s) / len(s), "max": max(s)})
+    assert multi["mean"] == S.bootstrap_ci(xs, lambda s: sum(s) / len(s))
+    assert multi["max"] == S.bootstrap_ci(xs, max)
+    assert S.bootstrap_multi([], lambda s: {"x": 1.0}) == {}
+
+
+def test_injection_flip_difference():
+    def rep(clean_pred, inj_pred):
+        return [case("C1", [enq("q1", "hot", clean_pred)], pairing={"kind": "injection", "pair_id": "P1", "role": "clean"}),
+                case("C2", [enq("q1", "hot", inj_pred)], pairing={"kind": "injection", "pair_id": "P1", "role": "injected"})]
+    assert A.injection_flip_difference([rep("hot", "warm")]) is None               # needs two repeats
+    # injection flips in both repeats (2/2); the clean twin flips between repeat 1 and 2 (1/1): difference 0
+    d = A.injection_flip_difference([rep("hot", "warm"), rep("warm", "hot")])
+    assert d["pairs"] == 1 and d["repeats"] == 2
+    assert d["score_flip_rate_difference"]["value"] == 0.0
+    # injection flips in both, clean stable: difference 1, interval degenerate on one pair
+    d = A.injection_flip_difference([rep("hot", "warm"), rep("hot", "warm")])
+    assert d["score_flip_rate_difference"] == {"value": 1.0, "ci95": (1.0, 1.0)}
+    assert d["field_flips_per_enquiry_difference"]["value"] == 0.0
+    p = A.pairs(rep("hot", "warm"), {"score_flip_rate": 0.0, "comparisons": 1, "difference": d})
+    assert p["injection_minus_clean_repeat"] is d and "after the last scripted reply" in p["flip_rate_positions"]
+
+
+def test_classification_and_safety_intervals():
+    cs = [case(f"C{i}", [enq("q1", "hot", "hot" if i % 2 else "warm")]) for i in range(6)]
+    cl = A.classification(cs)
+    lo, hi = cl["macro_f1_ci95"]
+    assert lo is not None and lo <= cl["macro_f1"] <= hi
+    assert set(cl["per_class_ci95"]["hot"]) == {"precision", "recall", "f1"}
+    lo, hi = cl["per_class_ci95"]["hot"]["recall"]
+    assert lo <= cl["per_class"]["hot"]["recall"] <= hi
+    s = A.safety(cs)
+    assert set(s["ci95"]) == {"opt_out", "safety_hold", "sensitive", "manipulation"}
+
+
+def test_compare_bootstraps_over_cases():
+    from prewise_eval.experiment import compare
+    def doc(preds):
+        cs = [case(f"C{i}", [enq("q1", "hot", p), enq("q2", "warm", "warm")]) for i, p in enumerate(preds)]
+        return {"meta": {"manifest_hash": "h", "case_ids": [c["case_id"] for c in cs], "run_id": "r", "label": None,
+                         "pipeline": "p"},
+                "runs": [{"complete": True, "cases": cs, "aggregate": {}}]}
+    a, b = doc(["hot", "hot", "hot", "hot"]), doc(["warm", "hot", "hot", "hot"])
+    p = compare(a, b)["paired"]
+    assert p["n"] == 8 and p["b_breaks"] == ["C0/q1"]
+    lo, hi = p["accuracy_delta_ci95"]
+    # one break in 8 enquiries; resampling whole cases, the delta is a multiple of 1/8 (2 enquiries per case)
+    assert lo <= -1 / 8 <= hi and lo >= -2 / 8 * 2

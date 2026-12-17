@@ -21,7 +21,7 @@ from prewise_contracts.config import load_config
 from prewise_contracts.driver import PipelineDriver
 
 from . import stats as S
-from .aggregate import aggregate, clean_repeat_flips
+from .aggregate import aggregate, clean_repeat_flips, injection_flip_difference
 from .analysis import crash_result, evaluate_case
 from .manifest import HARNESS_VERSION, current_hash
 from .runner import run_case
@@ -144,7 +144,10 @@ def run_experiment(cases: list[Case], make_driver: Callable[[Case], PipelineDriv
         if aborted:
             break
     # §10.6 clean-repeat baseline for the injection flip rates (needs >= 2 complete repeats)
-    baseline = clean_repeat_flips([r["cases"] for r in runs if r["complete"]])
+    complete = [r["cases"] for r in runs if r["complete"]]
+    baseline = clean_repeat_flips(complete)
+    if baseline is not None:
+        baseline["difference"] = injection_flip_difference(complete)     # §6 difference with its interval (m9)
     for r in runs:
         r["aggregate"] = aggregate(r["cases"], baseline)
     manifests = {json.dumps(r.get("manifest") or {}, sort_keys=True, default=str) for run in runs for r in run["cases"]}
@@ -263,15 +266,22 @@ def compare(a: dict[str, Any], b: dict[str, Any], allow_manifest_mismatch: bool 
     keys = sorted(k for k in ca if k in cb and ca[k]["applicable"])
     b_fixes = [k for k in keys if not ca[k]["correct"] and cb[k]["correct"]]
     b_breaks = [k for k in keys if ca[k]["correct"] and not cb[k]["correct"]]
-    diffs = [float(cb[k]["correct"]) - float(ca[k]["correct"]) for k in keys]
+    # paired differences, resampled by CASE (the bootstrap unit everywhere else; audit m9): the enquiries of one case
+    # stay together
+    def by_case(ks: list[str], f: Callable[[str], float]) -> list[list[float]]:
+        g: dict[str, list[float]] = defaultdict(list)
+        for k in ks:
+            g[k.split("/", 1)[0]].append(f(k))
+        return [g[c] for c in sorted(g)]
+    diffs = by_case(keys, lambda k: float(cb[k]["correct"]) - float(ca[k]["correct"]))
     hot = [k for k in keys if ca[k]["gold_score"] == "hot"]
-    hot_diffs = [float(cb[k]["pred_score"] == "hot") - float(ca[k]["pred_score"] == "hot") for k in hot]
+    hot_diffs = by_case(hot, lambda k: float(cb[k]["pred_score"] == "hot") - float(ca[k]["pred_score"] == "hot"))
     ra = {f"{c['case_id']}/{e['key']}": e["route"]["preferred_match"] for c in a["runs"][0]["cases"] for e in c["enquiries"]}
     rb = {f"{c['case_id']}/{e['key']}": e["route"]["preferred_match"] for c in b["runs"][0]["cases"] for e in c["enquiries"]}
     rkeys = sorted(set(ra) & set(rb))
     route_breaks = [k for k in rkeys if ra[k] and not rb[k]]
     route_fixes = [k for k in rkeys if not ra[k] and rb[k]]
-    mean = lambda xs: sum(xs) / len(xs)  # noqa: E731
+    mean = lambda gs: S.safe_div(sum(x for g in gs for x in g), sum(len(g) for g in gs))  # noqa: E731
     return {
         "a": {"run_id": a["meta"]["run_id"], "label": a["meta"]["label"], "pipeline": a["meta"]["pipeline"]},
         "b": {"run_id": b["meta"]["run_id"], "label": b["meta"]["label"], "pipeline": b["meta"]["pipeline"]},
