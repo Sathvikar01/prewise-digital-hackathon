@@ -17,7 +17,7 @@ from prewise_contracts.config import FrozenConfig
 
 from .decision import Decision
 from .llm import LLMClient, LLMFailed
-from .prompts import system_prompt
+from .prompts import system_prompt_for
 from .settings import Settings
 from .tools import tool_specs
 from .verifier import VerifyContext, verify
@@ -41,7 +41,7 @@ class AgentOutcome:
 class Agent:
     def __init__(self, settings: Settings, cfg: FrozenConfig, llm: LLMClient):
         self.s, self.cfg, self.llm = settings, cfg, llm
-        self.system = system_prompt(cfg)
+        self.system = system_prompt_for(cfg, settings.prompt_version)
         self.tools = tool_specs(settings.strict_tools)
 
     def run(self, event_key: str, run_id: str, context: dict[str, Any], vctx: VerifyContext, tools: Any) -> AgentOutcome:
