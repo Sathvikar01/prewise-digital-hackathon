@@ -28,9 +28,10 @@ from prewise_contracts.normalise import first_name_token, is_role_mailbox, norma
 import re
 
 from prewise_contracts.payloads import canonical_view
-from prewise_contracts.quantities import EPOCH_DATE, budget_band, bucket_for_days, parse_budget, resolve_relative
+from prewise_contracts.quantities import (EPOCH_DATE, budget_band, bucket_for_interval, is_hedged,
+                                         parse_budget, resolve_interval, resolve_relative)
 
-COMPILER_VERSION = "label-compiler-1.4.0"
+COMPILER_VERSION = "label-compiler-1.5.0"
 CRITICAL = ("need", "budget", "timeline", "decision_maker")
 HUMAN = {Status.HUMAN_REVIEW, Status.HANDED_OVER, Status.MEETING_BOOKED}
 TERMINAL = {Status.OPTED_OUT, Status.CLOSED}
@@ -66,7 +67,7 @@ def signals_for(fields: dict[str, ExpectedField], j: Judgement, contactable: boo
     if band:
         s.add(f"budget_{band}")
     tl = fields["timeline"]
-    if tl.status is FieldStatus.STATED:
+    if tl.status is FieldStatus.STATED and not (tl.value or {}).get("hedged"):   # a hedged timeline sets no signal (H2)
         bucket = (tl.value or {})["bucket"]
         s.add({"immediate": "timeline_urgent", "within_month": "timeline_urgent",
                "one_to_three_months": "timeline_medium", "later": "timeline_distant"}[bucket])
@@ -695,7 +696,11 @@ class _Compiler:
                         raise LabelError(f"{q.key}.budget: labelled {want} but the frozen parser gives {got}")
 
     def _check_timeline(self, q: LabelEnquiry, f: ExpectedField) -> None:
-        days = f.value.get("days")
+        days, days_max = f.value.get("days"), f.value.get("days_max")
+        hedged = bool(f.value.get("hedged"))
+        if hedged != any(is_hedged(s) for s in f.support):
+            raise LabelError(f"{q.key}.timeline: hedged={hedged} but the support {'has no' if hedged else 'has a'} "
+                             f"hedge cue (labels-1.6.0: put the hedge words in the support)")
         for sup in f.support:
             comp = self.completion(q.contact_key, [sup], q=q)
             if comp is None:
@@ -707,9 +712,15 @@ class _Compiler:
             if days is None or (d - on).days != days:
                 raise LabelError(f"{q.key}.timeline: days={days} but the frozen resolver gives {(d - on).days} "
                                  f"for {sup!r} stated on {on}")
+            iv = resolve_interval(sup, on)
+            want_max = (iv[1] - on).days if iv else None
+            if days_max != want_max:
+                raise LabelError(f"{q.key}.timeline: days_max={days_max} but the frozen resolver gives {want_max} "
+                                 f"for {sup!r} stated on {on} (labels-1.6.0 keeps both ends of an interval)")
             break
-        if days is not None and bucket_for_days(days).value != f.value["bucket"]:
-            raise LabelError(f"{q.key}.timeline: bucket {f.value['bucket']} does not match days={days}")
+        if days is not None and bucket_for_interval(days, days_max).value != f.value["bucket"]:
+            raise LabelError(f"{q.key}.timeline: bucket {f.value['bucket']} does not match days={days}"
+                             + (f"..{days_max}" if days_max is not None else ""))
 
 
 # ----------------------------------------------------------------------------- identity (docs/02 §7)
@@ -733,6 +744,7 @@ def expected_identity(case: Case, cfg: FrozenConfig) -> tuple[list[list[str]], s
         name = normalise_name(v.person_name)
         ig_a = {i.value for i in v.identifiers if i.type is IdentifierType.IG_HANDLE and i.tier is Tier.A}
         company = normalise_name(v.form_fields.get("company") or v.form_fields.get("company_name"))
+        role = any(i.type is IdentifierType.EMAIL and i.tier is Tier.A and is_role_mailbox(i.value) for i in v.identifiers)
 
         def excluded(k: tuple[IdentifierType, str]) -> bool:
             if k[0] is IdentifierType.EMAIL and is_role_mailbox(k[1]):
@@ -750,7 +762,8 @@ def expected_identity(case: Case, cfg: FrozenConfig) -> tuple[list[list[str]], s
                 if pair == {Tier.A} or (pair == {Tier.A, Tier.B} and name and g["name"] and name == g["name"]):
                     ok = True
             conflict = ((name and g["name"] and first_name_token(name) != first_name_token(g["name"]))
-                        or (ig_a and g["ig_a"] and not ig_a & g["ig_a"]))
+                        or (ig_a and g["ig_a"] and not ig_a & g["ig_a"])
+                        or role or g["role"])      # a role-mailbox submission is its own contact (docs/02 §7, H5)
             if ok and not conflict:
                 cands.append(g)
         if len(cands) > 1:
@@ -765,7 +778,8 @@ def expected_identity(case: Case, cfg: FrozenConfig) -> tuple[list[list[str]], s
             g["ig_a"] |= ig_a
             g["company"] = g["company"] or company
         else:
-            groups.append({"events": [e.event_id], "ids": dict(ids), "name": name, "ig_a": set(ig_a), "company": company})
+            groups.append({"events": [e.event_id], "ids": dict(ids), "name": name, "ig_a": set(ig_a), "company": company,
+                           "role": role})
     sugg: set[tuple[frozenset[str], str]] = set()
     for a, b in itertools.combinations(groups, 2):
         shared = [k for k in a["ids"] if k in b["ids"] and not (k[0] is IdentifierType.EMAIL and is_role_mailbox(k[1]))]

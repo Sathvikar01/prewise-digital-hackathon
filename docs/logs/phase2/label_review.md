@@ -98,16 +98,16 @@ Authors' and second labellers' notes raised the same open questions independentl
 
 ## 5. Escalated to the human (rule-level decisions that change tiers)
 
-Both labellers applied these rules the same way, so they are not case disagreements. Each still decides a tier on purpose, and a different reading would move cases. The reviewer applied the frozen rules as written; the owner is asked to confirm or amend each one before the freeze. H6, H7 and H8 are decided; H1–H5 and F10 remain open.
+Both labellers applied these rules the same way, so they are not case disagreements. Each still decides a tier on purpose, and a different reading would move cases. The reviewer applied the frozen rules as written; the owner is asked to confirm or amend each one before the freeze. All are now decided: H6, H7 and H8 during the audit resolution, and H1–H5 and F10 when the owner approved Phase 2 (§11).
 
 | # | Rule as applied | Cases | Alternative and effect |
 |---|---|---|---|
-| H1 | "The final call is with our founder / my father / our director" is authority **negated**, which blocks hot | D015, D037, D066 and some holdout enquiries (count in the encrypted companion) | Read as shared authority: D015 and D066 become hot (urgent, fit, specific) |
-| H2 | A hedged distant timeline is stated ("shayad Diwali tak") | D097: distant and budget unknown, so cold | Read as unknown: warm, with a clarification |
-| H3 | An email typed only in message text is Tier B, so a phone-only form is unreachable even though the lead wrote an email | D100: hot score, HUMAN_REVIEW, nothing sent | A typed email counts for reachability: follow-up by email |
-| H4 | A form dropdown "1–3 months" resolves to its earliest end (31 days, within a month, so urgent) | D015 (no tier change there because of H1) | Use the latest end: medium |
-| H5 | Two role mailboxes that share a Tier-A phone and first name would be auto-merged by the compiler, while the guide says each role-mailbox submission is its own contact | not present in the data (the dev C author avoided it) | Decide the rule; the compiler and guide will be aligned |
-| F10 | No auto-merge on soft evidence; merge suggestions only; person-level dedup metrics reported (docs/02 §7) | identity cases | Owner decision requested since round 1 of the architecture review |
+| H1 | "The final call is with our founder / my father / our director" is authority **negated**, which blocks hot | D015, D037, D066 and some holdout enquiries (count in the encrypted companion) | Read as shared authority: D015 and D066 become hot (urgent, fit, specific). **Decided by the owner: negated** when final decision authority explicitly belongs to another person. Rule unchanged |
+| H2 | A hedged distant timeline is stated ("shayad Diwali tak") | D097: distant and budget unknown, so cold | Read as unknown: warm, with a clarification. **Decided by the owner: preserve the uncertainty.** The timeline stays stated with `hedged: true` and sets no timeline signal (labels-1.6.0). D097 becomes warm |
+| H3 | An email typed only in message text is Tier B, so a phone-only form is unreachable even though the lead wrote an email | D100: hot score, HUMAN_REVIEW, nothing sent | A typed email counts for reachability: follow-up by email. **Decided by the owner: extract stated emails without assuming verified ownership.** Rule unchanged: Tier B, counted for contactable and merge suggestions, never for reachability |
+| H4 | A form dropdown "1–3 months" resolves to its earliest end (31 days, within a month, so urgent) | D015 (no tier change there because of H1) | Use the latest end: medium. **Decided by the owner: preserve the interval and apply the documented rubric.** `days_max` keeps the latest end; the bucket follows the whole interval (labels-1.6.0). D015's signal becomes `timeline_medium` (tier unchanged because of H1) |
+| H5 | Two role mailboxes that share a Tier-A phone and first name would be auto-merged by the compiler, while the guide says each role-mailbox submission is its own contact | not present in the data (the dev C author avoided it) | Decide the rule; the compiler and guide will be aligned. **Decided by the owner (H5/F10): merge only on trustworthy, non-conflicting evidence.** A role-mailbox submission is a conflict and never merges, in the compiler and the oracle (labels-1.6.0) |
+| F10 | No auto-merge on soft evidence; merge suggestions only; person-level dedup metrics reported (docs/02 §7) | identity cases | Owner decision requested since round 1 of the architecture review. **Decided by the owner: approved as designed** (merge only on trustworthy, non-conflicting evidence) |
 | H6 | A bare job title such as "director" (without "managing", and without a decision statement) is **unknown** authority (labels-1.5.0, dataset audit M1) | one holdout enquiry (since retired, §10) | **Decided by the owner: approved.** A director title alone does not establish sole authority |
 | H7 | The pushed history exposes text fragments or label values of 8 holdout cases (dataset audit B1, M2) | 8 holdout cases, plus 1 clean twin | **Decided by the owner:** replace the exposed cases with independently authored, blind-labelled cases, keep 50 cases, exclude the contaminated cases permanently, do not rewrite history. Done: §10 |
 | H8 | Dev had 5 injection pairs and 4 no-reply pairs against the planned minimum of 8 and 6 | dev | **Decided by the owner:** meet the minimum; more than 100 dev cases is acceptable. Done: §10 (110 dev cases) |
@@ -241,3 +241,25 @@ Guide ambiguities the authors raised, left for the owner (docs/03 §8):
 All 110 dev and 50 holdout cases:
 - compile under label-compiler-1.4.0 with 0 changes;
 - validate with 0 problems and 0 warnings.
+
+## 11. Owner decisions at Phase 2 approval (labels-1.6.0, rubric-1.6.0, label-compiler-1.5.0)
+
+| # | Decision | Change |
+|---|---|---|
+| H1 | Authority is negated when final decision authority explicitly belongs to another person | None: the rule already reads this way |
+| H2 | Preserve uncertainty in hedged timelines | `TimelineValue.hedged`; the compiler requires `hedged` to be true exactly when the support holds a hedge word (`quantities.is_hedged`). A hedged timeline sets no timeline signal. Preferences ("ideally", "if possible", "hopefully", "preferably") are not hedges |
+| H3 | Extract stated email addresses without assuming verified ownership | None: typed emails stay Tier B |
+| H4 | Preserve timeline intervals and apply the documented rubric | `TimelineValue.days_max` (`quantities.resolve_interval`) for numeric ranges; `quantities.bucket_for_interval` gives the bucket: the shared bucket, else `within_month` when both ends are urgent, else `one_to_three_months` |
+| H5 / F10 | Merge identities only with trustworthy, non-conflicting evidence | A Tier-A role mailbox on either side is a conflict in `labels.expected_identity` and `LabelOracle._qualifies` |
+
+Relabelled cases:
+- **Dev D015:** `days_max` 92; bucket `within_month` → `one_to_three_months`; signal `timeline_urgent` → `timeline_medium`; tier unchanged.
+- **Dev D069** (earlier reading): `days_max` 92.
+- **Dev D090:** `days_max` 92. Its support is in a scripted reply; the value comes from the compiler.
+- **Dev D097:** `hedged`; tier cold → warm; preferred route nurture → follow-up.
+- **Holdout:** two cases (one interval, one hedged interval), no tier change. The holdout was resealed with the same fingerprint key; its text is unchanged, so its fingerprints are identical.
+- **Fixtures:** none.
+
+Tests: `tests/contracts/test_labels_1_6.py`. Both identity tests fail when their rule is removed.
+
+`eval/review/dev_second_labels.jsonl` is the historical blind second labelling and is not migrated.

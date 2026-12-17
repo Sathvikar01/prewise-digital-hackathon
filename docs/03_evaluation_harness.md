@@ -2,19 +2,19 @@
 
 This document describes the frozen evaluation harness and how to run it, and maps every requirement to what checks it.
 
-The contracts are in `docs/02_architecture_rev3.md` (Revision 3.5, §10 and §11). Labelling rules are in `docs/labelling_guide.md` (labels-1.5.0). Evidence is in `docs/logs/phase2/`.
+The contracts are in `docs/02_architecture_rev3.md` (Revision 3.5, §10 and §11). Labelling rules are in `docs/labelling_guide.md` (labels-1.6.0). Evidence is in `docs/logs/phase2/`.
 
 ## 1. What is frozen
 
 | Component | Version | Where |
 |---|---|---|
-| Business profile, rubric, policy, transitions | profile (unversioned file, hashed), `rubric-1.5.0`, `policy-1.2.0`, transitions (hashed) | `config/` |
+| Business profile, rubric, policy, transitions | profile (unversioned file, hashed), `rubric-1.6.0`, `policy-1.2.0`, transitions (hashed) | `config/` |
 | Contracts as code (schema, quantities, enums) | as of the freeze tag | `src/prewise_contracts/` |
-| Labelling guide and label compiler | `labels-1.5.0`, `label-compiler-1.4.0` | `docs/labelling_guide.md`, `src/prewise_eval/labels.py` |
+| Labelling guide and label compiler | `labels-1.6.0`, `label-compiler-1.5.0` | `docs/labelling_guide.md`, `src/prewise_eval/labels.py` |
 | Evaluator (world, runner, analysis, aggregate, matchers, alignment, experiment, report) | ``harness-1.2.0`` (audit T2.7 and re-audit fixes; `docs/logs/phase2/audit_resolutions.md`) | `src/prewise_eval/` |
 | Reference oracle and mutants | M01–M46 | `src/prewise_eval/reference/` |
 | Development set | 110 cases, sha256 `849351b9…beeae` | `eval/data/dev.jsonl` |
-| Protected holdout | v4, 50 cases, sealed with `age`; cipher sha256 `8dfe67eb…7cc01`; 18 retired ids | `eval/data/holdout.jsonl.age`, `eval/holdout_fingerprints.json` (keyed), `eval/keys/fingerprint_key.age`, `eval/keys/holdout_recipient.txt`, `eval/holdout_retired.json`, `eval/holdout_stats.json` |
+| Protected holdout | v4, 50 cases, sealed with `age`; cipher sha256 `bfadebd8…dff5f66`; 18 retired ids | `eval/data/holdout.jsonl.age`, `eval/holdout_fingerprints.json` (keyed), `eval/keys/fingerprint_key.age`, `eval/keys/holdout_recipient.txt`, `eval/holdout_retired.json`, `eval/holdout_stats.json` |
 | Pricing table | as frozen | `eval/pricing.yaml` |
 | Dependency versions | exact pins used by CI as constraints | `requirements.lock` |
 | Manifest (hashes of all of the above, plus the tests and the CI workflow) | I12 | `eval/MANIFEST.json` |

@@ -713,6 +713,9 @@ class LabelOracle:
         old_ig = {i.value for i in c.rec.identifiers if i.type is IdentifierType.IG_HANDLE and i.tier is Tier.A}
         if new_ig and old_ig and not (new_ig & old_ig):
             conflict = True
+        if any(i.type is IdentifierType.EMAIL and i.tier is Tier.A and is_role_mailbox(i.value)
+               for i in [*view.identifiers, *c.rec.identifiers]):
+            conflict = True                       # a role-mailbox submission is its own contact (docs/02 §7, H5)
         return self.hook_merge_decision(ok, conflict, tier_new, tier_old)
 
     def _merge(self, survivor: str, other: str, ek: str) -> None:

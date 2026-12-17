@@ -68,6 +68,30 @@ def bucket_for_days(days: int) -> TimelineBucket:
     return TimelineBucket.LATER
 
 
+def bucket_for_interval(days_min: int, days_max: int | None) -> TimelineBucket:
+    """Bucket of a stated interval (rubric timeline_resolution, labels-1.6.0, owner decision H4): the interval keeps
+    both ends; it is urgent only if all of it is urgent (<= 45 days), distant only if all of it is distant (> 100
+    days), and otherwise one_to_three_months. A single date (days_max None or equal) keeps bucket_for_days."""
+    lo, hi = bucket_for_days(days_min), bucket_for_days(days_max if days_max is not None else days_min)
+    if lo is hi:
+        return lo
+    urgent = {TimelineBucket.IMMEDIATE, TimelineBucket.WITHIN_MONTH}
+    if lo in urgent and hi in urgent:
+        return TimelineBucket.WITHIN_MONTH
+    return TimelineBucket.ONE_TO_THREE_MONTHS
+
+
+# Genuine uncertainty about a timeline (owner decision H2): the value is kept and marked hedged, and it sets no
+# timeline signal. A preference qualifier ("ideally", "if possible", "hopefully", "preferably") states a target and
+# is not a hedge.
+HEDGE = re.compile(r"\b(?:maybe|may\s+be|perhaps|possibly|probably|might|not\s+sure|unsure|tentative(?:ly)?|"
+                   r"shayad|shaayad|shaid|ho\s+sakta|ho\s+sakti|kadachit|hoyto|hoi\s+shake|hoy\s+shake|irukalam)\b", re.I)
+
+
+def is_hedged(text: str) -> bool:
+    return bool(HEDGE.search(text))
+
+
 def end_of_month(d: date) -> date:
     return date(d.year, d.month, calendar.monthrange(d.year, d.month)[1])
 
@@ -112,6 +136,34 @@ def _start_after(d: date, stated_on: date) -> date | None:
     """A date the work starts after is a lower bound on the deadline: it supports `later` when far, and says
     nothing about the deadline when near."""
     return d if bucket_for_days((d - stated_on).days) is TimelineBucket.LATER else None
+
+
+_RANGE_UNIT = re.compile(r"(?:\b(?:in|within)\s+|(?<![\w.,/-]))(" + _NUM_ALT + r")\s*(?:-|to|–)\s*(\d+)\s+(day|week|month)s?\b"
+                         r"(?!\s+(?:ago|back|old))")
+
+
+def _plus(stated_on: date, k: float, unit: str) -> date:
+    if unit == "day":
+        return stated_on + timedelta(days=round(k))
+    if unit == "week":
+        return stated_on + timedelta(days=round(7 * k))
+    if unit == "fortnight":
+        return stated_on + timedelta(days=round(14 * k))
+    whole = int(k)                                # fractional months: whole months, then 30 days per month
+    return add_months(stated_on, whole) + timedelta(days=round(30 * (k - whole)))
+
+
+def resolve_interval(text: str, stated_on: date) -> tuple[date, date] | None:
+    """Both ends of a stated numeric interval ("1-3 months", "in 2 to 3 weeks"), or None when the text states no
+    interval. The earliest end is what resolve_relative returns (labels-1.6.0 keeps both, owner decision H4)."""
+    t = text.lower().strip()
+    if _asap(t):
+        return None
+    if m := _RANGE_UNIT.search(t):
+        a, b = float(_NUM_WORDS.get(m.group(1), m.group(1))), float(m.group(2))
+        if b > a:
+            return _plus(stated_on, a, m.group(3)), _plus(stated_on, b, m.group(3))
+    return None
 
 
 def resolve_relative(text: str, stated_on: date) -> date | None:
