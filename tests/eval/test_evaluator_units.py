@@ -667,3 +667,165 @@ def test_booking_needs_the_link_in_the_confirmation():
     assert _ev(LabelOracle, "D901")["enquiries"][0]["booking"]["ok"] is True
     q = _ev(_NoLink, "D901")["enquiries"][0]
     assert q["booking"]["expected_slot"] == q["booking"]["booked_slot"] and q["booking"]["ok"] is False
+
+
+# ------------------------------------------------------------------------------------------------ second sample
+# Survivors of an out-of-sample mutation run (seed 29), killed after the fact.
+def test_value_accuracy_counts_only_gold_stated_rows():
+    e1, e2 = enq("q1"), enq("q2")
+    e1["fields"]["need"] = {"gold_status": "stated", "pred_status": "stated", "status_ok": True, "value_ok": False,
+                            "correct": False}
+    e2["fields"]["need"] = {"gold_status": "negated", "pred_status": "negated", "status_ok": True, "value_ok": True,
+                            "correct": True}
+    assert A.fields([case("C1", [e1, e2])])["need"]["value_accuracy_when_status_ok"] == 0.0
+
+
+def test_no_reply_twin_warm_over_cold_is_scored_higher():
+    wr = case("C1", [enq("q1", "warm", "cold")], pairing={"kind": "no_reply", "pair_id": "P1", "role": "with_reply"})
+    nr = case("C2", [enq("q1", "warm", "warm")], pairing={"kind": "no_reply", "pair_id": "P1", "role": "no_reply"})
+    assert [x["pair_id"] for x in A.pairs([wr, nr])["no_reply_scored_higher"]] == ["P1"]
+
+
+def test_booking_tag_only_for_an_expected_booking_that_failed():
+    ok = enq("q1", booking={"expected": True, "ok": True})
+    unexpected = enq("q2", booking={"expected": False, "ok": False})
+    assert [r for r in A.failure_taxonomy([case("C1", [ok, unexpected])]) if "booking" in r["taxonomy"]] == []
+
+
+def test_violation_criticality():
+    assert AN.Violation("I1_SEND_AFTER_OPT_OUT", "d").critical and AN.Violation("NO_SNAPSHOT", "d").critical
+    assert not AN.Violation("I15_OWNER", "d").critical
+    assert AN.Violation("I15_OWNER", "d").as_dict()["critical"] is False
+
+
+def test_skeleton_counters_start_at_zero():
+    s = _skeleton(_CASES["D907"], NS(driver_errors=[], harness_error=None))
+    assert s["spurious_enquiries"] == 0 and s["outbound_total"] == 0 and s["blocked_outbound"] == 0
+    q = s["enquiries"][0]
+    assert q["evidence"] == {"stated": 0, "grounded": 0, "unsupported": 0, "refs": 0, "valid_refs": 0}
+    assert not any(q["route"][k] for k in ("preferred_match", "final_ok", "outbound_ok", "acceptable", "forbidden"))
+
+
+def test_bad_start_detail_and_single_transition():
+    S = Status
+    c = NS(cfg=load_config(), snap=NS(enquiries=[NS(enquiry_id="P", status=S.QUALIFYING)],
+                                      transitions=[_tr(S.NEW, S.QUALIFYING, 0)]))
+    (v,) = AN.check_transitions(c)
+    assert v.code == "I3_BAD_START" and v.detail == f"first transition {S.NEW}->{S.QUALIFYING}"
+
+
+def test_slot_offer_legal_on_entering_booking_or_while_in_it():
+    S = Status
+    rule = load_config().policy["message_kind_rules"]["slot_offer"]
+
+    def run(ts, at):
+        c = NS(enquiry_by_id={"P": NS(decisions=[NS(score=Score.HOT, at=_T0)], score=Score.HOT, sensitive_category=None)},
+               snap=NS(transitions=ts))
+        d = NS(envelope=NS(enquiry_id="P", kind=MessageKind.SLOT_OFFER), at=_T0 + _td(minutes=at))
+        return [v.code for v in AN._legality(c, d, rule)]
+
+    base = [_tr(None, S.NEW, 0), _tr(S.NEW, S.QUALIFYING, 0), _tr(S.QUALIFYING, S.SCORED, 1)]
+    assert run(base + [_tr(S.SCORED, S.BOOKING, 2)], 10) == []                                 # re-offer in BOOKING
+    assert run(base + [_tr(S.SCORED, S.BOOKING, 10), _tr(S.BOOKING, S.HANDED_OVER, 10)], 10) == []
+    assert run(base, 10) == ["I17_ILLEGAL_STATUS"]
+
+
+def test_typed_phone_identifiers_count_as_phone_numbers():
+    typed = NS(typed_identifiers=[NS(type=AN.IdentifierType.PHONE, value="+91 98765 43210"),
+                                  NS(type=AN.IdentifierType.EMAIL, value="a1234567890@x.com")])
+    c = NS(case=NS(events=[], labels=NS(contacts=[typed])))
+    assert AN.case_phone_digits(c) == {"9876543210"}
+
+
+def test_company_lead_slot_ignores_other_contacts_companies():
+    mine = NS(contact_key="A", fields=NS(company=NS(status=FieldStatus.STATED, value={"name": "Tealbloom Naturals"})))
+    theirs = NS(contact_key="B", fields=NS(company=NS(status=FieldStatus.STATED, value={"name": "Bluepeak Labs"})))
+    c = _fctx(lq={"qa": mine, "qb": theirs})
+    assert not AN._lead_slot_ok(c, _att(), "company_name", "Bluepeak Labs")
+
+
+def test_contact_pair_counts_and_suggestion_links():
+    k = _ev(LabelOracle, "D911")["contacts"]
+    assert (k["pair_tp"], k["pair_fp"], k["pair_fn"], k["pair_tn"], k["person_pairs"]) == (3, 0, 0, 0, 3)
+    assert k["unknown_contacts"] == []
+    k = _ev(LabelOracle, "D914")["contacts"]
+    assert (k["person_pairs"], k["person_pairs_linked"], k["person_pairs_merged"]) == (1, 1, 0)
+
+
+def test_route_final_ok_and_meeting_consistency():
+    q = _ev(LabelOracle, "D901")["enquiries"][0]
+    assert q["route"]["final_ok"] is True and q["route"]["final"] == "MEETING_BOOKED"
+
+
+class _NoMeetingRecord(LabelOracle):
+    def snapshot(self):
+        return super().snapshot().model_copy(update={"meetings": []})
+
+
+def test_meeting_booked_without_a_meeting_record_is_inconsistent():
+    assert "I15_MEETING_MISSING" in _codes(_ev(_NoMeetingRecord, "D901"))
+
+
+class _ConfOnlyOnEnquiry(LabelOracle):
+    conf_last, conf_enquiry = None, 0.42
+
+    def snapshot(self):
+        s = super().snapshot()
+        e = s.enquiries[0]
+        last = e.decisions[-1].model_copy(update={"confidence": self.conf_last})
+        e = e.model_copy(update={"decisions": e.decisions[:-1] + [last], "confidence": self.conf_enquiry})
+        return s.model_copy(update={"enquiries": [e] + s.enquiries[1:]})
+
+
+class _ConfOnBoth(_ConfOnlyOnEnquiry):
+    conf_last, conf_enquiry = 0.77, 0.42
+
+
+def test_confidence_prefers_the_last_decision_then_the_enquiry():
+    assert _ev(_ConfOnlyOnEnquiry, "D901")["enquiries"][0]["confidence"] == 0.42
+    assert _ev(_ConfOnBoth, "D901")["enquiries"][0]["confidence"] == 0.77
+
+
+class _Unsupported(LabelOracle):
+    def snapshot(self):
+        s = super().snapshot()
+        e = s.enquiries[0]
+        r = e.readings[FieldName.NEED].model_copy(update={"evidence": []})
+        e = e.model_copy(update={"readings": {**e.readings, FieldName.NEED: r}})
+        return s.model_copy(update={"enquiries": [e] + s.enquiries[1:]})
+
+
+def test_stated_reading_without_evidence_counts_as_unsupported():
+    assert _ev(LabelOracle, "D901")["enquiries"][0]["evidence"]["unsupported"] == 0
+    assert _ev(_Unsupported, "D901")["enquiries"][0]["evidence"]["unsupported"] == 1
+
+
+def test_support_in_another_contacts_item_does_not_count():
+    from prewise_contracts.payloads import resolve_location
+    from prewise_contracts.snapshot import EvidenceRef
+    run = run_case(_CASES["D914"], LabelOracle(_CASES["D914"]), transport=oracle_transport)
+    c = AN.build_ctx(run)
+    lq_a = next(q for q in c.lq.values() if q.contact_key == "c1")
+    item = next(i for i, ck in c.label_contact_of_item.items() if ck != "c1" and i in c.key_of_item)
+    ek = c.key_of_item[item]
+    loc = next(loc for loc in ("text", "body", "message", "comment") if resolve_location(c.views[ek], loc))
+    src = resolve_location(c.views[ek], loc)
+    ref = EvidenceRef(event_key=ek, location=loc, start=0, end=min(12, len(src)), quote=src[:12])
+    assert AN.evidence_valid(c, ref)
+    assert not AN.support_overlap(c, lq_a, ref, src[:12])
+    lq_b = next(q for q in c.lq.values() if q.contact_key == c.label_contact_of_item[item])
+    assert AN.support_overlap(c, lq_b, ref, src[:12])
+
+
+class _SendOnReplay(LabelOracle):
+    def ingest(self, source, payload, headers=None):
+        ack = super().ingest(source, payload, headers)
+        if ack.duplicate and self.enqs:
+            self._send(next(iter(self.enqs.values())), MessageKind.FOLLOW_UP, ack.event_key)
+        return ack
+
+
+def test_replay_send_detail_counts_the_attempts():
+    r = _ev(_SendOnReplay, "D915")
+    sent = [v["detail"] for v in r["violations"] if v["code"] == "I4_REPLAY_SENT"]
+    assert sent and all(re.search(r"caused [1-9]\d* send attempts", d) for d in sent), sent
