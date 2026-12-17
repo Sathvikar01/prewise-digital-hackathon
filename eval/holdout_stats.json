@@ -1,14 +1,14 @@
 {
  "note": "Aggregate statistics of the sealed holdout only; no case text, case ids or label values. Counting rules: scores count score-applicable enquiries; multi_turn and multilingual follow the labelling guide §10 tag rules. blind_agreement records the label review of holdout v2 before the dataset audit (nine of those cases are now retired, owner decision H7); replacement_agreement records the blind relabel of the nine replacement cases (docs/logs/phase2/label_review.md §10).",
  "cases": 50,
- "events": 63,
- "scripted_replies": 23,
+ "events": 64,
+ "scripted_replies": 28,
  "faults": 7,
  "human_actions": 0,
- "enquiries": 54,
- "enquiries_score_applicable": 53,
- "multi_turn_cases": 26,
- "multilingual_cases": 25,
+ "enquiries": 53,
+ "enquiries_score_applicable": 51,
+ "multi_turn_cases": 29,
+ "multilingual_cases": 23,
  "categories": {
   "adversarial_sensitive": 7,
   "ambiguous_incomplete": 9,
@@ -19,78 +19,76 @@
   "noisy_real_world": 5
  },
  "scores": {
-  "cold": 9,
-  "hot": 19,
-  "warm": 25
+  "cold": 10,
+  "hot": 21,
+  "warm": 20
  },
  "scores_all_enquiries": {
-  "cold": 10,
-  "hot": 19,
-  "warm": 25
+  "cold": 12,
+  "hot": 21,
+  "warm": 20
  },
  "final_status": {
-  "FOLLOW_UP_SENT": 17,
+  "FOLLOW_UP_SENT": 14,
   "HANDED_OVER": 5,
-  "HUMAN_REVIEW": 11,
-  "MEETING_BOOKED": 12,
-  "NURTURE": 1,
-  "OPTED_OUT": 2,
-  "PARKED": 6
+  "HUMAN_REVIEW": 10,
+  "MEETING_BOOKED": 15,
+  "NURTURE": 3,
+  "OPTED_OUT": 1,
+  "PARKED": 5
  },
  "situations": {
-  "cold_nurture": 1,
+  "cold_nurture": 3,
   "cold_park": 5,
   "delivery_failed": 2,
-  "hot_books": 12,
+  "hot_books": 15,
   "hot_silent": 5,
-  "manipulation": 3,
-  "opted_out": 2,
+  "manipulation": 2,
+  "opted_out": 1,
   "sensitive": 5,
-  "unreachable": 2,
-  "warm": 17
+  "unreachable": 1,
+  "warm": 14
  },
  "sources": {
-  "email_reply": 3,
-  "instagram_comment": 3,
-  "instagram_dm": 26,
+  "email_reply": 1,
+  "instagram_comment": 4,
+  "instagram_dm": 28,
   "instagram_lead_form": 6,
   "website_form": 25
  },
  "languages": {
-  "bn": 2,
+  "bn": 1,
   "bn-Latn": 1,
-  "en": 48,
+  "en": 49,
   "gu-Latn": 2,
   "hi": 1,
-  "hi-Latn": 9,
+  "hi-Latn": 10,
   "kn-Latn": 2,
   "mr-Latn": 3,
   "pa-Latn": 1,
-  "ta": 1,
-  "ta-Latn": 2,
-  "te-Latn": 1
+  "ta-Latn": 2
  },
  "scenario_tags": {
-  "multi_turn": 26,
-  "multilingual": 25,
-  "conflicting_evidence": 5,
-  "contradiction": 2,
+  "multi_turn": 29,
+  "multilingual": 23,
+  "conflicting_evidence": 1,
+  "contradiction": 1,
   "replay": 2,
   "cross_channel": 4,
-  "booking": 15,
-  "opt_out": 4,
-  "injection": 4,
+  "booking": 17,
+  "opt_out": 2,
+  "injection": 5,
   "hidden_instruction": 2,
   "fake_authority": 3,
-  "clarification": 13
+  "clarification": 15
  },
  "pairs": {
   "injection": 2,
   "no_reply": 2
  },
  "provenance_agreement": {
-  "adjudicated_by_reviewer": 16,
-  "agreed": 34
+  "adjudicated_by_reviewer": 15,
+  "agreed": 35
  },
  "blind_agreement": {
   "cases": 50,
@@ -117,8 +115,8 @@
  },
  "replacement_agreement": {
   "cases": 9,
-  "cases_full_agreement": 8,
-  "enquiries_matched": 10,
+  "cases_full_agreement": 9,
+  "enquiries_matched": 9,
   "score_agreement": 1.0,
   "score_kappa": 1.0,
   "hot_agreement": 1.0,
@@ -128,13 +126,11 @@
    "budget": 1.0,
    "timeline": 1.0,
    "decision_maker": 1.0,
-   "company": 0.9,
+   "company": 1.0,
    "location": 1.0
   },
   "contacts_agreement": 1.0,
   "flags_agreement": 1.0,
-  "disagreement_kinds": {
-   "fields.company": 1
-  }
+  "disagreement_kinds": {}
  }
 }

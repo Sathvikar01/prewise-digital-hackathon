@@ -6,7 +6,7 @@ written: counts only. The holdout is decrypted in memory with the age identity.
 The blind_agreement and replacement_agreement blocks are carried over from the existing file and are not
 recomputed here: blind_agreement records the label review of holdout v2 (before the dataset audit; nine of
 those cases have since been retired, owner decision H7); replacement_agreement records the blind relabel of
-the nine replacement cases (label-agreement summary only).
+the nine replacement cases in the holdout (label-agreement summary only).
 """
 from __future__ import annotations
 
