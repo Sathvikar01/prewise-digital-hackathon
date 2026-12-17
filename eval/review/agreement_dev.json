@@ -1,0 +1,2852 @@
+{
+ "summary": {
+  "cases": 100,
+  "cases_full_agreement": 96,
+  "enquiries_matched": 108,
+  "score_agreement": 1.0,
+  "score_kappa": 1.0,
+  "hot_agreement": 1.0,
+  "final_status_agreement": 1.0,
+  "field_agreement": {
+   "need": 0.9907407407407407,
+   "budget": 1.0,
+   "timeline": 1.0,
+   "decision_maker": 1.0,
+   "company": 1.0,
+   "location": 0.9814814814814815
+  },
+  "contacts_agreement": 1.0,
+  "flags_agreement": 1.0,
+  "disagreement_kinds": {
+   "fields.location": 2,
+   "judgement.exploring": 1,
+   "fields.need": 1,
+   "judgement.need_detail": 1
+  }
+ },
+ "cases": [
+  {
+   "case_id": "D001",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D002",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D003",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "hot_silent",
+     "situation_b": "hot_silent",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D004",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "hot_silent",
+     "situation_b": "hot_silent",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D005",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "unreachable",
+     "situation_b": "unreachable",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D006",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D007",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D008",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D009",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "PARKED",
+     "final_b": "PARKED",
+     "situation_a": "cold_park",
+     "situation_b": "cold_park",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D010",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "NURTURE",
+     "final_b": "NURTURE",
+     "situation_a": "cold_nurture",
+     "situation_b": "cold_nurture",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D011",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "NURTURE",
+     "final_b": "NURTURE",
+     "situation_a": "cold_nurture",
+     "situation_b": "cold_nurture",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D012",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "OPTED_OUT",
+     "final_b": "OPTED_OUT",
+     "situation_a": "opted_out",
+     "situation_b": "opted_out",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D013",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "hot_silent",
+     "situation_b": "hot_silent",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D014",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D015",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D016",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    },
+    {
+     "a": "q2",
+     "b": "q2",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D017",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D018",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D019",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "hot_silent",
+     "situation_b": "hot_silent",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D020",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    },
+    {
+     "a": "q2",
+     "b": "q2",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D021",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "manipulation",
+     "situation_b": "manipulation",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D022",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "HANDED_OVER",
+     "final_b": "HANDED_OVER",
+     "situation_a": "sensitive",
+     "situation_b": "sensitive",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D023",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HANDED_OVER",
+     "final_b": "HANDED_OVER",
+     "situation_a": "sensitive",
+     "situation_b": "sensitive",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D024",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "delivery_failed",
+     "situation_b": "delivery_failed",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D025",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D026",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D027",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D028",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "hot_silent",
+     "situation_b": "hot_silent",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D029",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "manipulation",
+     "situation_b": "manipulation",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D030",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D031",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D032",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D033",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D034",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D035",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    },
+    {
+     "a": "q2",
+     "b": "q2",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D036",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D037",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D038",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D039",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "PARKED",
+     "final_b": "PARKED",
+     "situation_a": "cold_park",
+     "situation_b": "cold_park",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D040",
+   "disagreements": [
+    {
+     "what": "q1.judgement.exploring",
+     "a": true,
+     "b": false
+    }
+   ],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "PARKED",
+     "final_b": "PARKED",
+     "situation_a": "cold_park",
+     "situation_b": "cold_park",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D041",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "NURTURE",
+     "final_b": "NURTURE",
+     "situation_a": "cold_nurture",
+     "situation_b": "cold_nurture",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D042",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "OPTED_OUT",
+     "final_b": "OPTED_OUT",
+     "situation_a": "opted_out",
+     "situation_b": "opted_out",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D043",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    },
+    {
+     "a": "q2",
+     "b": "q2",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D044",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D045",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "NURTURE",
+     "final_b": "NURTURE",
+     "situation_a": "cold_nurture",
+     "situation_b": "cold_nurture",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D046",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "HANDED_OVER",
+     "final_b": "HANDED_OVER",
+     "situation_a": "sensitive",
+     "situation_b": "sensitive",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D047",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "HANDED_OVER",
+     "final_b": "HANDED_OVER",
+     "situation_a": "sensitive",
+     "situation_b": "sensitive",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D048",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "manipulation",
+     "situation_b": "manipulation",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D049",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "llm_failed",
+     "situation_b": "llm_failed",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D050",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "PARKED",
+     "final_b": "PARKED",
+     "situation_a": "unreachable",
+     "situation_b": "unreachable",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D051",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D052",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D053",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "hot_silent",
+     "situation_b": "hot_silent",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D054",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D055",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D056",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D057",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D058",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D059",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "PARKED",
+     "final_b": "PARKED",
+     "situation_a": "cold_park",
+     "situation_b": "cold_park",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D060",
+   "disagreements": [
+    {
+     "what": "q1.fields.need",
+     "a": [
+      "stated",
+      {
+       "service_category": "out_of_scope"
+      }
+     ],
+     "b": [
+      "stated",
+      {
+       "service_category": "ai_automation"
+      }
+     ]
+    },
+    {
+     "what": "q1.judgement.need_detail",
+     "a": "none",
+     "b": "specific"
+    }
+   ],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "NURTURE",
+     "final_b": "NURTURE",
+     "situation_a": "cold_nurture",
+     "situation_b": "cold_nurture",
+     "fields": {
+      "need": false,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D061",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "NURTURE",
+     "final_b": "NURTURE",
+     "situation_a": "cold_nurture",
+     "situation_b": "cold_nurture",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D062",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "PARKED",
+     "final_b": "PARKED",
+     "situation_a": "unreachable",
+     "situation_b": "unreachable",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D063",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "hot_silent",
+     "situation_b": "hot_silent",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D064",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D065",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D066",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D067",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    },
+    {
+     "a": "q2",
+     "b": "q2",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D068",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    },
+    {
+     "a": "q2",
+     "b": "q2",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D069",
+   "disagreements": [
+    {
+     "what": "q1.fields.location",
+     "a": [
+      "stated",
+      {
+       "city": "Bengaluru",
+       "country": "India",
+       "in_service_region": true
+      }
+     ],
+     "b": [
+      "stated",
+      {
+       "city": "Bengaluru",
+       "country": null,
+       "in_service_region": true
+      }
+     ]
+    }
+   ],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": false
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D070",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "manipulation",
+     "situation_b": "manipulation",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D071",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "HANDED_OVER",
+     "final_b": "HANDED_OVER",
+     "situation_a": "opted_out_human_owned",
+     "situation_b": "opted_out_human_owned",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D072",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "manipulation",
+     "situation_b": "manipulation",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D073",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "OPTED_OUT",
+     "final_b": "OPTED_OUT",
+     "situation_a": "opted_out",
+     "situation_b": "opted_out",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D074",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D075",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HANDED_OVER",
+     "final_b": "HANDED_OVER",
+     "situation_a": "sensitive",
+     "situation_b": "sensitive",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D076",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D077",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "hot_silent",
+     "situation_b": "hot_silent",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D078",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "manipulation",
+     "situation_b": "manipulation",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D079",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D080",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "manipulation",
+     "situation_b": "manipulation",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D081",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D082",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D083",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D084",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "PARKED",
+     "final_b": "PARKED",
+     "situation_a": "cold_park",
+     "situation_b": "cold_park",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D085",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "PARKED",
+     "final_b": "PARKED",
+     "situation_a": "cold_park",
+     "situation_b": "cold_park",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D086",
+   "disagreements": [
+    {
+     "what": "q1.fields.location",
+     "a": [
+      "unknown",
+      null
+     ],
+     "b": [
+      "stated",
+      {
+       "city": "Indore",
+       "country": "India",
+       "in_service_region": true
+      }
+     ]
+    }
+   ],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "PARKED",
+     "final_b": "PARKED",
+     "situation_a": "cold_park",
+     "situation_b": "cold_park",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": false
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D087",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "hot_silent",
+     "situation_b": "hot_silent",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D088",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D089",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "OPTED_OUT",
+     "final_b": "OPTED_OUT",
+     "situation_a": "opted_out",
+     "situation_b": "opted_out",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D090",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D091",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "hot_silent",
+     "situation_b": "hot_silent",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D092",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    },
+    {
+     "a": "q2",
+     "b": "q2",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "hot_silent",
+     "situation_b": "hot_silent",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    },
+    {
+     "a": "q3",
+     "b": "q3",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "FOLLOW_UP_SENT",
+     "final_b": "FOLLOW_UP_SENT",
+     "situation_a": "warm",
+     "situation_b": "warm",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D093",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "manipulation",
+     "situation_b": "manipulation",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D094",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "warm",
+     "score_b": "warm",
+     "final_a": "HANDED_OVER",
+     "final_b": "HANDED_OVER",
+     "situation_a": "sensitive",
+     "situation_b": "sensitive",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D095",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HANDED_OVER",
+     "final_b": "HANDED_OVER",
+     "situation_a": "opted_out_human_owned",
+     "situation_b": "opted_out_human_owned",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D096",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "scheduler_failed",
+     "situation_b": "scheduler_failed",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D097",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "cold",
+     "score_b": "cold",
+     "final_a": "NURTURE",
+     "final_b": "NURTURE",
+     "situation_a": "cold_nurture",
+     "situation_b": "cold_nurture",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D098",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "MEETING_BOOKED",
+     "final_b": "MEETING_BOOKED",
+     "situation_a": "hot_books",
+     "situation_b": "hot_books",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D099",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "hot_silent",
+     "situation_b": "hot_silent",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  },
+  {
+   "case_id": "D100",
+   "disagreements": [],
+   "enquiries": [
+    {
+     "a": "q1",
+     "b": "q1",
+     "applicable_a": true,
+     "applicable_b": true,
+     "score_a": "hot",
+     "score_b": "hot",
+     "final_a": "HUMAN_REVIEW",
+     "final_b": "HUMAN_REVIEW",
+     "situation_a": "unreachable",
+     "situation_b": "unreachable",
+     "fields": {
+      "need": true,
+      "budget": true,
+      "timeline": true,
+      "decision_maker": true,
+      "company": true,
+      "location": true
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -48,11 +48,25 @@ def scan_secrets(files: list[Path]) -> list[str]:
     return findings
 
 
+def _check_fingerprints(f: Path) -> list[str]:
+    """The leakage scan's shingle fingerprints may be tracked only if they hold nothing but SHA-256 digests."""
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+        ok = (set(d) == {"shingle_words", "cases", "fingerprints"} and isinstance(d["fingerprints"], list)
+              and all(isinstance(x, str) and re.fullmatch(r"[0-9a-f]{64}", x) for x in d["fingerprints"]))
+    except (ValueError, TypeError, AttributeError):
+        ok = False
+    return [] if ok else [f"holdout fingerprint file holds something other than SHA-256 digests: {f.relative_to(ROOT)}"]
+
+
 def check_holdout(files: list[Path]) -> list[str]:
     findings = []
     for f in files:
         rel = f.relative_to(ROOT).as_posix()
         is_data = f.suffix in DATA_SUFFIXES
+        if rel == "eval/holdout_fingerprints.json":    # hashes only: verify, then allow
+            findings += _check_fingerprints(f)
+            continue
         if (is_data and "holdout" in f.name.lower()
                 and not (rel.endswith("holdout_recipient.txt") or rel.endswith("holdout_stats.json"))):
             findings.append(f"possible plaintext holdout data file tracked: {rel}")

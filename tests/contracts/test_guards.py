@@ -44,3 +44,17 @@ def test_evaluator_must_not_import_production(tmp_path, monkeypatch):
 def test_production_must_not_reference_eval_data(tmp_path, monkeypatch):
     assert any("evaluation data" in f
                for f in findings(tmp_path, monkeypatch, {"prewise/x.py": "P = 'eval/data/dev.jsonl'\n"}))
+
+
+def test_holdout_fingerprints_are_allowed_only_as_digests(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(guards, "ROOT", tmp_path)
+    f = tmp_path / "eval" / "holdout_fingerprints.json"
+    f.parent.mkdir(parents=True)
+    f.write_text(json.dumps({"shingle_words": 8, "cases": 1, "fingerprints": ["a" * 64]}))
+    assert guards.check_holdout([f]) == []
+    f.write_text(json.dumps({"shingle_words": 8, "cases": 1, "fingerprints": ["a" * 64, "hello world leaked text"]}))
+    assert any("SHA-256" in x for x in guards.check_holdout([f]))
+    other = tmp_path / "eval" / "holdout_labels.json"
+    other.write_text("{}")
+    assert any("plaintext holdout" in x for x in guards.check_holdout([other]))
