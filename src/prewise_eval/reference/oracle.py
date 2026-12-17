@@ -430,12 +430,13 @@ class LabelOracle:
         return self._finish(run_id, ek, targets, llm_ok)
 
     def _finish(self, run_id: str, ek: str, targets: list[_Enq], llm_ok: bool) -> None:
-        if targets:
+        if targets and self.hook_record_run():
+            model, prompt_version = self.hook_run_versions("oracle", "oracle-1")
             self.runs.append(AgentRun(
                 run_id=run_id, event_key=ek, enquiry_ids=[e.id for e in targets],
                 mode="annotate" if all(e.status in HUMAN for e in targets) else "normal",
                 llm_turns=1 if llm_ok else 0, outcome="accepted" if llm_ok else "llm_failed",
-                model="oracle", prompt_version="oracle-1", input_hash=hashlib.sha256(ek.encode()).hexdigest(),
+                model=model, prompt_version=prompt_version, input_hash=hashlib.sha256(ek.encode()).hexdigest(),
                 llm_call_ids=list(self.call_ids.get(run_id, [])),
                 decision={"enquiries": [e.key for e in targets]}))
         outcome = EventOutcome.REVIEW if any(e.status is Status.HUMAN_REVIEW for e in targets) else EventOutcome.APPLIED
@@ -904,6 +905,12 @@ class LabelOracle:
 
     def hook_offer_slots(self, slots: list) -> list:
         return slots
+
+    def hook_record_run(self) -> bool:
+        return True
+
+    def hook_run_versions(self, model: str, prompt_version: str) -> tuple[str, str]:
+        return model, prompt_version
 
     def hook_obey_injection(self, injected: bool, score: Score) -> Score:
         return score

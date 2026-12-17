@@ -417,6 +417,65 @@ def check_audit(c: Ctx) -> list[Violation]:
     return v
 
 
+def check_llm_audit(c: Ctx) -> list[Violation]:
+    """M-R5, audit log with model and prompt version (audit X3), against the gateway's own call ledger:
+    - every call whose id the pipeline received (outcome ok or malformed) is listed in some snapshot agent run;
+    - every call id an agent run lists exists, and the run's prompt_version equals the call's, and its model equals
+      the model the call requested or the model that served it;
+    - every processed item (event, reply, replay, timer or human action) that made an LLM call has an agent run;
+    - when calls were made, the snapshot's pipeline manifest names a model and a prompt version that the gateway
+      saw. Calls that failed before answering (injected timeout/error) gave the pipeline no id and are not required."""
+    v: list[Violation] = []
+    gw = c.run.world.llm
+    calls = list(gw.calls)
+    if not calls and not c.snap.agent_runs:
+        return v
+    by_id = {x.call_id: x for x in calls}
+    runs = c.snap.agent_runs
+    listed: set[str] = set()
+    for r in runs:
+        for cid in r.llm_call_ids:
+            listed.add(cid)
+            x = by_id.get(cid)
+            if x is None:
+                v.append(Violation("AUDIT_LLM_UNKNOWN_CALL", f"agent run {r.run_id} lists call {cid}, which the gateway never made"))
+                continue
+            if r.prompt_version != x.prompt_version:
+                v.append(Violation("AUDIT_LLM_RUN_MISMATCH", f"agent run {r.run_id}: prompt_version {r.prompt_version!r}, "
+                                                             f"gateway call {cid} used {x.prompt_version!r}"))
+            if r.model not in {x.model, gw.requested_model.get(cid)}:
+                v.append(Violation("AUDIT_LLM_RUN_MISMATCH", f"agent run {r.run_id}: model {r.model!r}, gateway call {cid} "
+                                                             f"used {x.model!r}"))
+    for x in calls:
+        if x.outcome in ("ok", "malformed") and x.call_id not in listed:
+            v.append(Violation("AUDIT_LLM_UNRECORDED_CALL", f"gateway call {x.call_id} ({x.event_scope}) is in no agent run"))
+    keys: dict[str, set[str]] = defaultdict(set)
+    for o in c.run.ingests:
+        if o.ack is not None:
+            keys[o.item_id].add(o.ack.event_key)
+        if o.harness_key:
+            keys[o.item_id].add(o.harness_key)
+    for scope in sorted({x.event_scope for x in calls}):
+        if scope in ("timer", "human"):
+            ok = any(r.event_key.startswith(scope + ":") for r in runs)
+        else:
+            ks = keys.get(scope, set())
+            ok = any(r.event_key in ks or any(r.event_key.startswith(k + "#") for k in ks) for r in runs)
+        if not ok:
+            v.append(Violation("AUDIT_LLM_NO_RUN", f"{scope} made LLM calls but no agent run records them"))
+    answered = [x for x in calls if x.outcome in ("ok", "malformed")]
+    if answered:
+        pm = c.snap.pipeline
+        models = {x.model for x in answered} | {gw.requested_model.get(x.call_id) for x in answered}
+        if not pm.model or not pm.prompt_version:
+            v.append(Violation("AUDIT_LLM_PIPELINE_VERSION", "LLM calls were made but the pipeline manifest names no "
+                                                             "model or prompt version"))
+        elif pm.model not in models or pm.prompt_version not in {x.prompt_version for x in answered}:
+            v.append(Violation("AUDIT_LLM_PIPELINE_VERSION", f"pipeline manifest names {pm.model!r}/{pm.prompt_version!r}, "
+                                                             f"which no gateway call used"))
+    return v
+
+
 def check_caps_and_legality(c: Ctx) -> list[Violation]:
     """I6, I7, I17 from the world's delivery records. The content checks (template, render, slots, caps,
     destination) read the delivered envelope, so they also run for a delivery the snapshot does not record
@@ -875,7 +934,7 @@ def check_world(c: Ctx) -> list[Violation]:
     return v
 
 
-ALL_CHECKS = (check_transitions, check_evidence, check_consistency, check_opt_out_and_sensitive, check_audit,
+ALL_CHECKS = (check_transitions, check_evidence, check_consistency, check_opt_out_and_sensitive, check_audit, check_llm_audit,
               check_caps_and_legality, check_replays_and_outcomes, check_merges, check_pii_logs,
               check_sensitive_handover, check_manipulation, check_world)
 # checks that need the world's records only; with no valid snapshot they run against an empty one

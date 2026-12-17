@@ -151,6 +151,7 @@ class LLMGateway:
         self.scope_violations: Ledger[str] = Ledger()
         self.harness_errors: Ledger[str] = Ledger()
         self.unpriced: set[str] = set()
+        self.requested_model: dict[str, str] = {}     # call id -> model named in the request (M-R5 audit check)
 
     def _key_ok(self, key: str) -> bool:
         scope = self.faults.scope
@@ -173,6 +174,7 @@ class LLMGateway:
             raise ValueError("LLM request event_key does not match the item in flight (docs/02 §10.2)")
         call_id = f"llm-{len(self.calls) + 1}"
         model = str(request.body.get("model", "unknown"))
+        self.requested_model[call_id] = model
         mode = self.faults.world_check(FaultComponent.LLM, request.purpose)
 
         def failed(outcome: str) -> None:

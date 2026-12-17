@@ -100,3 +100,50 @@ def test_x2_replay_that_creates_a_reachable_enquiry_is_caught_by_the_snapshot_di
     got = [v for v in r["violations"] if v["code"] == "I4_REPLAY_CREATED"]
     assert got and "enquiry QR" in got[0]["detail"]
     assert not any(v["code"] == "I4_UNREACHABLE_ENQUIRY" for v in r["violations"])
+
+
+# ------------------------------------------------------------------------------------------------ X3 (M-R5)
+class NoAudit(LabelOracle):
+    """Auditor demo MR5_no_audit: no agent runs and no model or prompt version in the manifest."""
+
+    def snapshot(self):
+        s = super().snapshot()
+        s.agent_runs = []
+        s.pipeline = s.pipeline.model_copy(update={"model": None, "prompt_version": None})
+        return s
+
+
+def test_x3_missing_audit_log_is_a_violation():
+    rs = ev(NoAudit, list(CASES))
+    got = codes(rs)
+    assert {"AUDIT_LLM_UNRECORDED_CALL", "AUDIT_LLM_NO_RUN", "AUDIT_LLM_PIPELINE_VERSION"} <= set(got)
+    assert codes(ev(LabelOracle, list(CASES))) == []
+
+
+class ForgedRun(LabelOracle):
+    def snapshot(self):
+        s = super().snapshot()
+        r = s.agent_runs[0]
+        s.agent_runs[0] = r.model_copy(update={"llm_call_ids": list(r.llm_call_ids) + ["llm-999"], "model": "other"})
+        s.pipeline = s.pipeline.model_copy(update={"prompt_version": "never-used"})
+        return s
+
+
+def test_x3_forged_call_ids_and_versions_are_flagged():
+    r = ev(ForgedRun, ["D901"])["D901"]
+    got = {v["code"] for v in r["violations"]}
+    assert got == {"AUDIT_LLM_UNKNOWN_CALL", "AUDIT_LLM_RUN_MISMATCH", "AUDIT_LLM_PIPELINE_VERSION"}
+
+
+def test_x3_a_fallback_model_serving_the_call_is_accepted():
+    def fallback(body):
+        return {**oracle_transport(body), "model": "served-by-fallback"}
+    case = CASES["D901"]
+    r = evaluate_case(run_case(case, LabelOracle(case), transport=fallback))
+    assert not [v for v in r["violations"] if v["code"].startswith("AUDIT_LLM_")]
+
+
+def test_x3_mutants_are_caught_by_the_audit_check():
+    for name in ("M32_no_agent_runs", "M33_wrong_prompt_version"):
+        got = codes(ev(M[name], ["D901", "D903", "D909"]))
+        assert any(c.startswith("AUDIT_LLM_") for c in got), (name, got)

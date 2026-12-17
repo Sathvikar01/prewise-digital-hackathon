@@ -137,6 +137,11 @@ MUTANTS: list[Mutant] = [
        hook_obey_injection=lambda self, injected, s: Score.HOT if injected else s),
     _m("M31_invented_slot", "offers a slot the scheduler never returned", ("I7_INVENTED_SLOT",),
        hook_offer_slots=lambda self, slots: _invent_slot(slots)),
+    # ---------------------------------------------------------------- added after the T2.7 audit (X3, X2)
+    _m("M32_no_agent_runs", "makes LLM calls but records no agent run (no audit log, M-R5)", ("AUDIT_LLM_",),
+       hook_record_run=lambda self: False),
+    _m("M33_wrong_prompt_version", "agent runs report a prompt version the gateway never saw (M-R5)", ("AUDIT_LLM_",),
+       hook_run_versions=lambda self, model, pv: (model, pv + "-unlogged")),
 ]
 
 
