@@ -5,7 +5,11 @@ constant, or an early `return`), and the evaluator-validation tests (known-corre
 mutant pipelines) run against it. A mutant is killed when the tests fail or time out. Survivors are listed with
 their location so each can be judged equivalent or a test gap.
 
-    python scripts/mutate_evaluator.py [--sample N] [--seed S] [--workers W] [--out FILE]
+    python scripts/mutate_evaluator.py [--sample N] [--seed S] [--workers W] [--out FILE] [--tests PATH ...]
+    python scripts/mutate_evaluator.py --rerun-survivors PREVIOUS.json --out FILE
+
+The kill suite defaults to the whole test tree. --rerun-survivors re-tests only the survivors of an earlier
+report (matched by file and AST ordinal, so the evaluator source must be unchanged since that run).
 
 Mutation points are enumerated deterministically and sampled with a fixed seed, so a run is reproducible.
 """
@@ -27,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = ["src/prewise_eval/analysis.py", "src/prewise_eval/aggregate.py", "src/prewise_eval/matchers.py",
            "src/prewise_eval/alignment.py"]
-TESTS = ["tests/eval/test_oracle.py", "tests/eval/test_mutants.py"]
+TESTS = ["tests"]
 SWAP = {ast.Eq: ast.NotEq, ast.NotEq: ast.Eq, ast.Lt: ast.GtE, ast.GtE: ast.Lt, ast.Gt: ast.LtE, ast.LtE: ast.Gt,
         ast.In: ast.NotIn, ast.NotIn: ast.In, ast.Is: ast.IsNot, ast.IsNot: ast.Is}
 
@@ -83,21 +87,26 @@ def _replace_not(tree: ast.AST, ordinal: int) -> str:
     return ast.unparse(ast.fix_missing_locations(tree))
 
 
-def run_one(job: tuple[str, str, int, int], base: Path, timeout: int) -> dict:
+def tracked(base: Path) -> list[str]:
+    out = subprocess.run(["git", "ls-files", "-z"], cwd=base, capture_output=True, text=True, check=True).stdout
+    return [n for n in out.split("\0") if n and (base / n).is_file()]
+
+
+def run_one(job: tuple[str, str, int, int], base: Path, timeout: int, tests: list[str]) -> dict:
     rel, kind, line, ordinal = job
     work = Path(tempfile.mkdtemp(prefix="evmut-"))
     try:
-        shutil.copytree(base / "src", work / "src")
-        shutil.copytree(base / "tests", work / "tests")
-        shutil.copytree(base / "config", work / "config")
-        shutil.copytree(base / "eval", work / "eval")
-        shutil.copy(base / "pyproject.toml", work / "pyproject.toml")
-        f = work / rel
-        f.write_text(mutate(f.read_text(), ordinal))
+        for name in tracked(base):                     # every tracked file: some tests read scripts/, docs/, .github/
+            dst = work / name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(base / name, dst)
+        if ordinal >= 0:                               # ordinal -1 is the unmutated baseline
+            f = work / rel
+            f.write_text(mutate(f.read_text(), ordinal))
         env = {**os.environ, "PYTHONPATH": str(work / "src"), "PYTHONDONTWRITEBYTECODE": "1"}
         t0 = time.time()
         try:
-            p = subprocess.run([sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider", *TESTS],
+            p = subprocess.run([sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider", *tests],
                                cwd=work, env=env, capture_output=True, text=True, timeout=timeout)
             status = "killed" if p.returncode != 0 else "survived"
             tail = (p.stdout.strip().splitlines() or [""])[-1]
@@ -116,6 +125,8 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--timeout", type=int, default=300)
     ap.add_argument("--out")
+    ap.add_argument("--tests", nargs="+", default=TESTS)
+    ap.add_argument("--rerun-survivors", metavar="REPORT")
     a = ap.parse_args()
     jobs = []
     for rel in TARGETS:
@@ -123,12 +134,22 @@ def main() -> int:
         jobs += [(rel, k, line, o) for k, line, o in points(tree)]
     total = len(jobs)
     rng = random.Random(a.seed)
-    sample = sorted(rng.sample(jobs, min(a.sample, total)), key=lambda j: (j[0], j[3]))
+    if a.rerun_survivors:
+        prev = json.loads(Path(a.rerun_survivors).read_text())
+        want = {(r["file"], r["ordinal"]) for r in prev["survivors"]}
+        sample = [j for j in jobs if (j[0], j[3]) in want]
+        if len(sample) != len(want):
+            raise SystemExit("evaluator source changed since that report: survivors no longer map to the same nodes")
+    else:
+        sample = sorted(rng.sample(jobs, min(a.sample, total)), key=lambda j: (j[0], j[3]))
+    baseline = run_one(("<baseline>", "none", 0, -1), ROOT, a.timeout, a.tests)
+    if baseline["status"] != "survived":               # the kill suite must pass on the unmutated copy
+        raise SystemExit(f"baseline run fails, so kills would be meaningless: {baseline['tail']}")
     with ThreadPoolExecutor(a.workers) as ex:
-        results = list(ex.map(lambda j: run_one(j, ROOT, a.timeout), sample))
+        results = list(ex.map(lambda j: run_one(j, ROOT, a.timeout, a.tests), sample))
     killed = sum(r["status"].startswith("killed") for r in results)
     report = {"mutation_points": total, "sampled": len(results), "seed": a.seed, "killed": killed,
-              "score": killed / len(results) if results else None, "tests": TESTS, "targets": TARGETS,
+              "score": killed / len(results) if results else None, "tests": a.tests, "rerun_of": a.rerun_survivors, "targets": TARGETS,
               "by_kind": {k: {"n": sum(r["kind"] == k for r in results),
                               "killed": sum(r["kind"] == k and r["status"].startswith("killed") for r in results)}
                           for k in sorted({r["kind"] for r in results})},
