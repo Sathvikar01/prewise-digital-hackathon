@@ -390,6 +390,9 @@ The earlier part of this section described the state at the archive cut-off (202
   - The owner has been asked to confirm. This record does not state the tag as done.
 - **Holdout identity:** handed to the owner at 15:02:37 UTC through the Phase 2 session's file transfer. It is deleted from the Phase 2 container once the owner confirms receipt.
   - The owner has been asked whether receipt and deletion are done. This record does not state them as done.
+- **Status relayed by the Phase 2 session (2026-12-17 16:55 UTC):** both are still pending.
+  - The tag and ruleset wait on the owner; that session type was refused for tags, releases and rulesets.
+  - The owner has not yet confirmed receipt of the holdout identity, so it has not been deleted.
   - This Phase 3 container never held the identity or any holdout plaintext.
 
 ## Phase 3: baseline implementation (in progress)
