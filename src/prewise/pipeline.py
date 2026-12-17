@@ -8,6 +8,9 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import sqlite3
+import threading
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -80,15 +83,22 @@ class Enq:
 class LeadPipeline:
     """PipelineDriver implementation (prewise_contracts.driver)."""
 
-    def __init__(self, settings: Settings, llm_factory: Callable[[Any], LLMClient]):
+    def __init__(self, settings: Settings, llm_factory: Callable[[Any], LLMClient], db_path: str | None = None):
         self.settings = settings
         self.llm_factory = llm_factory
+        self.db_path = db_path                 # opt-in SQLite persistence (store.py); None keeps the CRM in memory
+        self.store: Any = None
+        self._lock = threading.RLock()         # driver calls are serialised: a webhook delivered twice concurrently
         self.cfg = load_config()
         self.pol = self.cfg.policy
         self.tz = ZoneInfo(self.cfg.business_profile["company"]["timezone"])
 
     # ================================================================== driver protocol
     def reset(self, world: WorldPorts) -> None:
+        with self._lock:
+            self._reset(world)
+
+    def _reset(self, world: WorldPorts) -> None:
         self.w = world
         self.llm = self.llm_factory(world.llm)
         self.agent = Agent(self.settings, self.cfg, self.llm)
@@ -130,8 +140,37 @@ class LeadPipeline:
         self.log_path.write_text("")
         self.trace_dir = Path(world.log_dir) / "runs"
         self.trace_dir.mkdir(parents=True, exist_ok=True)
+        self.session_id = f"s-{self._now():%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:8]}"
+        self.session_started = self._now().isoformat()
+        if self.db_path and self.store is None:
+            from .store import Store
+            self.store = Store(self.db_path)
+        self._persist(None)
+
+    # ---------------------------------------------------------------- persistence (opt-in)
+    def _persist(self, ek: str | None) -> None:
+        """Write the CRM state to the SQLite store after a driver call (one transaction, idempotent upserts).
+        A write that still fails after policy.retries.crm_write retries puts the event key in the error queue; the
+        next successful write carries the whole state, the queued item included."""
+        if self.store is None:
+            return
+        attempts = 1 + self.pol["retries"]["crm_write"]
+        for i in range(attempts):
+            try:
+                return self.store.sync(self.session_id, self.session_started, self.snapshot())
+            except sqlite3.Error as exc:
+                self._log(f"crm persist failed ({i + 1}/{attempts}) for {ek}: {type(exc).__name__}")
+        self.errors.append(QueueItem(event_key=ek, reason="crm_persist_failed", component="crm_write",
+                                     attempts=attempts, at=self._now()))
 
     def ingest(self, source: Source, payload: dict[str, Any], headers: dict[str, str] | None = None) -> IngestAck:
+        with self._lock:
+            ack = self._ingest(source, payload, headers)
+            if ack.accepted:
+                self._persist(ack.event_key)
+            return ack
+
+    def _ingest(self, source: Source, payload: dict[str, Any], headers: dict[str, str] | None = None) -> IngestAck:
         source = Source(source)
         try:
             view = canonical_view(source, payload)
@@ -144,14 +183,15 @@ class LeadPipeline:
                 self._log(f"duplicate {ek}")
                 return IngestAck(accepted=True, event_key=ek, duplicate=True)
         ek = dkey if view.provider_event_id or not any(k == dkey for k, _, _ in self.seen) else f"{dkey}#{len(self.seen)}"
-        self.seen.append((dkey, view, ek))
         try:                                                     # durable store of the event (CRM write)
             self._retry(FaultComponent.CRM_WRITE, lambda: self.w.faults.check(FaultComponent.CRM_WRITE, "ingest"))
         except InjectedFault:
+            # the event was not stored, so it is not marked seen: a later replay of it is processed (exactly once)
             self.errors.append(QueueItem(event_key=ek, reason="crm_write_failed", component="crm_write",
                                          attempts=1 + self.pol["retries"]["crm_write"], at=self._now()))
             self.results.append(EventResult(event_key=ek, outcome=EventOutcome.ERROR_QUEUE))
             return IngestAck(accepted=True, event_key=ek)
+        self.seen.append((dkey, view, ek))
         self._last_in_reply_to = payload.get("in_reply_to") if source is Source.EMAIL_REPLY else None
         backup = self._state_backup()
         sends_before = len(self.outbound)
@@ -168,6 +208,13 @@ class LeadPipeline:
         return IngestAck(accepted=True, event_key=ek)
 
     def advance_to(self, t: datetime) -> None:
+        with self._lock:
+            n = len(self.transitions) + len(self.outbound) + len(self.review)
+            self._advance_to(t)
+            if len(self.transitions) + len(self.outbound) + len(self.review) != n:
+                self._persist(f"timers@{t.isoformat()}")
+
+    def _advance_to(self, t: datetime) -> None:
         due = sorted(x for x in self.timers if x[0] <= t)
         self.timers = [x for x in self.timers if x[0] > t]
         for _, _, name, eid, token in due:
@@ -194,6 +241,11 @@ class LeadPipeline:
         return None
 
     def human_action(self, action: HumanAction) -> None:
+        with self._lock:
+            self._human_action(action)
+            self._persist(f"human:{action.kind.value}:{action.enquiry_id}")
+
+    def _human_action(self, action: HumanAction) -> None:
         e = self.enqs.get(action.enquiry_id)
         if e is None:
             return
@@ -868,6 +920,10 @@ class LeadPipeline:
 
     # ================================================================== snapshot
     def snapshot(self) -> SystemSnapshot:
+        with self._lock:
+            return self._snapshot()
+
+    def _snapshot(self) -> SystemSnapshot:
         enquiries = []
         for e in self.enqs.values():
             readings = {FieldName(n): Reading(status=r["status"], value=r["value"] if r["status"] == "stated" else None,

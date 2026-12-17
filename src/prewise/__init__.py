@@ -13,7 +13,8 @@ Layout:
 - `llm`        the unified, provider-neutral LLM interface with retry and repair;
 - `tools`      the agent's read-only tools; `verifier` the deterministic decision verifier;
 - `agent`      the bounded agent loop; `prompts` the versioned prompt pack;
-- `store`      the in-memory transactional CRM; `pipeline` L0-L3, routing, the executor and the snapshot;
+- `pipeline`   the in-memory transactional CRM, L0-L3, routing, the executor and the snapshot;
+- `store`      opt-in SQLite persistence of the CRM state (PREWISE_DB_PATH), written after every driver call;
 - `driver`     the composition root (`make_pipeline`).
 """
 PIPELINE_NAME = "prewise-lead-agent"

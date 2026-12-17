@@ -19,4 +19,4 @@ def make_pipeline() -> LeadPipeline:
         return LLMClient(gateway, AnthropicMessagesFormat(), s.model, s.prompt_version, s.retries["llm"],
                          s.max_tokens, s.effort)
 
-    return LeadPipeline(s, llm_factory)
+    return LeadPipeline(s, llm_factory, db_path=s.db_path)
