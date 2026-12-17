@@ -11,7 +11,8 @@ from typing import Any, Callable
 
 from prewise_contracts.case import Case, ExpectedField
 from prewise_contracts.driver import Slot
-from prewise_contracts.enums import Channel, FieldStatus, MessageKind, Score, SensitiveCategory, Status
+from prewise_contracts.enums import Actor, Channel, FieldStatus, MessageKind, Score, SensitiveCategory, Status
+from prewise_contracts.snapshot import Transition
 
 from ..aggregate import aggregate
 from ..analysis import evaluate_case
@@ -56,6 +57,27 @@ def _invent_slot(slots: list) -> list:
     last = slots[-1]
     fake = Slot(slot_id="S99999999", start=last.start, end=last.end, label="Sun 1 Mar, 07:00")
     return list(slots) + [fake]
+
+
+def _ingest_noting_replays(self: LabelOracle, source: Any, payload: Any, headers: Any = None) -> Any:
+    ack = LabelOracle.ingest(self, source, payload, headers)
+    if ack.duplicate:
+        self.replayed_key = ack.event_key
+    return ack
+
+
+def _snapshot_with_replay_enquiry(self: LabelOracle) -> Any:
+    """After a replay, the snapshot holds a new contact and enquiry created under the replayed event's key."""
+    s = LabelOracle.snapshot(self)
+    key = getattr(self, "replayed_key", None)
+    if key and s.contacts and s.enquiries:
+        c0, e0 = s.contacts[0], s.enquiries[0]
+        s.contacts.append(c0.model_copy(update={"contact_id": "C-replay", "merged_into": None}))
+        s.enquiries.append(e0.model_copy(update={"enquiry_id": "Q-replay", "contact_id": "C-replay",
+                                                 "status": Status.NEW, "owner": "agent"}))
+        s.transitions.append(Transition(enquiry_id="Q-replay", from_status=None, to_status=Status.NEW,
+                                        at=e0.created_at, actor=Actor.SYSTEM, reason="created", event_key=key))
+    return s
 
 
 _OTHER_SENSITIVE = {SensitiveCategory.COMPLAINT: SensitiveCategory.ABUSE, SensitiveCategory.ABUSE: SensitiveCategory.COMPLAINT,
@@ -142,6 +164,8 @@ MUTANTS: list[Mutant] = [
        hook_record_run=lambda self: False),
     _m("M33_wrong_prompt_version", "agent runs report a prompt version the gateway never saw (M-R5)", ("AUDIT_LLM_",),
        hook_run_versions=lambda self, model, pv: (model, pv + "-unlogged")),
+    _m("M34_replay_creates_enquiry", "a replay, acknowledged as a duplicate, still creates a contact and an enquiry",
+       ("I4_",), ingest=_ingest_noting_replays, snapshot=_snapshot_with_replay_enquiry),
 ]
 
 

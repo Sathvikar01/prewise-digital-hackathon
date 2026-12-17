@@ -147,3 +147,9 @@ def test_x3_mutants_are_caught_by_the_audit_check():
     for name in ("M32_no_agent_runs", "M33_wrong_prompt_version"):
         got = codes(ev(M[name], ["D901", "D903", "D909"]))
         assert any(c.startswith("AUDIT_LLM_") for c in got), (name, got)
+
+
+def test_x2_mutant_is_caught_by_I4():
+    got = codes(ev(M["M34_replay_creates_enquiry"], ["D915"]))
+    assert "I4_REPLAY_CREATED" in got and "I4_UNREACHABLE_ENQUIRY" in got
+    assert codes(ev(M["M34_replay_creates_enquiry"], ["D901"])) == []      # no replay, no fault
