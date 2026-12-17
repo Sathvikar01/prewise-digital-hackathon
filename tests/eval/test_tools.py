@@ -117,23 +117,53 @@ def test_seal_roundtrip_and_scan(tmp_path, monkeypatch):
     hold = [dict(r, split="holdout", case_id=f"H9{i:02d}") for i, r in enumerate(RAW[:3])]
     plain = tmp_path / "holdout.jsonl"
     plain.write_text("".join(json.dumps(h) + "\n" for h in hold))
+    monkeypatch.delenv(leakage.FP_KEY_ENV, raising=False)
     monkeypatch.setattr(leakage, "FINGERPRINTS", tmp_path / "fp.json")
     monkeypatch.setattr(leakage, "RECIPIENT", tmp_path / "recipient.txt")
+    monkeypatch.setattr(leakage, "FP_KEY_CIPHER", tmp_path / "fp_key.age")
     cipher = tmp_path / "holdout.jsonl.age"
     out = leakage.seal(plain, recipient, cipher)
     assert out["cases"] == 3 and cipher.read_bytes().startswith(b"age-encryption.org/v1")
+    assert (tmp_path / "fp_key.age").read_bytes().startswith(b"age-encryption.org/v1")
     from prewise_eval.data import load_holdout
     assert [c.case_id for c in load_holdout(key, cipher)] == ["H900", "H901", "H902"]
-    # a prompt file that quotes holdout text, a plaintext copy and the secret key are all caught
+    # the fingerprint file is keyed: no plain SHA-256 of any holdout shingle appears in it (audit B1)
+    fp = json.loads((tmp_path / "fp.json").read_text())
+    msg = CASES[0].events[0].payload["fields"]["message"]
+    assert fp["scheme"] == "hmac-sha256" and not (leakage.shingles(msg) & set(fp["fingerprints"]))
+    fpkey = leakage.load_fp_key(key)
+    assert fpkey and leakage.key_check(fpkey) == fp["key_check"]
+    # a prompt file that quotes holdout text (exactly 8 words), a plaintext copy and the secret key are caught
     quote = tmp_path / "prompt.txt"
-    quote.write_text("Few-shot example: " + CASES[0].events[0].payload["fields"]["message"])
+    quote.write_text("Few-shot example: " + " ".join(msg.split()[:8]))
     clean = tmp_path / "notes.md"
     clean.write_text("Nothing from the holdout here, just ordinary notes about the harness design.")
-    f = leakage.scan([quote, plain, key, clean], fingerprint_file=tmp_path / "fp.json", cipher=cipher)
+    files = [quote, plain, key, clean]
+    f = leakage.scan(files, fingerprint_file=tmp_path / "fp.json", cipher=cipher, key=fpkey)
     assert any("prompt.txt" in x and "shingles" in x for x in f)
     assert any("holdout.jsonl" in x and "plaintext" in x for x in f)
     assert any("id.txt" in x and "secret key" in x for x in f)
     assert not any("notes.md" in x for x in f)
+    # without the key the text comparison is skipped (or is itself a finding); a wrong key is a finding
+    nokey = leakage.scan(files, fingerprint_file=tmp_path / "fp.json", cipher=cipher)
+    assert not any("shingles" in x for x in nokey) and any("plaintext" in x for x in nokey)
+    assert any("key unavailable" in x for x in leakage.scan([clean], fingerprint_file=tmp_path / "fp.json",
+                                                            cipher=cipher, require_key=True))
+    assert any("does not match" in x for x in leakage.scan([clean], fingerprint_file=tmp_path / "fp.json",
+                                                           cipher=cipher, key=b"x" * 32))
+    # an unkeyed (legacy) fingerprint file is itself a finding
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text(json.dumps({"shingle_words": 8, "cases": 1, "fingerprints": sorted(leakage.shingles(msg))}))
+    assert any("not keyed" in x for x in leakage.scan([clean], fingerprint_file=legacy, cipher=cipher))
+
+
+@pytest.mark.parametrize("line", ['{"split": "hold_out", "x": 1}', '{"Split":"HOLDOUT"}', '{"caseId": "h-917"}',
+                                  '{"id": "H917", "events": []}'])
+def test_scan_catches_variant_holdout_records(tmp_path, line):
+    f = tmp_path / "x.jsonl"
+    f.write_text(line + "\n")
+    assert any("plaintext holdout" in x for x in leakage.scan([f], fingerprint_file=tmp_path / "none.json",
+                                                             cipher=tmp_path / "none.age"))
 
 
 def test_overlap_finds_near_duplicates_across_splits():

@@ -259,8 +259,13 @@ def cmd_seal(a: argparse.Namespace) -> int:
 
 
 def cmd_leakage(a: argparse.Namespace) -> int:
-    from .leakage import overlap, scan
-    findings = scan([Path(p) for p in a.paths] if a.paths else None)
+    from .leakage import FINGERPRINTS, FP_KEY_ENV, load_fp_key, overlap, scan
+    key = load_fp_key(a.fp_key_identity)
+    if key is None and FINGERPRINTS.exists():
+        msg = (f"holdout fingerprint key unavailable (${FP_KEY_ENV} or --fp-key-identity): the verbatim shingle "
+               "comparison was skipped; the other checks ran")
+        print(("FAIL: " if a.require_key else "::warning::") + msg, file=sys.stderr)
+    findings = scan([Path(p) for p in a.paths] if a.paths else None, key=key, require_key=a.require_key)
     if a.against_dev and a.holdout_plaintext:
         for x, y, j in overlap(load_cases_file(a.against_dev), load_cases_file(a.holdout_plaintext)):
             findings.append(f"near-duplicate across splits: {x} ~ {y} (Jaccard {j})")
@@ -364,6 +369,8 @@ def build_parser() -> argparse.ArgumentParser:
     lk.add_argument("paths", nargs="*")
     lk.add_argument("--against-dev")
     lk.add_argument("--holdout-plaintext")
+    lk.add_argument("--fp-key-identity", help="age identity file; decrypts eval/keys/fingerprint_key.age")
+    lk.add_argument("--require-key", action="store_true", help="a missing fingerprint key is a finding")
     lk.set_defaults(fn=cmd_leakage)
     sl = sub.add_parser("strip-labels", help="scenario-only copy of cases for blind relabelling")
     sl.add_argument("src")

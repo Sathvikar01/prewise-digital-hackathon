@@ -54,14 +54,37 @@ def scan_secrets(files: list[Path]) -> list[str]:
 
 
 def _check_fingerprints(f: Path) -> list[str]:
-    """The leakage scan's shingle fingerprints may be tracked only if they hold nothing but SHA-256 digests."""
+    """The leakage scan's shingle fingerprints may be tracked only if they are keyed (HMAC-SHA256, dataset audit
+    B1) and hold nothing but 64-hex digests."""
     try:
-        d = json.loads(f.read_text(encoding="utf-8"))
-        ok = (set(d) == {"shingle_words", "cases", "fingerprints"} and isinstance(d["fingerprints"], list)
+        d = json.loads(f.read_text())
+        ok = (set(d) == {"scheme", "shingle_words", "cases", "key_check", "fingerprints"}
+              and d["scheme"] == "hmac-sha256" and isinstance(d["fingerprints"], list)
+              and isinstance(d["key_check"], str) and re.fullmatch(r"[0-9a-f]{64}", d["key_check"])
               and all(isinstance(x, str) and re.fullmatch(r"[0-9a-f]{64}", x) for x in d["fingerprints"]))
-    except (ValueError, TypeError, AttributeError):
+    except (ValueError, TypeError, KeyError):
         ok = False
-    return [] if ok else [f"holdout fingerprint file holds something other than SHA-256 digests: {f.relative_to(ROOT)}"]
+    return [] if ok else [f"holdout fingerprint file is not keyed HMAC-SHA256 digests only: {f.relative_to(ROOT)}"]
+
+
+EXPOSURE_REASONS = {"fingerprint_inversion", "label_in_history"}
+
+
+def _check_exposure(f: Path) -> list[str]:
+    """eval/holdout_exposure.json may hold only holdout case ids and reason codes (no content, no labels)."""
+    try:
+        d = json.loads(f.read_text())
+        ok = (set(d) <= {"version", "note", "cases"} and isinstance(d["cases"], dict)
+              and all(re.fullmatch(r"H\d{3}", k) and isinstance(v, list) and v and set(v) <= EXPOSURE_REASONS
+                      for k, v in d["cases"].items())
+              and len(str(d.get("note", ""))) <= 600)
+    except (ValueError, TypeError, KeyError):
+        ok = False
+    return [] if ok else [f"holdout exposure list holds something other than case ids and reason codes: {f.relative_to(ROOT)}"]
+
+
+_HOLDOUT_RECORD = [re.compile(r'"(?:case_?id|id)"\s*:\s*"h[\s_-]?\d{3}"', re.I),
+                   re.compile(r'"split"\s*:\s*"hold[\s_-]*out"', re.I)]
 
 
 def check_holdout(files: list[Path]) -> list[str]:
@@ -69,8 +92,11 @@ def check_holdout(files: list[Path]) -> list[str]:
     for f in files:
         rel = f.relative_to(ROOT).as_posix()
         is_data = f.suffix in DATA_SUFFIXES
-        if rel == "eval/holdout_fingerprints.json":    # hashes only: verify, then allow
+        if rel == "eval/holdout_fingerprints.json":    # keyed digests only: verify, then allow
             findings += _check_fingerprints(f)
+            continue
+        if rel == "eval/holdout_exposure.json":        # case ids and reason codes only: verify, then allow
+            findings += _check_exposure(f)
             continue
         if (is_data and "holdout" in f.name.lower()
                 and not (rel.endswith("holdout_recipient.txt") or rel.endswith("holdout_stats.json"))):
@@ -80,7 +106,7 @@ def check_holdout(files: list[Path]) -> list[str]:
                 txt = f.read_text(errors="ignore")
             except OSError:
                 continue
-            if re.search(r'"case_id"\s*:\s*"H\d{3}"', txt) or re.search(r'"split"\s*:\s*"holdout"', txt):
+            if any(r.search(txt) for r in _HOLDOUT_RECORD):
                 findings.append(f"holdout case content in tracked file: {rel}")
     manifest = ROOT / "eval" / "MANIFEST.json"
     cipher = ROOT / "eval" / "data" / "holdout.jsonl.age"
