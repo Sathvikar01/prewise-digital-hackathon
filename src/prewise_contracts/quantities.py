@@ -97,6 +97,23 @@ def _month_point(year: int, month: int, part: str | None) -> date:
     return end_of_month(date(year, month, 1))
 
 
+_UNIT = {"din": "day", "dino": "day", "divas": "day", "hafte": "week", "hafton": "week", "hafta": "week",
+         "aathavde": "week", "mahine": "month", "mahina": "month", "mahino": "month", "mahinyat": "month"}
+# "after Holi", "Diwali ke baad", "Gudi Padwa nantar": a start constraint, not a deadline (labels-1.4.0)
+_AFTER_BEFORE = r"\b(?:after|post)\s+(?:the\s+)?"
+_AFTER_AFTER = r"\s+(?:ke\s+baad|ke\s+bad|ke\s+baad\s+hi|nantar|naantar|pore|er\s+pore|pachhi|pachi)\b"
+
+
+def _after(t: str, name: str) -> bool:
+    return bool(re.search(_AFTER_BEFORE + re.escape(name) + r"\b", t) or re.search(r"\b" + re.escape(name) + _AFTER_AFTER, t))
+
+
+def _start_after(d: date, stated_on: date) -> date | None:
+    """A date the work starts after is a lower bound on the deadline: it supports `later` when far, and says
+    nothing about the deadline when near."""
+    return d if bucket_for_days((d - stated_on).days) is TimelineBucket.LATER else None
+
+
 def resolve_relative(text: str, stated_on: date) -> date | None:
     """Resolve the frozen relative expressions (rubric.yaml timeline_resolution). Returns None when no rule
     applies; the labeller then resolves an explicit calendar date directly."""
@@ -110,6 +127,9 @@ def resolve_relative(text: str, stated_on: date) -> date | None:
         n, unit = m.group(1), m.group(2)
     elif m := re.search(r"\b(?:in|within)\s+(?:a\s+)?(fortnight)\b", t):
         n, unit = "1", "fortnight"
+    elif m := re.search(r"\b(" + _NUM_ALT + r")\s+(din|dino|divas|hafte|hafton|hafta|aathavde|mahine|mahina|mahino|mahinyat|"
+                        r"days?|weeks?|months?)\s+(?:mein|me|mai|mei|madhe|madhye|ke andar|ma|maa|e)\b", t):
+        n, unit = m.group(1), _UNIT.get(m.group(2), m.group(2).rstrip("s"))
     else:
         n = unit = None
     if n is not None:
@@ -155,7 +175,7 @@ def resolve_relative(text: str, stated_on: date) -> date | None:
         return _month_point(base.year, base.month, m.group("part"))
     for name in sorted(DATE_TABLE, key=len, reverse=True):
         if re.search(rf"\b{re.escape(name)}\b", t):
-            return DATE_TABLE[name]
+            return _start_after(DATE_TABLE[name], stated_on) if _after(t, name) else DATE_TABLE[name]
     for name in sorted(_MONTHS, key=len, reverse=True):
         if m := re.search(r"\b(?P<nxt>next\s+)?" + _PART + rf"{name}\b", t):
             if name == "may" and not re.search(r"\b(?:in|by|of|before|early|mid|till|until|end|next)[\s-]+may\b", t):
@@ -164,7 +184,8 @@ def resolve_relative(text: str, stated_on: date) -> date | None:
             year = stated_on.year if month >= stated_on.month else stated_on.year + 1
             if m.group("nxt") and month == stated_on.month:
                 year += 1                         # "next March" said in March: the following year
-            return _month_point(year, month, m.group("part"))
+            d = _month_point(year, month, m.group("part"))
+            return _start_after(d, stated_on) if _after(t, name) else d
     return None
 
 
@@ -175,14 +196,16 @@ def bucket_for_date(target: date, stated_on: date) -> TimelineBucket:
 # ----------------------------------------------------------------------------- money
 _MULT = {"k": 1_000, "thousand": 1_000, "l": 100_000, "lac": 100_000, "lakh": 100_000, "lakhs": 100_000,
          "lacs": 100_000, "cr": 10_000_000, "crore": 10_000_000, "crores": 10_000_000, "m": 1_000_000,
-         "mn": 1_000_000, "million": 1_000_000}
-_CUR = {"₹": "INR", "rs": "INR", "rs.": "INR", "inr": "INR", "$": "USD", "usd": "USD", "€": "EUR", "eur": "EUR",
+         "mn": 1_000_000, "million": 1_000_000, "हज़ार": 1_000, "हजार": 1_000, "लाख": 100_000,
+         "करोड़": 10_000_000, "करोड": 10_000_000}
+_CUR = {"₹": "INR", "rs": "INR", "rs.": "INR", "inr": "INR", "$": "USD", "usd": "USD", "us$": "USD", "s$": "SGD",
+        "a$": "AUD", "€": "EUR", "eur": "EUR",
         "£": "GBP", "gbp": "GBP", "aed": "AED", "dirham": "AED", "dirhams": "AED", "sgd": "SGD", "aud": "AUD"}
-_MULT_RE = r"k|thousand|lakhs?|lacs?|l|crores?|cr|million|mn|m"
+_MULT_RE = r"k|thousand|lakhs?|lacs?|l|crores?|cr|million|mn|m|हज़ार|हजार|लाख|करोड़|करोड"
 _AMOUNT = re.compile(
-    r"(?P<cur>₹|rs\.?|inr|\$|usd|€|eur|£|gbp|aed|sgd|aud)?\s*"
+    r"(?P<cur>₹|rs\.?|inr|us\$|s\$|a\$|\$|usd|€|eur|£|gbp|aed|sgd|aud)?\s*"
     r"(?P<num>\d+(?:[.,]\d+)*)\s*"
-    rf"(?P<mult>{_MULT_RE})?\b\s*"
+    rf"(?P<mult>{_MULT_RE})?(?!\w)\s*"
     r"(?P<cur2>inr|usd|eur|gbp|aed|dirhams?|sgd|aud|rupees?|dollars?|euros?|pounds?)?", re.I)
 _CUR_WORDS = {"rupee": "INR", "rupees": "INR", "dollar": "USD", "dollars": "USD", "euro": "EUR", "euros": "EUR",
               "pound": "GBP", "pounds": "GBP", "dirham": "AED", "dirhams": "AED"}
@@ -250,9 +273,14 @@ _COUNT_NOUNS = re.compile(r"\s*(?:products?|items?|skus?|pages?|screens?|users?|
                           r"employees?|staff|people|members?|students?|visitors?|downloads?|units?|followers?|"
                           r"stores?|outlets?|branches|locations?|sq\.?\s*ft|square|listings?|properties|rooms?|"
                           r"beds?|patients?|subscribers?|leads?|sessions?|hours?|days?|weeks?|months?|years?)\b", re.I)
-_UPTO = re.compile(r"\b(?:up ?to|max(?:imum)?|under|below|not more than|less than)\s*$", re.I)
+_UPTO = re.compile(r"\b(?:up ?to|max(?:imum)?|under|below|not more than|less than|stretch(?: it)?(?: up)? to)\s*$", re.I)
+# "up to" written after the amount (labels-1.4.0): Hindi/Urdu tak, Marathi paryant, Bengali porjonto,
+# Gujarati sudhi, Telugu varaku, Tamil varai, in Latin or native script
+_UPTO_AFTER = re.compile(r"\s*(?:max(?:imum)?|at most|tops|tak|takk|paryant|paryanta|porjonto|parjanta|porjontu|sudhi|varaku|"
+                         r"varai|तक|पर्यंत|পর্যন্ত|સુધી)(?!\w)", re.I)
+_ATLEAST_AFTER = re.compile(r"\s*(?:minimum|at least|or more|or above|and above|se (?:upar|zyada|jyada|adhik))\b", re.I)
 _ATLEAST = re.compile(r"\b(?:at least|min(?:imum)?|above|over|more than)\s*$", re.I)
-_CUR_PREFIX = re.compile(r"(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|aed|sgd|aud)\s*$", re.I)
+_CUR_PREFIX = re.compile(r"(?:₹|rs\.?|inr|(?:us|s|a)?\$|usd|€|eur|£|gbp|aed|sgd|aud)\s*$", re.I)
 
 
 def parse_budget(text: str, cfg: FrozenConfig | None = None) -> tuple[float | None, float | None] | None:
@@ -262,7 +290,8 @@ def parse_budget(text: str, cfg: FrozenConfig | None = None) -> tuple[float | No
         if m.group(0).lower().startswith("between") or not re.match(r"\s*and\b", text[m.end("a"):], re.I):
             mult = _MULT[m.group("mult").lower()]
             prefix = text[:m.start()].lower().rstrip()
-            cur = next((_CUR[c] for c in ("$", "usd", "€", "eur", "£", "gbp", "aed", "sgd", "aud") if prefix.endswith(c)), "INR")
+            cur = next((_CUR[c] for c in ("us$", "s$", "a$", "$", "usd", "€", "eur", "£", "gbp", "aed", "sgd", "aud")
+                        if prefix.endswith(c)), "INR")
             return to_inr(float(m.group("a")) * mult, cur, cfg), to_inr(float(m.group("b")) * mult, cur, cfg)
     matches = _money_matches(text)
     if not matches:
@@ -287,10 +316,10 @@ def parse_budget(text: str, cfg: FrozenConfig | None = None) -> tuple[float | No
     before = _CUR_PREFIX.sub("", text[:m.start("num")]).rstrip()
     after = text[m.end("num"):m.end("num") + 12]
     tail = text[m.end():m.end() + 14]
-    if _UPTO.search(before) or re.match(r"\s*(?:max(?:imum)?|at most|tops)\b", tail, re.I):
+    if _UPTO.search(before) or _UPTO_AFTER.match(tail):
         return None, a
     if (_ATLEAST.search(before) or re.match(rf"\s*(?:{_MULT_RE})?\s*\+", after, re.I)
-            or re.match(r"\s*(?:minimum|at least|or more)\b", tail, re.I)):
+            or _ATLEAST_AFTER.match(tail)):
         return a, None
     return a, a
 

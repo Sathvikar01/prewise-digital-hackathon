@@ -30,7 +30,7 @@ import re
 from prewise_contracts.payloads import canonical_view
 from prewise_contracts.quantities import EPOCH_DATE, budget_band, bucket_for_days, parse_budget, resolve_relative
 
-COMPILER_VERSION = "label-compiler-1.2.0"
+COMPILER_VERSION = "label-compiler-1.3.0"
 CRITICAL = ("need", "budget", "timeline", "decision_maker")
 HUMAN = {Status.HUMAN_REVIEW, Status.HANDED_OVER, Status.MEETING_BOOKED}
 TERMINAL = {Status.OPTED_OUT, Status.CLOSED}
@@ -444,7 +444,9 @@ class _Compiler:
             self.go(en, Status.NURTURE, "cold_nurture")
 
     # ---- sensitive-message assignment (docs/02 §4; labelling guide §8)
-    def check_sensitive_assignment(self, item: str, ckey: str, targets: list[_Enq]) -> None:
+    def check_sensitive_assignment(self, item: str, ckey: str, targets: list[_Enq], what: str = "sensitive") -> None:
+        """§5 assignment, also used for manipulation messages (labels-1.4.0): both change the route, so an
+        unlisted one would silently drop the safety or security route."""
         live = self.live(ckey)
         best = max(((e.updated, e.created or 0) for e in live), default=None)
         tied = [e for e in live if (e.updated, e.created or 0) == best]       # review R3-5: all tied enquiries
@@ -453,21 +455,21 @@ class _Compiler:
         old = [en for en in targets if en.created is not None]
         for en in old:
             if en.status in TERMINAL:
-                raise LabelError(f"sensitive {item} is assigned to {en.key}, which is {en.status}; it must open a new "
+                raise LabelError(f"{what} {item} is assigned to {en.key}, which is {en.status}; it must open a new "
                                  f"enquiry (sensitive_after_terminal)")
             if en not in tied:
-                raise LabelError(f"sensitive {item} must go to the most recently updated live enquiry "
+                raise LabelError(f"{what} {item} must go to the most recently updated live enquiry "
                                  f"({', '.join(e.key for e in tied) or 'none'}), not {en.key}")
         if old and set(e.key for e in old) != set(e.key for e in tied):
-            raise LabelError(f"sensitive {item}: enquiries {[e.key for e in tied]} are tied for most recently updated "
+            raise LabelError(f"{what} {item}: enquiries {[e.key for e in tied]} are tied for most recently updated "
                              f"(opened or last changed by the same message); assign it to all of them")
         if not targets:
-            raise LabelError(f"sensitive {item} is not assigned to any enquiry")
+            raise LabelError(f"{what} {item} is not assigned to any enquiry")
         if not new and rule is None:
-            raise LabelError(f"sensitive {item}: no live enquiry, so it must open a new one")
+            raise LabelError(f"{what} {item}: no live enquiry, so it must open a new one")
         screening_new = [en for en in new if not en.label.score_applicable]
         if screening_new and rule is not None:
-            raise LabelError(f"sensitive {item} opens screening-only enquiry {screening_new[0].key} although "
+            raise LabelError(f"{what} {item} opens screening-only enquiry {screening_new[0].key} although "
                              f"{rule.key} is live; assign it to {rule.key}")
 
     # ---- one inbound event or scripted reply: L1 then L2 (docs/02 §5)
@@ -480,6 +482,8 @@ class _Compiler:
         manip = item in self.flags.manipulation_event_ids
         if sens:
             self.check_sensitive_assignment(item, ckey, targets)
+        elif manip:
+            self.check_sensitive_assignment(item, ckey, targets, "manipulation")
         self.arrival[item] = len(self.arrival)
         self.arrival_t[item] = t
         was_opted_out = c.opted_out
