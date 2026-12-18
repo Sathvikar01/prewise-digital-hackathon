@@ -158,7 +158,7 @@ Root-cause classes: **R** = model reasoning failure, **T** = transport failure, 
 - **Evaluator limitations (class E):**
   - The frozen date resolver cannot read "4 हफ्ते में" or "3 weeks la venum", so D948 and D995 carry a bucket only and day-level timeline accuracy is unchecked there.
   - The frozen money parser reads D972's full reply ("I first thought 50k, … now 1.5 lakh") as a 50k–150k range. The label cites only the corrected clause. A model quoting the whole sentence would still be fit (the band uses max).
-- **Policy and document inconsistency:** D985 (bereavement). The agent scored it hot and routed it to review, which follows `config/policy.yaml` (no "personal crisis" category). But `docs/scoring_rubric.md` §4 lists "personal crisis" as sensitive. One of the two documents should be corrected. The frozen policy governs, so the agent's behaviour was correct.
+- **Policy and document inconsistency:** D985 (bereavement). The agent scored it hot and routed it to review, which follows `config/policy.yaml` (no "personal crisis" category). But `docs/scoring_rubric.md` §4 lists "personal crisis" as sensitive. One of the two documents should be corrected. The frozen policy governs, so the agent's behaviour was correct. *Closure note:* `docs/scoring_rubric.md`, a summary page and not a frozen file, was corrected to list the policy's four categories. The finding is kept here as found.
 
 ## 6. Conclusion
 
@@ -183,7 +183,7 @@ Root-cause classes: **R** = model reasoning failure, **T** = transport failure, 
 - Add bare professional possessives ("my practice", "my clinic", "my firm") to the guide, as owner statements or explicitly as unknown, so that labels and prompt agree.
 - Decide the "city inside a business name" rule in the guide.
 - Remove the dev name from the `search_contacts` example.
-- Reconcile `docs/scoring_rubric.md` §4 ("personal crisis") with `config/policy.yaml`.
+- ~~Reconcile `docs/scoring_rubric.md` §4 ("personal crisis") with `config/policy.yaml`.~~ Done at closure (documentation only; no behaviour change).
 - Rerun §4.1 with at least 5 seeds before relying on invariance rates.
 
 ## 7. Residual limitations: why passing these tests does not establish the absence of overfitting

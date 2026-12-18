@@ -1,6 +1,6 @@
-# Development summary: Phase 0 to Phase 5
+# Development summary: Phase 0 to Phase 6 (development concluded)
 
-This is the narrative record of the project from Phase 0 through Phase 2, in chronological order. Every statement comes from a primary record:
+This is the narrative record of the project from Phase 0 through Phase 6 and the final closure, in chronological order. Every statement comes from a primary record:
 - the verbatim archives in [`docs/logs/archive/`](archive/README.md);
 - the committed Phase 2 logs in [`docs/logs/phase2/`](phase2/);
 - the design documents `docs/00` to `docs/03`;
@@ -21,6 +21,9 @@ Where a record does not exist, this document says so. Times are UTC.
 | 0 | **Unavailable** (earlier session) | **Unavailable** | **Unavailable** | `docs/00_problem_analysis.md`, `docs/source/assignment_brief.md`, commit `9b166d3` |
 | 1 | **Unavailable** (earlier session). The only outcome on record is "Phase 1 is conditionally approved" (Phase 2 prompt) | **Unavailable** | **Unavailable**; the review of revision 1 is summarised in docs/01 §9 | `docs/01_architecture_and_dag.md`, commit `9b166d3` |
 | 2 | 4 prompts, verbatim (P1 to P4) | 318 text entries, verbatim | 30 launches and 8 follow-ups, verbatim; 11 subagent transcripts deleted (holdout content), all of their final reports preserved | `docs/02`, `docs/03`, `docs/logs/phase2/*`, 101 commits after `9b166d3`, PRs #1 to #5 |
+| 3 | Verbatim, in [archive/phase3/user_prompts.md](archive/phase3/user_prompts.md) (relayed by the Phase 2 orchestrator session) | Not archived separately; the outcomes are in git and in the Phase 3 section below | 1 subagent (independent code review), in [archive/phase3/subagents.md](archive/phase3/subagents.md) | PR #6, `docs/04_phase3_baseline.md` |
+| 4–5 | 1 prompt, verbatim (P5-1), in [archive/phase4/user_prompts.md](archive/phase4/user_prompts.md) | Verbatim, in [archive/phase4/agent_responses.md](archive/phase4/agent_responses.md) | 4 research-track subagents, verbatim, in [archive/phase4/subagents.md](archive/phase4/subagents.md) | PR #7, `docs/logs/phase4/*`, `docs/eval/archive/*` |
+| 6 and closure | 2 prompts, verbatim (P6-1, P6-2), in [archive/phase6/user_prompts.md](archive/phase6/user_prompts.md) | Verbatim, in [archive/phase6/agent_responses.md](archive/phase6/agent_responses.md) | 2 reviewers (blind label review, PR review), verbatim, in [archive/phase6/subagents.md](archive/phase6/subagents.md) | PRs #8 and #9, `docs/logs/phase6/*`, `docs/eval/archive/p6-*` |
 
 ---
 
@@ -591,3 +594,78 @@ Branch: `claude/intelligent-maxwell-f02vot`, from `main` at `1dc1b69` (PR #7 mer
 | D-P6-4 | Concurrency of 3 + 3 + 2 workers | Phase 4 showed CLI failures at about 34 concurrent processes; this phase stayed at 8 or fewer |
 
 **Independent PR review** ([docs/logs/phase6/pr_review.md](phase6/pr_review.md)): no blocking issue; freeze and archived numbers confirmed. Twelve should-fix items (a wrong case count, base cases counted in the invariance rate, overclaims about stability, identity dependence and field classes, latency taken from one repeat) and the test-hygiene nits were corrected in the follow-up commit; the corrected invariance rate is 9/10.
+
+## Closure: approval of Phase 6 and conclusion of development
+
+**Prompt:** P6-2 on 2026-12-18 ([archive/phase6/user_prompts.md](archive/phase6/user_prompts.md)). The owner approved the Phase 6 analysis, asked for PR #8 to be merged, and asked for the deliverables, records and reproducibility to be verified. It forbade further optimisation, changes to production behaviour, holdout access and new experiments. **No model was called during closure.**
+
+### Steps
+1. **PR #8 merged.** CI was green on head `8fd931d`: both the frozen `ci` job and the `pipeline` job passed, on push and on pull request. The merge commit is **`1034368`**. The working branch restarted from it.
+2. **Deliverable documents updated to separate the three evaluation tiers:** development (tuned on, optimistic), diagnostic (not tuned on, same author family) and protected holdout (not run). Updated files:
+   - `README.md`: results block.
+   - `docs/evaluation_report.md`: tier note, new §4a, §9 convention overfitting, §10 total spend.
+   - `docs/reflection.md` and `docs/ai_assistance.md`: Phase 6 rows.
+   - No document claims the absence of overfitting.
+3. **Retained as found:**
+   - every Phase 6 negative finding (D942, the 15 field misreadings and their post-hoc classes);
+   - the dev name in the tool description;
+   - all 10 ambiguous labels and all limitations.
+4. **One documentation correction.** `docs/scoring_rubric.md` listed "personal crisis" as a sensitive category. The frozen `config/policy.yaml` has four categories and the prompt never mentions personal crisis. The summary page now matches the policy. The page is not in the freeze manifest and the change does not affect behaviour; the finding stays in the Phase 6 report with a closure note.
+5. **Verification.** Offline only, no model:
+
+| Check | Result |
+|---|---|
+| Production freeze | `git diff 9d0e94a -- src config` empty; `prewise-eval manifest check` OK (manifest `07ec81cbed65`) |
+| Guards / leakage scan | 0 findings / 0 findings (the keyed holdout shingle comparison needs the owner's key and was skipped, as in CI) |
+| Labels | dev 110, red team 40, invariance 5, generalisation 33, metamorphic 21, identity swap 12: `compile-labels --check` 0 changed; dev `validate-data` 0 problems |
+| Evaluator self-test | `selftest` on fixtures passes. `selftest --cases eval/data/dev.jsonl --gate oracle` passes with 0 oracle violations; as recorded since Phase 2, dev never triggers mutants M16 (caps) and M21 (address suppression), which the fixtures kill |
+| Tests | frozen evaluator suite and 96 pipeline tests pass |
+| Reproducibility | `apps/demo.py --transport replay:docs/demo/demo_cassette.jsonl` reproduces `docs/demo/demo_run_report.md` exactly, apart from the transport label and output paths |
+| Documentation links | 46 relative Markdown links in the non-archive docs resolve. Every code-formatted repository path in the README, evaluation report, PRD, reflection, disclosure, recording guide, workflow diagram, rubric and Phase 6 report exists |
+| Repository access | `Sathvikar01/prewise-digital-hackathon` is **public**; the default branch is `main` |
+
+6. **Mandatory deliverables:**
+
+| Deliverable | Status |
+|---|---|
+| Public repository with reproducible setup | Public. README quick start; `requirements.lock`; offline demo replay verified |
+| README: architecture, assumptions, execution, rationale | Present |
+| Workflow diagram | `docs/workflow_diagram.md` and PNGs in `docs/assets/` |
+| Versioned prompt pack and schemas | `docs/prompt_pack/` (v1.0–v1.3, v2-compact) |
+| One-page scoring rubric | `docs/scoring_rubric.md` |
+| Evaluation report: metrics, comparison, failure analysis | `docs/evaluation_report.md`, plus `docs/generalisation_and_overfitting.md` |
+| Mini PRD, reflection | `docs/prd.md`, `docs/reflection.md` |
+| Demo-ready workflow (Hot, Warm, Cold, adversarial) | `apps/demo.py`, recorded run `docs/demo/demo_run_report.md`, `docs/demo/RECORDING.md` |
+| AI assistance disclosure | `docs/ai_assistance.md` |
+| Demo video | **Not recorded:** human-only |
+| Holdout result | **Not run:** human-only (the owner holds the key) |
+
+### Total measured expenditure
+
+| Item | USD |
+|---|---|
+| Phases 3–5 evaluation runs (40 unique runs to the final measurement) | 112.46 |
+| Final model comparison (sonnet, haiku) | 3.69 |
+| v1.3 demo recording | 0.28 |
+| Phase 6 diagnostics (generalisation 2.47, metamorphic 1.16, identity swap 1.31) | 4.95 |
+| **Metered total** | **121.38** |
+| Unmetered (track 1 single-message diagnostics, two early demo recordings) | about 0.55 |
+
+The development agents' own token usage (main sessions and subagents in every phase) is not metered by the harness and is not included. Phases 0–2 made no paid model calls through the harness.
+
+### Remaining human-only actions
+1. **Run the protected holdout once**, with an API key, in a controlled environment. The command is in `docs/evaluation_report.md` §8. Publish the result next to the dev and diagnostic numbers, and do not use it for tuning.
+2. **Record the 3–5 minute demo video** from `docs/demo/RECORDING.md`, and add its link to the README.
+3. **Submit the assignment:** repository URL, video link and any form fields, before the 18 December 2026 deadline.
+4. *Optional:* create the immutable tag `eval-harness-1.3.0` and a branch-protection ruleset. Both were refused to the agent by the proxy; the frozen reference is SHA `932ff6c` and manifest `07ec81cbed65`.
+
+### Decisions (closure)
+
+| Id | Decision | Rationale |
+|---|---|---|
+| D-C1 | Merge PR #8 with a merge commit | Matches PRs #1–#7. CI green on the exact head SHA, passed to the merge call |
+| D-C2 | Correct `docs/scoring_rubric.md` to the frozen policy's categories; keep the finding | The summary page must match the source of truth. Documentation only |
+| D-C3 | Report three tiers separately everywhere results appear | Owner instruction; prevents diagnostic or dev numbers being read as holdout estimates |
+| D-C4 | No further runs, reviews by model, or prompt changes | Owner instruction; development concluded |
+
+**Development is concluded.** The production configuration is still `9d0e94a` (opus-5-5, effort low, prompt-v1.3, τ 0.60, θ 0.25) on harness `harness-1.3.0`.

@@ -8,7 +8,15 @@ An agentic lead-automation workflow for a small Indian technology-services busin
 - **Humans:** sensitive, manipulated, low-confidence and failed cases go to a human queue.
 
 <!-- RESULTS:START -->
-**Development evaluation (110 synthetic multi-event cases / 118 leads, frozen harness, final configuration, 2 identical repeats):** 99.2 % classification accuracy [97.4, 100], **hot recall 97.6 %** (the one miss is an injected 3× LLM outage, routed to a human; hot capture 100 %), fields 99.2 %, routing 100 % preferred / 0 % forbidden, 0 invariant violations, 0 messages to opted-out leads, 0 actions or score changes from prompt injection, 10/10 injected faults recovered. Cost $0.041 per lead; 8.0 s p50 / 11.4 s p95 per inbound event. Dev was used for tuning, so these figures are optimistic. The 50-case holdout is still to be run by the owner. Details: [`docs/evaluation_report.md`](docs/evaluation_report.md).
+Results come from three separate evaluation tiers. They must not be pooled or substituted for one another:
+
+| Tier | Data | Used for tuning? | Final-configuration result (`9d0e94a`, opus-5-5, effort low, prompt-v1.3) |
+|---|---|---|---|
+| **1. Development** | 110 synthetic multi-event cases / 118 leads (`eval/data/dev.jsonl`), 2 identical repeats | **Yes** (Phase 4 prompt rules were written against its failures), so these figures are **optimistic** | 99.2 % accuracy [97.4, 100], **hot recall 97.6 %** (the one miss is an injected 3× LLM outage routed to a human; hot capture 100 %), fields 99.2 %, routing 100 % preferred / 0 % forbidden, 0 invariant violations, 0 messages to opted-out leads, 0 injection-driven actions or score changes, 10/10 injected faults recovered. $0.041 per lead; 8.0 s p50 / 11.4 s p95 per inbound event |
+| **2. Diagnostic** (not tuned on; written by the same AI author family, so not independent) | Red team 40 cases (Phase 4); Phase 6: generalisation 33, metamorphic 21, dev identity swap 12; 2 repeats in Phase 6 | No | Red team: 100 % accuracy and routing, 0 violations. Generalisation: 100 % accuracy and hot recall, fields **96.4 %**, routing 100 % / 0 % forbidden. Metamorphic: invariance **9/10**, counterfactual 9/9; one possessive paraphrase ("is my practice") turned a hot lead warm. Identity swap: 12/12 unchanged |
+| **3. Protected holdout** | 50 sealed cases (`eval/data/holdout.jsonl.age`) | No | **Not run.** Only the owner holds the key. This is the only unbiased estimate |
+
+**No claim of absence of overfitting is made.** Phase 6 found no case-level memorisation but did find mild overfitting to dev *labelling conventions* at reading boundaries (possessives, a city inside a business name). Details: [`docs/evaluation_report.md`](docs/evaluation_report.md) and [`docs/generalisation_and_overfitting.md`](docs/generalisation_and_overfitting.md).
 <!-- RESULTS:END -->
 
 | Deliverable | Where |
