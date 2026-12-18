@@ -2,12 +2,13 @@
 markdown (runs/demo/demo_report.md, docs/evaluation_report.md) and assets; only styling and navigation helpers are added."""
 import re
 import sys
+import os
 from pathlib import Path
 
 import markdown
 
 HERE = Path(__file__).resolve().parent
-REPO = Path("/home/user/prewise-digital-hackathon")
+REPO = Path(os.environ.get("PREWISE_REPO", Path(__file__).resolve().parents[4]))
 PAGES = HERE / "pages"
 PAGES.mkdir(exist_ok=True)
 

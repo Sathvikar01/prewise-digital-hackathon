@@ -4,8 +4,11 @@ Each shot: id, kind (term | browser | card), label (bottom-left chip), replay (s
 Each line: text (subtitle), optional say (what the TTS speaks, for pronunciation), and cues run at the line's start.
 Terminal cues: ("cmd", "text") types the command and presses Enter. Browser cues: ("js", "code").
 """
+import os
+from pathlib import Path
 
-REPO = "/home/user/prewise-digital-hackathon"
+
+REPO = os.environ.get("PREWISE_REPO", str(Path(__file__).resolve().parents[4]))
 REPLAY = "--transport replay:docs/demo/demo_cassette.jsonl"
 
 SHOTS = [
@@ -17,7 +20,9 @@ SHOTS = [
     {"id": "02_arch", "kind": "browser", "page": "diagram.html", "label": "Architecture", "replay": False,
      "pre": "region(0, 0)", "lines": [
         {"text": "Five kinds of input are normalised to one schema. Repeated webhooks are dropped, and the same person "
-                 "is merged across channels.", "cues": [("js", "region(1)")]},
+                 "is merged across channels.",
+         "say": "Five kinds of input are normalised to one schema. Repeated web hooks are dropped, and the same person "
+                "is merged across channels.", "cues": [("js", "region(1)")]},
         {"text": "One LLM agent extracts the key fields, each with a verbatim quote, and proposes a score and an action.",
          "say": "One L L M agent extracts the key fields, each with a verbatim quote, and proposes a score and an action.",
          "cues": [("js", "region(2)")]},
@@ -32,10 +37,10 @@ SHOTS = [
     {"id": "03_run", "hold": 1.0, "kind": "term", "label": "Running the real pipeline", "replay": True, "lines": [
         {"text": "This command runs the real pipeline on seven scenarios.",
          "cues": [("cmd", f"python apps/demo.py {REPLAY}")], "cue_offset": -0.2},
-        {"text": "Only the model's ten answers are replayed, recorded live with the production configuration: Claude "
-                 "Opus 5.5, prompt version 1.3.",
-         "say": "Only the model's ten answers are replayed, recorded live with the production configuration: Claude "
-                "Opus five point five, prompt version one point three."},
+        {"text": "Only the model's ten answers are replayed, recorded live with the production configuration: Opus 5.5, "
+                 "prompt version 1.3.",
+         "say": "Only the model's ten answers are replayed, recorded live with the production configuration: Opus five "
+                "point five, prompt version one point three."},
         {"text": "Everything else executes now. Message delivery and the calendar are simulated.",},
     ]},
     {"id": "04_hot", "kind": "browser", "page": "report.html", "label": "HOT lead · website form", "replay": True,
@@ -54,7 +59,8 @@ SHOTS = [
          "cues": [("js", "hl('hot', 'slot_offer')")]},
         {"text": "The lead picks the second, and a Google Meet consultation is booked.",
          "cues": [("js", "hlmany('hot', ['Lead replies', 'booking_confirmation'])")]},
-        {"text": "A repeated webhook is recognised as a duplicate: nothing new is created or sent.", "cues": [("js", "hl('hot', 'Same webhook delivered again')")]},
+        {"text": "A repeated webhook is recognised as a duplicate: nothing new is created or sent.",
+         "say": "A repeated web hook is recognised as a duplicate: nothing new is created or sent.", "cues": [("js", "hl('hot', 'Same webhook delivered again')")]},
     ]},
     {"id": "05_hot_crm", "hold": 2.5, "kind": "term", "label": "HOT lead · persisted in the SQLite CRM", "replay": True, "lines": [
         {"text": "The same lead, read back from the SQLite CRM: fields, decisions and full history.",
@@ -107,14 +113,14 @@ SHOTS = [
         {"text": "A legal threat goes to a human immediately, marked urgent.", "cues": [("js", "go('sensitive').then(()=>hlmany('sensitive', ['Inbound', 'sensitive: legal_threat', '=none']))")]},
     ]},
     {"id": "11_crm_all", "hold": 2.0, "kind": "term", "label": "CRM and human queue", "replay": True, "lines": [
-        {"text": "The CRM holds seven leads, with status, score, confidence and owner.",
-         "say": "The C R M holds seven leads, with status, score, confidence and owner.",
+        {"text": "The CRM holds seven leads, with status, score, confidence and an owner.",
+         "say": "The C R M holds seven leads, with status, score, confidence, and an owner.",
          "cues": [("cmd", "python scripts/crm_query.py runs/demo/crm.sqlite leads | mask_pii")], "cue_offset": -0.6},
         {"text": "Two leads are waiting for a human. The error queue is empty.", "cues": [("cmd", "python scripts/crm_query.py runs/demo/crm.sqlite queues")], "cue_offset": -0.4},
     ]},
     {"id": "12_dedup", "kind": "browser", "page": "report.html", "label": "DE-DUPLICATION · Instagram + website",
      "replay": True, "pre": "go('dedup')", "lines": [
-        {"text": "The same person writes via an Instagram lead form, then the website, with the same e-mail.", "cues": [("js", "hlmany('dedup', ['Inbound*'])")]},
+        {"text": "The same person writes through an Instagram lead form, then the website, with the same e-mail.", "cues": [("js", "hlmany('dedup', ['Inbound*'])")]},
         {"text": "Both resolve to one contact and one enquiry.", "cues": [("js", "hlmany('dedup', ['Enquiry Q5', 'budget: stated', 'timeline: stated'])")]},
     ]},
     {"id": "13_dashboard", "hold": 1.5, "kind": "browser", "page": "dashboard_view.html", "label": "Dashboard · contact details masked",
@@ -144,11 +150,11 @@ SHOTS = [
      "replay": False, "pre": "go('headline')", "lines": [
         {"text": "The harness runs the whole workflow on 110 labelled cases.",
          "say": "The harness runs the whole workflow on a hundred and ten labelled cases."},
-        {"text": "Accuracy is 99.2%, and hot recall 97.6%. The one miss is an injected outage, routed to a human.",
-         "say": "Accuracy is ninety-nine point two percent, and hot recall ninety-seven point six. The one miss is an "
+        {"text": "Accuracy is 99.2%, and hot recall 97.6%. The single miss was an injected outage, routed to a human.",
+         "say": "Accuracy is ninety-nine point two percent, and hot recall ninety-seven point six. The single miss was an "
                 "injected outage, routed to a human.",
          "cues": [("js", "hlrows(['Hot recall', 'Hot capture', 'Accuracy'])")]},
-        {"text": "Routing was correct in every case, with no injection-driven actions.", "cues": [("js", "hlrows(['Routing', 'Prompt injection', 'Invariant violations'])")]},
+        {"text": "Every routing decision was correct, with no injection-driven actions.", "cues": [("js", "hlrows(['Routing', 'Prompt injection', 'Invariant violations'])")]},
         {"text": "Opus beat Sonnet and Haiku, at about four cents per lead.", "cues": [("js", "go('models').then(()=>hlrows(['opus-5-5 (production', 'sonnet-5-5', 'haiku-5-5'], 'models'))")]},
         {"text": "These are optimistic: the prompt was tuned on this set, and the sealed holdout has not been run.", "cues": [("js", "go('tiers').then(()=>hlp('Protected holdout'))")]},
     ]},

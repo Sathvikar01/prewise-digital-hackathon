@@ -10,7 +10,10 @@ from script import SHOTS  # noqa: E402
 
 CLIPS, SEG = HERE / "clips", HERE / "segments"
 SEG.mkdir(exist_ok=True)
-timing = json.loads((HERE / "timing.json").read_text())
+import os
+TIMING = os.environ.get("VIDEO_TIMING", "timing.json")
+AUDIO = os.environ.get("VIDEO_AUDIO", "audio")
+timing = json.loads((HERE / TIMING).read_text())
 FADE = 0.25
 
 
@@ -28,7 +31,7 @@ def main(out: Path) -> None:
     for sh in SHOTS:
         tm = timing[sh["id"]]
         dur = tm["dur"]
-        audio = HERE / "audio" / f"{sh['id']}.wav"
+        audio = HERE / AUDIO / f"{sh['id']}.wav"
         seg = SEG / f"{sh['id']}.mp4"
         vf_fade = f"fade=t=in:st=0:d={FADE},fade=t=out:st={dur - FADE:.3f}:d={FADE}"
         if sh["kind"] == "card":

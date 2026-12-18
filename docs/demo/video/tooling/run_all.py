@@ -2,13 +2,14 @@
 import json
 import subprocess
 import sys
+import os
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from script import SHOTS  # noqa: E402
 
-REPO = "/home/user/prewise-digital-hackathon"
+REPO = os.environ.get("PREWISE_REPO", str(Path(__file__).resolve().parents[4]))
 PAGES = HERE / "pages"
 CLIPS = HERE / "clips"
 CLIPS.mkdir(exist_ok=True)

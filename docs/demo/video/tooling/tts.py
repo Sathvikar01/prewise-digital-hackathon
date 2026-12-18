@@ -1,4 +1,5 @@
 """Synthesise narration per line with Piper and lay out each shot's audio track. Writes audio/<shot>.wav + timing.json."""
+import os
 import json
 import subprocess
 import sys
@@ -8,11 +9,12 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+WORK = Path(os.environ.get("VIDEO_WORKDIR", HERE.parent))  # holds voices/, ttsenv/, appenv/
 sys.path.insert(0, str(HERE))
 from script import SHOTS  # noqa: E402
 
-VOICE = HERE.parent / "voices" / "en_US-lessac-high.onnx"
-PIPER = HERE.parent / "ttsenv" / "bin" / "piper"
+VOICE = WORK / "voices" / "en_US-lessac-high.onnx"  # first cut only; the published narration is from revoice.py (ljspeech)
+PIPER = WORK / "ttsenv" / "bin" / "piper"
 LEAD, GAP, TAIL = 0.4, 0.35, 0.8
 SR = 22050
 

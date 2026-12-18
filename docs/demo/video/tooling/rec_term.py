@@ -5,10 +5,12 @@ import re
 import subprocess
 import sys
 import time
+import os
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = "/home/user/prewise-digital-hackathon"
+WORK = Path(os.environ.get("VIDEO_WORKDIR", HERE.parent))  # holds voices/, ttsenv/, appenv/
+REPO = os.environ.get("PREWISE_REPO", str(Path(__file__).resolve().parents[4]))
 DISPLAY = ":91"
 TM = ["tmux", "-L", "demo"]
 
@@ -25,7 +27,7 @@ def setup() -> None:
         time.sleep(1)
     rc = HERE / "term_rc.sh"
     rc.write_text(f"""cd {REPO}
-export PATH={HERE.parent}/appenv/bin:$PATH PYTHONPATH=src:scripts
+export PATH={WORK}/appenv/bin:$PATH PYTHONPATH=src:scripts
 mask_pii() {{ python {HERE}/mask_pii.py; }}
 PS1='\\[\\e[1;38;5;114m\\]prewise\\[\\e[0m\\] \\[\\e[38;5;245m\\]~/prewise-digital-hackathon\\[\\e[0m\\] $ '
 """)
