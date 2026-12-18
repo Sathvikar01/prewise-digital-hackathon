@@ -19,9 +19,9 @@ The production Lead Agent calls Claude (default `claude-opus-5-5`, effort `low`,
 - **The evaluation cannot be graded by the system it tests.** The harness, labels and configs were frozen (hashes in `eval/MANIFEST.json`) before any production code ran. CI checks the manifest on every push. No production or research agent may modify `src/prewise_eval`, `src/prewise_contracts`, `config/*.yaml` (except tunables), `tests/` or `eval/`.
 - **Holdout isolation.** The holdout set is age-encrypted. The owner holds the identity, and it was never present in the optimisation sessions. Every research subagent was told it must not access holdout data. Holdout results, once run, may not be used for tuning.
 - **Independent review.** Labels were relabelled blind by separate subagents, disagreements were resolved on record, and the harness was audited and mutation-tested. Research results were re-measured by the integrating agent before merge.
-- **No fabricated results.** Every number in the reports comes from a committed `results.json` under `docs/eval/archive/`. Anything not measured, including the holdout and a recorded demo video, is stated as not done.
+- **No fabricated results.** Every number in the reports comes from a committed `results.json` under `docs/eval/archive/`. Anything not measured, including the holdout, is stated as not done.
 
 ## What a human should verify before relying on this
 - The owner should run the holdout evaluation (the command is in `docs/evaluation_report.md`).
-- The owner should record the demo video (`docs/demo/RECORDING.md`).
+- The owner should watch the demo video (`docs/demo/video/`) before submitting it. An AI agent recorded and edited it in this container: the application runs on model replay from the recorded production-config run, and the narration is synthetic speech (Piper TTS, public-domain LJSpeech voice). Both are disclosed in the video and in `docs/demo/video/README.md`.
 - Before any production pilot, review the templates and business profile for brand voice and legal wording.
