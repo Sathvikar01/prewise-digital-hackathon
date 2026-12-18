@@ -1,0 +1,17 @@
+{
+  "prompt_version": "prompt-v1.2",
+  "model_default": "claude-opus-5-5",
+  "effort_default": "low",
+  "config_versions": {
+    "business_profile": "bp-1.0.0",
+    "rubric": "rubric-1.6.0",
+    "policy": "policy-1.2.0",
+    "templates": "templates-1.0.0",
+    "transitions": "transitions-1.0.0"
+  },
+  "sha256": {
+    "system_prompt.md": "b52d5c346b23cd937ab037479712fcfd263eb7f7635955d41cd4767ab9534ba7",
+    "tools.json": "289cece3dd488d432b05dbb002e86fef34aeb17cf0af7062b8a01ef8b6d1c412",
+    "decision_schema.json": "59b09769007fa4ea74a7c9be61a9798ce32e391ed4c2e3795da667c5904c7764"
+  }
+}

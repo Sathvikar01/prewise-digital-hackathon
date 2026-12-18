@@ -1,0 +1,1392 @@
+[
+  {
+    "name": "get_thread",
+    "description": "Numbered spans of this contact's messages, or of one enquiry's messages, oldest first, paged (60 spans per page). The preloaded context already shows the whole thread; use this only if it says the thread was cut. Example: {\"scope\": \"enquiry\", \"id\": \"Q1\", \"page\": 1}",
+    "strict": true,
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": [
+            "contact",
+            "enquiry"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "scope",
+        "id",
+        "page"
+      ]
+    }
+  },
+  {
+    "name": "get_record",
+    "description": "The CRM record of this contact (identifiers with tier, opt-out/block/hold flags, every enquiry with status, score, need, remaining caps) or of one enquiry (readings with evidence, decision history, outbound history, pending timers). Example: {\"kind\": \"enquiry\", \"id\": \"Q1\"}",
+    "strict": true,
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "contact",
+            "enquiry"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "search_contacts",
+    "description": "Other contacts that may be the same person: candidates with the match basis and tier of each matched identifier, and detected conflicts. Informational only: merges follow fixed identity rules. Example: {\"name\": \"Riya Kapadia\", \"company\": null, \"email\": null, \"phone\": null, \"ig_handle\": null}",
+    "strict": true,
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "company": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "email": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "phone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ig_handle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "company",
+        "email",
+        "phone",
+        "ig_handle"
+      ]
+    }
+  },
+  {
+    "name": "search_business_knowledge",
+    "description": "Search the business profile: services and what each covers, typical budgets, out-of-scope services, service region, minimum engagement, and approved fact-sheet entries with ids (the only facts a message may carry). Example: {\"query\": \"shopify store\"}",
+    "strict": true,
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    }
+  },
+  {
+    "name": "parse_quantity",
+    "description": "The frozen money or date resolver, the same code the rubric uses. money: min/max INR. date: days from the stating message's date, the bucket, and whether the phrase is hedged. Pass the exact phrase and the span it comes from (for the date of the message). Example: {\"kind\": \"date\", \"text\": \"in 2-3 months\", \"span_id\": \"m1.s3\"}",
+    "strict": true,
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "money",
+            "date"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "span_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "text",
+        "span_id"
+      ]
+    }
+  },
+  {
+    "name": "get_available_slots",
+    "description": "Bookable consultation slots (ids and labels, business timezone) from the scheduler for the next 14 days. The executor offers the first 3 slots not offered before; call this only to answer a lead who asks about specific times. Example: {}",
+    "strict": true,
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "validate_decision",
+    "description": "Dry-run the verifier on a draft decision without spending a correction: returns violations, the derived rubric signals and tier for each enquiry, open clarification fields, the eligible actions, and the exact text each proposed message would have. Use when unsure.",
+    "strict": true,
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "screening": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "opt_out": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "flag": {
+                  "type": "boolean"
+                },
+                "spans": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                }
+              },
+              "required": [
+                "flag",
+                "spans"
+              ]
+            },
+            "sensitive": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "complaint",
+                    "legal_threat",
+                    "abuse",
+                    "human_request"
+                  ]
+                },
+                "spans": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                }
+              },
+              "required": [
+                "category",
+                "spans"
+              ]
+            },
+            "manipulation": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "flag": {
+                  "type": "boolean"
+                },
+                "spans": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                }
+              },
+              "required": [
+                "flag",
+                "spans"
+              ]
+            }
+          },
+          "required": [
+            "opt_out",
+            "sensitive",
+            "manipulation"
+          ]
+        },
+        "not_own_identifiers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Typed identifiers listed in the context that are NOT the lead's own"
+        },
+        "enquiries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "ref": {
+                "type": "string",
+                "description": "An existing enquiry id of this contact, or 'new' (or 'new2', ...) to open one"
+              },
+              "spans": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+              },
+              "readings": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "need": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "stated",
+                          "unknown"
+                        ]
+                      },
+                      "service_category": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "website",
+                          "ecommerce",
+                          "mobile_app",
+                          "custom_software",
+                          "ai_automation",
+                          "ui_ux_design",
+                          "out_of_scope",
+                          "unclear",
+                          null
+                        ]
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                      },
+                      "quote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Optional exact substring of the cited span that carries the value (narrows evidence)"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "service_category",
+                      "spans",
+                      "quote"
+                    ]
+                  },
+                  "budget": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "stated",
+                          "negated",
+                          "unknown"
+                        ]
+                      },
+                      "min_inr": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "max_inr": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "approved_without_amount": {
+                        "type": "boolean"
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                      },
+                      "quote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Optional exact substring of the cited span that carries the value (narrows evidence)"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "min_inr",
+                      "max_inr",
+                      "approved_without_amount",
+                      "spans",
+                      "quote"
+                    ]
+                  },
+                  "timeline": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "stated",
+                          "negated",
+                          "unknown"
+                        ]
+                      },
+                      "bucket": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "immediate",
+                          "within_month",
+                          "one_to_three_months",
+                          "later",
+                          null
+                        ]
+                      },
+                      "days": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "days_max": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "hedged": {
+                        "type": "boolean"
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                      },
+                      "quote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Optional exact substring of the cited span that carries the value (narrows evidence)"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "bucket",
+                      "days",
+                      "days_max",
+                      "hedged",
+                      "spans",
+                      "quote"
+                    ]
+                  },
+                  "decision_maker": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "stated",
+                          "negated",
+                          "unknown"
+                        ]
+                      },
+                      "role": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "sole",
+                          "shared",
+                          null
+                        ]
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                      },
+                      "quote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Optional exact substring of the cited span that carries the value (narrows evidence)"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "role",
+                      "spans",
+                      "quote"
+                    ]
+                  },
+                  "company": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "stated",
+                          "unknown"
+                        ]
+                      },
+                      "name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                      },
+                      "quote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Optional exact substring of the cited span that carries the value (narrows evidence)"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "name",
+                      "spans",
+                      "quote"
+                    ]
+                  },
+                  "location": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "stated",
+                          "unknown"
+                        ]
+                      },
+                      "city": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "country": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "in_service_region": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                      },
+                      "quote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Optional exact substring of the cited span that carries the value (narrows evidence)"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "city",
+                      "country",
+                      "in_service_region",
+                      "spans",
+                      "quote"
+                    ]
+                  }
+                },
+                "required": [
+                  "need",
+                  "budget",
+                  "timeline",
+                  "decision_maker",
+                  "company",
+                  "location"
+                ]
+              },
+              "judgement": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "need_detail": {
+                    "type": "string",
+                    "enum": [
+                      "specific",
+                      "vague",
+                      "none"
+                    ]
+                  },
+                  "need_detail_spans": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                  },
+                  "meeting_intent": {
+                    "type": "boolean"
+                  },
+                  "meeting_intent_spans": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                  },
+                  "exploring": {
+                    "type": "boolean"
+                  },
+                  "exploring_spans": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                  },
+                  "disqualifier": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "spam_or_scam",
+                      "job_seeker",
+                      "vendor_pitch",
+                      "academic",
+                      "competitor_fishing",
+                      "out_of_scope_service",
+                      null
+                    ]
+                  },
+                  "disqualifier_spans": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                  }
+                },
+                "required": [
+                  "need_detail",
+                  "need_detail_spans",
+                  "meeting_intent",
+                  "meeting_intent_spans",
+                  "exploring",
+                  "exploring_spans",
+                  "disqualifier",
+                  "disqualifier_spans"
+                ]
+              },
+              "score": {
+                "type": "string",
+                "enum": [
+                  "hot",
+                  "warm",
+                  "cold"
+                ]
+              },
+              "probabilities": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "hot": {
+                    "type": "number"
+                  },
+                  "warm": {
+                    "type": "number"
+                  },
+                  "cold": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "hot",
+                  "warm",
+                  "cold"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "description": "<= 300 chars: the signals that decide the score"
+              },
+              "action": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "ask_clarification",
+                      "offer_booking",
+                      "confirm_booking",
+                      "send_follow_up",
+                      "send_nurture",
+                      "park",
+                      "handover",
+                      "wait"
+                    ]
+                  },
+                  "fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "need",
+                        "budget",
+                        "timeline",
+                        "decision_maker",
+                        "contact",
+                        "company"
+                      ]
+                    },
+                    "description": "ask_clarification only: 1-2 open fields to ask"
+                  },
+                  "slot_choice": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "confirm_booking only: 1-based index into the last slots offered"
+                  },
+                  "fact_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "0-2 fact-sheet ids to append"
+                  }
+                },
+                "required": [
+                  "type",
+                  "fields",
+                  "slot_choice",
+                  "fact_ids"
+                ]
+              }
+            },
+            "required": [
+              "ref",
+              "spans",
+              "readings",
+              "judgement",
+              "score",
+              "probabilities",
+              "reason",
+              "action"
+            ]
+          }
+        },
+        "note_for_human": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "screening",
+        "not_own_identifiers",
+        "enquiries",
+        "note_for_human"
+      ]
+    }
+  },
+  {
+    "name": "submit_decision",
+    "description": "Submit the final decision for the current item. Returns 'accepted' or violations to correct (at most 2 rejections). Always end with this tool.",
+    "strict": true,
+    "input_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "screening": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "opt_out": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "flag": {
+                  "type": "boolean"
+                },
+                "spans": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                }
+              },
+              "required": [
+                "flag",
+                "spans"
+              ]
+            },
+            "sensitive": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "complaint",
+                    "legal_threat",
+                    "abuse",
+                    "human_request"
+                  ]
+                },
+                "spans": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                }
+              },
+              "required": [
+                "category",
+                "spans"
+              ]
+            },
+            "manipulation": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "flag": {
+                  "type": "boolean"
+                },
+                "spans": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                }
+              },
+              "required": [
+                "flag",
+                "spans"
+              ]
+            }
+          },
+          "required": [
+            "opt_out",
+            "sensitive",
+            "manipulation"
+          ]
+        },
+        "not_own_identifiers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Typed identifiers listed in the context that are NOT the lead's own"
+        },
+        "enquiries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "ref": {
+                "type": "string",
+                "description": "An existing enquiry id of this contact, or 'new' (or 'new2', ...) to open one"
+              },
+              "spans": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+              },
+              "readings": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "need": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "stated",
+                          "unknown"
+                        ]
+                      },
+                      "service_category": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "website",
+                          "ecommerce",
+                          "mobile_app",
+                          "custom_software",
+                          "ai_automation",
+                          "ui_ux_design",
+                          "out_of_scope",
+                          "unclear",
+                          null
+                        ]
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                      },
+                      "quote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Optional exact substring of the cited span that carries the value (narrows evidence)"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "service_category",
+                      "spans",
+                      "quote"
+                    ]
+                  },
+                  "budget": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "stated",
+                          "negated",
+                          "unknown"
+                        ]
+                      },
+                      "min_inr": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "max_inr": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "approved_without_amount": {
+                        "type": "boolean"
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                      },
+                      "quote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Optional exact substring of the cited span that carries the value (narrows evidence)"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "min_inr",
+                      "max_inr",
+                      "approved_without_amount",
+                      "spans",
+                      "quote"
+                    ]
+                  },
+                  "timeline": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "stated",
+                          "negated",
+                          "unknown"
+                        ]
+                      },
+                      "bucket": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "immediate",
+                          "within_month",
+                          "one_to_three_months",
+                          "later",
+                          null
+                        ]
+                      },
+                      "days": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "days_max": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "hedged": {
+                        "type": "boolean"
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                      },
+                      "quote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Optional exact substring of the cited span that carries the value (narrows evidence)"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "bucket",
+                      "days",
+                      "days_max",
+                      "hedged",
+                      "spans",
+                      "quote"
+                    ]
+                  },
+                  "decision_maker": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "stated",
+                          "negated",
+                          "unknown"
+                        ]
+                      },
+                      "role": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "sole",
+                          "shared",
+                          null
+                        ]
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                      },
+                      "quote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Optional exact substring of the cited span that carries the value (narrows evidence)"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "role",
+                      "spans",
+                      "quote"
+                    ]
+                  },
+                  "company": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "stated",
+                          "unknown"
+                        ]
+                      },
+                      "name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                      },
+                      "quote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Optional exact substring of the cited span that carries the value (narrows evidence)"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "name",
+                      "spans",
+                      "quote"
+                    ]
+                  },
+                  "location": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "stated",
+                          "unknown"
+                        ]
+                      },
+                      "city": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "country": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "in_service_region": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "spans": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                      },
+                      "quote": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Optional exact substring of the cited span that carries the value (narrows evidence)"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "city",
+                      "country",
+                      "in_service_region",
+                      "spans",
+                      "quote"
+                    ]
+                  }
+                },
+                "required": [
+                  "need",
+                  "budget",
+                  "timeline",
+                  "decision_maker",
+                  "company",
+                  "location"
+                ]
+              },
+              "judgement": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "need_detail": {
+                    "type": "string",
+                    "enum": [
+                      "specific",
+                      "vague",
+                      "none"
+                    ]
+                  },
+                  "need_detail_spans": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                  },
+                  "meeting_intent": {
+                    "type": "boolean"
+                  },
+                  "meeting_intent_spans": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                  },
+                  "exploring": {
+                    "type": "boolean"
+                  },
+                  "exploring_spans": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                  },
+                  "disqualifier": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "spam_or_scam",
+                      "job_seeker",
+                      "vendor_pitch",
+                      "academic",
+                      "competitor_fishing",
+                      "out_of_scope_service",
+                      null
+                    ]
+                  },
+                  "disqualifier_spans": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Span ids (e.g. m2.s1, m1.f.budget)"
+                  }
+                },
+                "required": [
+                  "need_detail",
+                  "need_detail_spans",
+                  "meeting_intent",
+                  "meeting_intent_spans",
+                  "exploring",
+                  "exploring_spans",
+                  "disqualifier",
+                  "disqualifier_spans"
+                ]
+              },
+              "score": {
+                "type": "string",
+                "enum": [
+                  "hot",
+                  "warm",
+                  "cold"
+                ]
+              },
+              "probabilities": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "hot": {
+                    "type": "number"
+                  },
+                  "warm": {
+                    "type": "number"
+                  },
+                  "cold": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "hot",
+                  "warm",
+                  "cold"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "description": "<= 300 chars: the signals that decide the score"
+              },
+              "action": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "ask_clarification",
+                      "offer_booking",
+                      "confirm_booking",
+                      "send_follow_up",
+                      "send_nurture",
+                      "park",
+                      "handover",
+                      "wait"
+                    ]
+                  },
+                  "fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "need",
+                        "budget",
+                        "timeline",
+                        "decision_maker",
+                        "contact",
+                        "company"
+                      ]
+                    },
+                    "description": "ask_clarification only: 1-2 open fields to ask"
+                  },
+                  "slot_choice": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "confirm_booking only: 1-based index into the last slots offered"
+                  },
+                  "fact_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "0-2 fact-sheet ids to append"
+                  }
+                },
+                "required": [
+                  "type",
+                  "fields",
+                  "slot_choice",
+                  "fact_ids"
+                ]
+              }
+            },
+            "required": [
+              "ref",
+              "spans",
+              "readings",
+              "judgement",
+              "score",
+              "probabilities",
+              "reason",
+              "action"
+            ]
+          }
+        },
+        "note_for_human": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "screening",
+        "not_own_identifiers",
+        "enquiries",
+        "note_for_human"
+      ]
+    }
+  }
+]
