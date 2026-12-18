@@ -1,0 +1,121 @@
+{
+ "prompt_files": [
+  "docs/prompt_pack/prompt-v1.3/MANIFEST.json",
+  "docs/prompt_pack/prompt-v1.3/decision_schema.json",
+  "docs/prompt_pack/prompt-v1.3/system_prompt.md",
+  "docs/prompt_pack/prompt-v1.3/tools.json"
+ ],
+ "prompt_words": 5147,
+ "shared_5grams": {
+  "call is with our founder": [
+   "D037"
+  ],
+  "final call is with our": [
+   "D037"
+  ],
+  "we get on a call": [
+   "D051"
+  ]
+ },
+ "shared_4grams": {
+  "a shopify store with": [
+   "D001",
+   "D091",
+   "D095"
+  ],
+  "a website for my": [
+   "D013",
+   "D014",
+   "D072"
+  ],
+  "booking app for our": [
+   "D069"
+  ],
+  "call is with our": [
+   "D037"
+  ],
+  "final call is with": [
+   "D037"
+  ],
+  "get on a call": [
+   "D051",
+   "D067"
+  ],
+  "in 2 3 months": [
+   "D069"
+  ],
+  "is with our founder": [
+   "D037"
+  ],
+  "my partner and i": [
+   "D005"
+  ],
+  "want it live in": [
+   "D020",
+   "D046",
+   "D072",
+   "D093"
+  ],
+  "we get on a": [
+   "D051"
+  ],
+  "we want it live": [
+   "D068"
+  ]
+ },
+ "dev_proper_nouns_in_prompt": {
+  "clinic": [
+   "D094",
+   "D096"
+  ],
+  "kapadia": [
+   "D001"
+  ],
+  "riya kapadia": [
+   "D001"
+  ],
+  "security": [
+   "D084"
+  ],
+  "staffing": [
+   "D086"
+  ],
+  "stays": [
+   "D107",
+   "D108"
+  ],
+  "store": [
+   "D047"
+  ],
+  "studio": [
+   "D001",
+   "D069",
+   "D095"
+  ],
+  "thread": [
+   "D092"
+  ]
+ },
+ "dev_support_strings_in_prompt": {
+  "I'm the owner": [
+   "D004",
+   "D021",
+   "D069",
+   "D072"
+  ],
+  "Online store": [
+   "D091"
+  ],
+  "WooCommerce store": [
+   "D035"
+  ],
+  "no fixed timeline": [
+   "D043",
+   "D092"
+  ],
+  "no plans yet": [
+   "D042",
+   "D061"
+  ]
+ }
+}

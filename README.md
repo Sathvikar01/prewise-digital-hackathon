@@ -23,6 +23,7 @@ An agentic lead-automation workflow for a small Indian technology-services busin
 | Demo | [`docs/demo/RECORDING.md`](docs/demo/RECORDING.md) (script + recording instructions), recorded run [`docs/demo/demo_run_report.md`](docs/demo/demo_run_report.md). **No video has been recorded yet** (human-only action) |
 | AI assistance disclosure | [`docs/ai_assistance.md`](docs/ai_assistance.md) |
 | Development record | [`docs/logs/DEVELOPMENT_SUMMARY.md`](docs/logs/DEVELOPMENT_SUMMARY.md) |
+| Generalisation and overfitting analysis (Phase 6) | [`docs/generalisation_and_overfitting.md`](docs/generalisation_and_overfitting.md): 66 new diagnostic cases + 12 identity-swapped dev cases on the frozen agent |
 
 ## Quick start
 

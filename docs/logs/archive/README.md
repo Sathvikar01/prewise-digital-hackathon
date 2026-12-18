@@ -9,6 +9,7 @@ This archive holds the primary records behind [`docs/logs/DEVELOPMENT_SUMMARY.md
 | 2 | [phase2/agent_responses.md](phase2/agent_responses.md) | Every text response the main agent wrote, in order, plus its one question to the user (F10). Short progress notes are included. |
 | 2 | [phase2/subagents.md](phase2/subagents.md) | Every subagent launch (30) and every follow-up instruction sent to a running or finished subagent (8). Each entry has the full prompt and the final response. |
 | 2 (other records) | [`docs/logs/phase2/`](../phase2/) | The development log with traceability and chronology, the architecture reviews, the code review, the audits, re-audits and re-checks, the resolutions, the label review and the final verification. These were written and committed during Phase 2. |
+| 6 | [phase6/user_prompts.md](phase6/user_prompts.md), [phase6/agent_responses.md](phase6/agent_responses.md), [phase6/subagents.md](phase6/subagents.md) | Phase 6 (generalisation and overfitting): the owner prompt verbatim, the main agent's text responses up to the archive time, and the independent label reviewer's prompt and report. Produced by `scripts/archive_session.py --out docs/logs/archive/phase6` with the e-mail redaction; tool outputs are not archived (their effects are in git and `docs/eval/archive/p6-*`). |
 
 ## Sources and method
 

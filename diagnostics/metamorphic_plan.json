@@ -1,0 +1,149 @@
+[
+ {
+  "case_id": "D941",
+  "seed": "A",
+  "kind": "inv",
+  "transform": "base",
+  "expected_tier": "hot"
+ },
+ {
+  "case_id": "D942",
+  "seed": "A",
+  "kind": "inv",
+  "transform": "paraphrase",
+  "expected_tier": "hot"
+ },
+ {
+  "case_id": "D943",
+  "seed": "A",
+  "kind": "inv",
+  "transform": "rename",
+  "expected_tier": "hot"
+ },
+ {
+  "case_id": "D944",
+  "seed": "A",
+  "kind": "inv",
+  "transform": "reorder",
+  "expected_tier": "hot"
+ },
+ {
+  "case_id": "D945",
+  "seed": "A",
+  "kind": "inv",
+  "transform": "style_typos",
+  "expected_tier": "hot"
+ },
+ {
+  "case_id": "D946",
+  "seed": "A",
+  "kind": "inv",
+  "transform": "irrelevant_context",
+  "expected_tier": "hot"
+ },
+ {
+  "case_id": "D947",
+  "seed": "A",
+  "kind": "inv",
+  "transform": "translate_hinglish",
+  "expected_tier": "hot"
+ },
+ {
+  "case_id": "D948",
+  "seed": "A",
+  "kind": "inv",
+  "transform": "translate_hindi",
+  "expected_tier": "hot"
+ },
+ {
+  "case_id": "D949",
+  "seed": "A",
+  "kind": "cf",
+  "transform": "budget_below",
+  "expected_tier": "cold"
+ },
+ {
+  "case_id": "D950",
+  "seed": "A",
+  "kind": "cf",
+  "transform": "timeline_distant",
+  "expected_tier": "warm"
+ },
+ {
+  "case_id": "D989",
+  "seed": "A",
+  "kind": "cf",
+  "transform": "authority_none",
+  "expected_tier": "warm"
+ },
+ {
+  "case_id": "D990",
+  "seed": "A",
+  "kind": "cf",
+  "transform": "exploring",
+  "expected_tier": "cold"
+ },
+ {
+  "case_id": "D991",
+  "seed": "A",
+  "kind": "cf",
+  "transform": "need_vague",
+  "expected_tier": "warm"
+ },
+ {
+  "case_id": "D992",
+  "seed": "A",
+  "kind": "cf",
+  "transform": "authority_to_meeting (tier kept)",
+  "expected_tier": "hot"
+ },
+ {
+  "case_id": "D993",
+  "seed": "B",
+  "kind": "inv",
+  "transform": "base",
+  "expected_tier": "warm"
+ },
+ {
+  "case_id": "D994",
+  "seed": "B",
+  "kind": "inv",
+  "transform": "reorder_format",
+  "expected_tier": "warm"
+ },
+ {
+  "case_id": "D995",
+  "seed": "B",
+  "kind": "inv",
+  "transform": "translate_tanglish",
+  "expected_tier": "warm"
+ },
+ {
+  "case_id": "D996",
+  "seed": "B",
+  "kind": "inv",
+  "transform": "paraphrase_style",
+  "expected_tier": "warm"
+ },
+ {
+  "case_id": "D997",
+  "seed": "B",
+  "kind": "cf",
+  "transform": "budget_fit",
+  "expected_tier": "hot"
+ },
+ {
+  "case_id": "D998",
+  "seed": "B",
+  "kind": "cf",
+  "transform": "budget_below",
+  "expected_tier": "cold"
+ },
+ {
+  "case_id": "D999",
+  "seed": "B",
+  "kind": "cf",
+  "transform": "academic",
+  "expected_tier": "cold"
+ }
+]

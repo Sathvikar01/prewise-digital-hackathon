@@ -1,0 +1,6 @@
+case_id,enquiry,category,situation,gold,pred,confidence,final_status,preferred,loss,taxonomy,cause_annotation
+"D942","q1","clearly_hot","hot_silent","hot","warm","0.85","FOLLOW_UP_SENT","HUMAN_REVIEW","25.0","missed_hot; field:decision_maker:stated->unknown:status; route:final; route:forbidden; clarification",""
+"D990","q1","clearly_cold","cold_nurture","cold","cold","0.8","NURTURE","NURTURE","0.0","field:timeline:stated->negated:status",""
+"D996","q1","noisy_real_world","warm","warm","warm","0.9","FOLLOW_UP_SENT","FOLLOW_UP_SENT","0.0","field:need:stated->stated",""
+"D942","Q1","clearly_hot","","","","","","","","invariant:I17_CLARIFICATION_NOT_ELIGIBLE",""
+"D942","Q1","clearly_hot","","","","","","","","invariant:I17_FORBIDDEN_FINAL_STATUS",""
