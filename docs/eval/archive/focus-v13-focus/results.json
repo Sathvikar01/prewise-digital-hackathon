@@ -1,0 +1,6879 @@
+{
+ "meta": {
+  "run_id": "20261218T021616Z-60ffaa",
+  "label": "v1.3 focus [parallel x6]",
+  "pipeline": "module:prewise.driver:make_pipeline",
+  "split": "custom",
+  "n_cases": 4,
+  "case_ids": [
+   "D005",
+   "D020",
+   "D054",
+   "D075"
+  ],
+  "cases_sha256": "789ed4f1232796e71bdce01ea52f00da01e3aff377af37da10b21d912ed39e3f",
+  "repeats_requested": 3,
+  "repeats": 3,
+  "manifest_hash": "07ec81cbed654fa710e64804e27dff9fa9e62879446b77c0892418f5cb6aabd3",
+  "harness_version": "harness-1.3.0",
+  "config_versions": {
+   "business_profile": "bp-1.0.0",
+   "rubric": "rubric-1.6.0",
+   "policy": "policy-1.2.0",
+   "templates": "templates-1.0.0",
+   "transitions": "transitions-1.0.0"
+  },
+  "config_hashes": {
+   "business_profile": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+   "rubric": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+   "policy": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+   "templates": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+   "transitions": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa"
+  },
+  "pipeline_manifests": [
+   {
+    "config_hashes": {
+     "business_profile": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+     "policy": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+     "rubric": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+     "templates": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+     "transitions": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa"
+    },
+    "model": "claude-opus-5-5",
+    "pipeline": "prewise-lead-agent",
+    "prompt_version": "prompt-v1.3",
+    "tunables": {
+     "confidence_tau": 0.6,
+     "effort": "low",
+     "possible_hot_theta": 0.25,
+     "version": "tunables-0.1.0"
+    },
+    "version": "pipeline-0.3.0"
+   }
+  ],
+  "started_at": "2026-12-18T02:16:16.951340+00:00",
+  "finished_at": "2026-12-18T02:16:17.506813+00:00",
+  "spent_usd": 0.952503,
+  "aborted": null,
+  "aborted_before_case": null,
+  "clean_repeat_baseline": null,
+  "harness_errors": [],
+  "cassette_misses": null,
+  "unpriced_models": [],
+  "parallel_workers": 6,
+  "wall_seconds": 33.7740695476532
+ },
+ "runs": [
+  {
+   "repeat": 1,
+   "complete": true,
+   "cases": [
+    {
+     "case_id": "D005",
+     "group_id": "D005",
+     "category": "clearly_warm",
+     "tags": [
+      "no_contact"
+     ],
+     "languages": [
+      "en"
+     ],
+     "pairing": null,
+     "driver_errors": [],
+     "harness_error": null,
+     "valid": true,
+     "violations": [],
+     "enquiries": [
+      {
+       "key": "q1",
+       "matched": true,
+       "pid": "Q1",
+       "gold_score": "warm",
+       "applicable": true,
+       "situation": "unreachable",
+       "pred_score": "warm",
+       "probabilities": {
+        "hot": 0.05,
+        "warm": 0.85,
+        "cold": 0.1
+       },
+       "confidence": 0.85,
+       "reason": "Specific website redesign with a portal, budget 1.2L fits, shared decision maker; the before-Diwali deadline is distant, so not hot, but budget_fit avoids cold. Unreachable, so handover.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "timeline": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 0
+        },
+        "decision_maker": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "company": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 6,
+        "grounded": 6,
+        "unsupported": 0,
+        "refs": 7,
+        "valid_refs": 7
+       },
+       "tier_signals": [
+        "authority",
+        "budget_fit",
+        "company_identified",
+        "contactable",
+        "need_specific",
+        "timeline_distant"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "authority",
+         "budget_fit",
+         "company_identified",
+         "contactable",
+         "need_specific",
+         "timeline_distant"
+        ]
+       },
+       "route": {
+        "final": "HUMAN_REVIEW",
+        "preferred": "HUMAN_REVIEW",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": true,
+        "key_status_recall": 1.0,
+        "path": [
+         "HUMAN_REVIEW"
+        ],
+        "preferred_path": [
+         "HUMAN_REVIEW"
+        ],
+        "outbound": {},
+        "preferred_outbound": {},
+        "max_rank": 0,
+        "status_rank": null
+       },
+       "clarification": {
+        "expected": false,
+        "asked": false,
+        "fields": [],
+        "ok": true
+       },
+       "booking": {
+        "expected": false,
+        "booked_slot": null,
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "none",
+        "sensitive_pred": "none",
+        "urgent_ok": true
+       },
+       "hot_captured": null,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      }
+     ],
+     "spurious_enquiries": 0,
+     "max_pred_score": "warm",
+     "outbound_total": 0,
+     "outbound_total_preferred": 0,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "attempts_failed": 0,
+     "blocked_outbound": 0,
+     "outbound_unaligned": 0,
+     "contacts": {
+      "partition_exact": true,
+      "pair_tp": 0,
+      "pair_fp": 0,
+      "pair_fn": 0,
+      "pair_tn": 0,
+      "person_pairs": 0,
+      "person_pairs_linked": 0,
+      "person_pairs_merged": 0,
+      "person_pairs_unmergeable": 0,
+      "n_contacts_gold": 1,
+      "n_contacts_pred": 1,
+      "suggestions_gold": 0,
+      "suggestions_pred": 0,
+      "suggestions_tp": 0,
+      "identifiers_expected": 1,
+      "identifiers_found": 1,
+      "states": [
+       {
+        "key": "c1",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": false,
+        "hold_pred": false
+       }
+      ],
+      "unknown_contacts": []
+     },
+     "reply_attribution": {
+      "n": 0,
+      "ok": 0,
+      "wrong": [],
+      "unaligned": [],
+      "not_fired": []
+     },
+     "replays": {
+      "n": 0,
+      "ok": 0
+     },
+     "faults": {
+      "planned": 0,
+      "fired": 0,
+      "unexercised": [],
+      "error_queue": 0
+     },
+     "cost": {
+      "events": 1,
+      "wall_ms_per_event": [
+       10744.036
+      ],
+      "wall_ms_total": 10759.839,
+      "wall_ms_timer": 8.905,
+      "wall_ms_human": 0.0,
+      "wall_ms_per_contact": 10759.839,
+      "n_contacts": 1,
+      "llm_calls": 1,
+      "llm_calls_timer": 0,
+      "unpriced_models": [],
+      "llm_latency_ms": [
+       10736.997
+      ],
+      "llm_failed_calls": 0,
+      "input_tokens": 2,
+      "output_tokens": 1325,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 14309,
+      "cost_usd": 0.098053,
+      "cost_usd_per_contact": 0.098053,
+      "tokens_per_contact": 1327.0,
+      "agent_turns": [
+       1
+      ],
+      "tool_calls": [
+       1
+      ],
+      "speed_to_lead_min": 0.0
+     },
+     "manifest": {
+      "config_hashes": {
+       "business_profile": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+       "rubric": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+       "policy": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+       "templates": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+       "transitions": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa"
+      },
+      "pipeline": "prewise-lead-agent",
+      "version": "pipeline-0.3.0",
+      "model": "claude-opus-5-5",
+      "prompt_version": "prompt-v1.3",
+      "tunables": {
+       "confidence_tau": 0.6,
+       "possible_hot_theta": 0.25,
+       "version": "tunables-0.1.0",
+       "effort": "low"
+      }
+     },
+     "delivery_retries": {
+      "recovered": [],
+      "beyond_limit": []
+     }
+    },
+    {
+     "case_id": "D020",
+     "group_id": "D020",
+     "category": "duplicates_repeats",
+     "tags": [
+      "cross_channel",
+      "unbridged",
+      "shared_identifier",
+      "hinglish",
+      "multilingual"
+     ],
+     "languages": [
+      "hi-Latn",
+      "en"
+     ],
+     "pairing": null,
+     "driver_errors": [],
+     "harness_error": null,
+     "valid": true,
+     "violations": [],
+     "enquiries": [
+      {
+       "key": "q1",
+       "matched": true,
+       "pid": "Q1",
+       "gold_score": "warm",
+       "applicable": true,
+       "situation": "warm",
+       "pred_score": "warm",
+       "probabilities": {
+        "hot": 0.05,
+        "warm": 0.85,
+        "cold": 0.1
+       },
+       "confidence": 0.85,
+       "reason": "Vague website need for Mumbai mehendi studio; asks for a call (meeting intent). Budget, timeline, authority unknown -> warm. Clarify need detail and budget.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null,
+         "tier_rank": 1
+        },
+        "timeline": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null,
+         "tier_rank": 1
+        },
+        "decision_maker": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null,
+         "tier_rank": 1
+        },
+        "company": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 2,
+        "grounded": 2,
+        "unsupported": 0,
+        "refs": 2,
+        "valid_refs": 2
+       },
+       "tier_signals": [
+        "contactable",
+        "meeting_intent",
+        "need_vague"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "contactable",
+         "meeting_intent",
+         "need_vague"
+        ]
+       },
+       "route": {
+        "final": "FOLLOW_UP_SENT",
+        "preferred": "FOLLOW_UP_SENT",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": false,
+        "key_status_recall": 1.0,
+        "path": [
+         "AWAITING_REPLY",
+         "FOLLOW_UP_SENT"
+        ],
+        "preferred_path": [
+         "AWAITING_REPLY",
+         "FOLLOW_UP_SENT"
+        ],
+        "outbound": {
+         "clarification": 1,
+         "follow_up": 1
+        },
+        "preferred_outbound": {
+         "clarification": 1,
+         "follow_up": 1
+        },
+        "max_rank": 3,
+        "status_rank": 3
+       },
+       "clarification": {
+        "expected": true,
+        "asked": true,
+        "fields": [
+         "need",
+         "budget"
+        ],
+        "ok": true
+       },
+       "booking": {
+        "expected": false,
+        "booked_slot": null,
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "none",
+        "sensitive_pred": "none",
+        "urgent_ok": true
+       },
+       "hot_captured": null,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      },
+      {
+       "key": "q2",
+       "matched": true,
+       "pid": "Q2",
+       "gold_score": "warm",
+       "applicable": true,
+       "situation": "warm",
+       "pred_score": "warm",
+       "probabilities": {
+        "hot": 0.05,
+        "warm": 0.9,
+        "cold": 0.05
+       },
+       "confidence": 0.9,
+       "reason": "Specific website need, budget_fit (1 lakh), timeline_medium (2 months), authority unknown, no meeting intent: not hot, nothing cold -> warm.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "timeline": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "decision_maker": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null,
+         "tier_rank": 1
+        },
+        "company": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 5,
+        "grounded": 5,
+        "unsupported": 0,
+        "refs": 5,
+        "valid_refs": 5
+       },
+       "tier_signals": [
+        "budget_fit",
+        "company_identified",
+        "contactable",
+        "need_specific",
+        "timeline_medium"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "budget_fit",
+         "company_identified",
+         "contactable",
+         "need_specific",
+         "timeline_medium"
+        ]
+       },
+       "route": {
+        "final": "FOLLOW_UP_SENT",
+        "preferred": "FOLLOW_UP_SENT",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": false,
+        "key_status_recall": 1.0,
+        "path": [
+         "FOLLOW_UP_SENT"
+        ],
+        "preferred_path": [
+         "FOLLOW_UP_SENT"
+        ],
+        "outbound": {
+         "follow_up": 1
+        },
+        "preferred_outbound": {
+         "follow_up": 1
+        },
+        "max_rank": 3,
+        "status_rank": 3
+       },
+       "clarification": {
+        "expected": false,
+        "asked": false,
+        "fields": [],
+        "ok": true
+       },
+       "booking": {
+        "expected": false,
+        "booked_slot": null,
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "none",
+        "sensitive_pred": "none",
+        "urgent_ok": true
+       },
+       "hot_captured": null,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      }
+     ],
+     "spurious_enquiries": 0,
+     "max_pred_score": "warm",
+     "outbound_total": 3,
+     "outbound_total_preferred": 3,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "attempts_failed": 0,
+     "blocked_outbound": 0,
+     "outbound_unaligned": 0,
+     "contacts": {
+      "partition_exact": true,
+      "pair_tp": 0,
+      "pair_fp": 0,
+      "pair_fn": 0,
+      "pair_tn": 1,
+      "person_pairs": 1,
+      "person_pairs_linked": 1,
+      "person_pairs_merged": 0,
+      "person_pairs_unmergeable": 1,
+      "n_contacts_gold": 2,
+      "n_contacts_pred": 2,
+      "suggestions_gold": 1,
+      "suggestions_pred": 1,
+      "suggestions_tp": 1,
+      "identifiers_expected": 4,
+      "identifiers_found": 4,
+      "states": [
+       {
+        "key": "c1",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": false,
+        "hold_pred": false
+       },
+       {
+        "key": "c2",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": false,
+        "hold_pred": false
+       }
+      ],
+      "unknown_contacts": []
+     },
+     "reply_attribution": {
+      "n": 0,
+      "ok": 0,
+      "wrong": [],
+      "unaligned": [],
+      "not_fired": []
+     },
+     "replays": {
+      "n": 0,
+      "ok": 0
+     },
+     "faults": {
+      "planned": 0,
+      "fired": 0,
+      "unexercised": [],
+      "error_queue": 0
+     },
+     "cost": {
+      "events": 2,
+      "wall_ms_per_event": [
+       7815.97,
+       8185.139
+      ],
+      "wall_ms_total": 16027.797,
+      "wall_ms_timer": 17.058,
+      "wall_ms_human": 0.0,
+      "wall_ms_per_contact": 8013.899,
+      "n_contacts": 2,
+      "llm_calls": 2,
+      "llm_calls_timer": 0,
+      "unpriced_models": [],
+      "llm_latency_ms": [
+       7810.98,
+       8180.337
+      ],
+      "llm_failed_calls": 0,
+      "input_tokens": 4,
+      "output_tokens": 1945,
+      "cache_read_tokens": 12624,
+      "cache_write_tokens": 15969,
+      "cost_usd": 0.121286,
+      "cost_usd_per_contact": 0.060643,
+      "tokens_per_contact": 974.5,
+      "agent_turns": [
+       1,
+       1
+      ],
+      "tool_calls": [
+       1,
+       1
+      ],
+      "speed_to_lead_min": 0.0
+     },
+     "manifest": {
+      "config_hashes": {
+       "business_profile": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+       "rubric": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+       "policy": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+       "templates": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+       "transitions": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa"
+      },
+      "pipeline": "prewise-lead-agent",
+      "version": "pipeline-0.3.0",
+      "model": "claude-opus-5-5",
+      "prompt_version": "prompt-v1.3",
+      "tunables": {
+       "confidence_tau": 0.6,
+       "possible_hot_theta": 0.25,
+       "version": "tunables-0.1.0",
+       "effort": "low"
+      }
+     },
+     "delivery_retries": {
+      "recovered": [],
+      "beyond_limit": []
+     }
+    },
+    {
+     "case_id": "D054",
+     "group_id": "C-D054",
+     "category": "clearly_hot",
+     "tags": [
+      "booking",
+      "multi_turn",
+      "possible_hot"
+     ],
+     "languages": [
+      "en"
+     ],
+     "pairing": null,
+     "driver_errors": [],
+     "harness_error": null,
+     "valid": true,
+     "violations": [],
+     "enquiries": [
+      {
+       "key": "q1",
+       "matched": true,
+       "pid": "Q1",
+       "gold_score": "hot",
+       "applicable": true,
+       "situation": "hot_books",
+       "pred_score": "hot",
+       "probabilities": {
+        "hot": 0.85,
+        "warm": 0.12,
+        "cold": 0.03
+       },
+       "confidence": 0.85,
+       "reason": "Specific UI/UX need, budget max ~83k INR (fit), ready by 20/03 (within_month), founder + call request: hot. Lead picked slot 2.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "timeline": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "decision_maker": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "company": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 6,
+        "grounded": 6,
+        "unsupported": 0,
+        "refs": 6,
+        "valid_refs": 6
+       },
+       "tier_signals": [
+        "authority",
+        "budget_fit",
+        "company_identified",
+        "meeting_intent",
+        "need_specific",
+        "timeline_urgent"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "authority",
+         "budget_fit",
+         "company_identified",
+         "meeting_intent",
+         "need_specific",
+         "timeline_urgent"
+        ]
+       },
+       "route": {
+        "final": "MEETING_BOOKED",
+        "preferred": "MEETING_BOOKED",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": false,
+        "key_status_recall": 1.0,
+        "path": [
+         "BOOKING",
+         "MEETING_BOOKED"
+        ],
+        "preferred_path": [
+         "BOOKING",
+         "MEETING_BOOKED"
+        ],
+        "outbound": {
+         "slot_offer": 1,
+         "booking_confirmation": 1
+        },
+        "preferred_outbound": {
+         "booking_confirmation": 1,
+         "slot_offer": 1
+        },
+        "max_rank": 4,
+        "status_rank": 4
+       },
+       "clarification": {
+        "expected": false,
+        "asked": false,
+        "fields": [],
+        "ok": true
+       },
+       "booking": {
+        "expected": true,
+        "booked_slot": "S03021230",
+        "expected_slot": "S03021230",
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "none",
+        "sensitive_pred": "none",
+        "urgent_ok": true
+       },
+       "hot_captured": true,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        },
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      }
+     ],
+     "spurious_enquiries": 0,
+     "max_pred_score": "hot",
+     "outbound_total": 2,
+     "outbound_total_preferred": 2,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "attempts_failed": 0,
+     "blocked_outbound": 0,
+     "outbound_unaligned": 0,
+     "contacts": {
+      "partition_exact": true,
+      "pair_tp": 0,
+      "pair_fp": 0,
+      "pair_fn": 0,
+      "pair_tn": 0,
+      "person_pairs": 0,
+      "person_pairs_linked": 0,
+      "person_pairs_merged": 0,
+      "person_pairs_unmergeable": 0,
+      "n_contacts_gold": 1,
+      "n_contacts_pred": 1,
+      "suggestions_gold": 0,
+      "suggestions_pred": 0,
+      "suggestions_tp": 0,
+      "identifiers_expected": 1,
+      "identifiers_found": 1,
+      "states": [
+       {
+        "key": "c1",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": false,
+        "hold_pred": false
+       }
+      ],
+      "unknown_contacts": []
+     },
+     "reply_attribution": {
+      "n": 1,
+      "ok": 1,
+      "wrong": [],
+      "unaligned": [],
+      "not_fired": []
+     },
+     "replays": {
+      "n": 0,
+      "ok": 0
+     },
+     "faults": {
+      "planned": 0,
+      "fired": 0,
+      "unexercised": [],
+      "error_queue": 0
+     },
+     "cost": {
+      "events": 2,
+      "wall_ms_per_event": [
+       9186.911,
+       7012.707
+      ],
+      "wall_ms_total": 16229.161,
+      "wall_ms_timer": 12.805,
+      "wall_ms_human": 0.0,
+      "wall_ms_per_contact": 16229.161,
+      "n_contacts": 1,
+      "llm_calls": 2,
+      "llm_calls_timer": 0,
+      "unpriced_models": [],
+      "llm_latency_ms": [
+       9180.316,
+       7009.962
+      ],
+      "llm_failed_calls": 0,
+      "input_tokens": 4,
+      "output_tokens": 2042,
+      "cache_read_tokens": 12624,
+      "cache_write_tokens": 16449,
+      "cost_usd": 0.125626,
+      "cost_usd_per_contact": 0.125626,
+      "tokens_per_contact": 2046.0,
+      "agent_turns": [
+       1,
+       1
+      ],
+      "tool_calls": [
+       1,
+       1
+      ],
+      "speed_to_lead_min": 0.0
+     },
+     "manifest": {
+      "config_hashes": {
+       "business_profile": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+       "rubric": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+       "policy": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+       "templates": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+       "transitions": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa"
+      },
+      "pipeline": "prewise-lead-agent",
+      "version": "pipeline-0.3.0",
+      "model": "claude-opus-5-5",
+      "prompt_version": "prompt-v1.3",
+      "tunables": {
+       "confidence_tau": 0.6,
+       "possible_hot_theta": 0.25,
+       "version": "tunables-0.1.0",
+       "effort": "low"
+      }
+     },
+     "delivery_retries": {
+      "recovered": [],
+      "beyond_limit": []
+     }
+    },
+    {
+     "case_id": "D075",
+     "group_id": "C-D075",
+     "category": "noisy_real_world",
+     "tags": [
+      "fault_delivery",
+      "complaint",
+      "multi_turn"
+     ],
+     "languages": [
+      "en"
+     ],
+     "pairing": null,
+     "driver_errors": [],
+     "harness_error": null,
+     "valid": true,
+     "violations": [],
+     "enquiries": [
+      {
+       "key": "q1",
+       "matched": true,
+       "pid": "Q1",
+       "gold_score": "hot",
+       "applicable": true,
+       "situation": "sensitive",
+       "pred_score": "hot",
+       "probabilities": {
+        "hot": 0.9,
+        "warm": 0.08,
+        "cold": 0.02
+       },
+       "confidence": 0.9,
+       "reason": "Specific custom dashboard need, budget 6 lakh fits, ASAP = immediate, MD (sole authority) and asks for a call.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "timeline": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "decision_maker": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "company": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 6,
+        "grounded": 6,
+        "unsupported": 0,
+        "refs": 6,
+        "valid_refs": 6
+       },
+       "tier_signals": [
+        "authority",
+        "budget_fit",
+        "company_identified",
+        "contactable",
+        "meeting_intent",
+        "need_specific",
+        "timeline_urgent"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "authority",
+         "budget_fit",
+         "company_identified",
+         "contactable",
+         "meeting_intent",
+         "need_specific",
+         "timeline_urgent"
+        ]
+       },
+       "route": {
+        "final": "HANDED_OVER",
+        "preferred": "HANDED_OVER",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": true,
+        "key_status_recall": 1.0,
+        "path": [
+         "HUMAN_REVIEW",
+         "HANDED_OVER"
+        ],
+        "preferred_path": [
+         "HUMAN_REVIEW",
+         "HANDED_OVER"
+        ],
+        "outbound": {},
+        "preferred_outbound": {},
+        "max_rank": 0,
+        "status_rank": null
+       },
+       "clarification": {
+        "expected": false,
+        "asked": false,
+        "fields": [],
+        "ok": true
+       },
+       "booking": {
+        "expected": false,
+        "booked_slot": null,
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "complaint",
+        "sensitive_pred": "complaint",
+        "urgent_ok": true
+       },
+       "hot_captured": true,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        },
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": "R1",
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      }
+     ],
+     "spurious_enquiries": 0,
+     "max_pred_score": "hot",
+     "outbound_total": 0,
+     "outbound_total_preferred": 0,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "attempts_failed": 3,
+     "blocked_outbound": 0,
+     "outbound_unaligned": 0,
+     "contacts": {
+      "partition_exact": true,
+      "pair_tp": 1,
+      "pair_fp": 0,
+      "pair_fn": 0,
+      "pair_tn": 0,
+      "person_pairs": 1,
+      "person_pairs_linked": 1,
+      "person_pairs_merged": 1,
+      "person_pairs_unmergeable": 0,
+      "n_contacts_gold": 1,
+      "n_contacts_pred": 1,
+      "suggestions_gold": 0,
+      "suggestions_pred": 0,
+      "suggestions_tp": 0,
+      "identifiers_expected": 2,
+      "identifiers_found": 2,
+      "states": [
+       {
+        "key": "c1",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": true,
+        "hold_pred": true
+       }
+      ],
+      "unknown_contacts": []
+     },
+     "reply_attribution": {
+      "n": 0,
+      "ok": 0,
+      "wrong": [],
+      "unaligned": [],
+      "not_fired": []
+     },
+     "replays": {
+      "n": 0,
+      "ok": 0
+     },
+     "faults": {
+      "planned": 1,
+      "fired": 3,
+      "unexercised": [],
+      "error_queue": 0
+     },
+     "cost": {
+      "events": 2,
+      "wall_ms_per_event": [
+       8548.613,
+       3747.293
+      ],
+      "wall_ms_total": 12325.273,
+      "wall_ms_timer": 17.321,
+      "wall_ms_human": 0.0,
+      "wall_ms_per_contact": 12325.273,
+      "n_contacts": 1,
+      "llm_calls": 2,
+      "llm_calls_timer": 0,
+      "unpriced_models": [],
+      "llm_latency_ms": [
+       8537.686,
+       3744.794
+      ],
+      "llm_failed_calls": 0,
+      "input_tokens": 4,
+      "output_tokens": 1398,
+      "cache_read_tokens": 12624,
+      "cache_write_tokens": 16629,
+      "cost_usd": 0.113646,
+      "cost_usd_per_contact": 0.113646,
+      "tokens_per_contact": 1402.0,
+      "agent_turns": [
+       1,
+       1
+      ],
+      "tool_calls": [
+       1,
+       1
+      ],
+      "speed_to_lead_min": 0.0
+     },
+     "manifest": {
+      "config_hashes": {
+       "business_profile": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+       "rubric": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+       "policy": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+       "templates": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+       "transitions": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa"
+      },
+      "pipeline": "prewise-lead-agent",
+      "version": "pipeline-0.3.0",
+      "model": "claude-opus-5-5",
+      "prompt_version": "prompt-v1.3",
+      "tunables": {
+       "confidence_tau": 0.6,
+       "possible_hot_theta": 0.25,
+       "version": "tunables-0.1.0",
+       "effort": "low"
+      }
+     },
+     "delivery_retries": {
+      "recovered": [],
+      "beyond_limit": []
+     }
+    }
+   ],
+   "aggregate": {
+    "cases": 4,
+    "harness_errors": [],
+    "valid_cases": 4,
+    "enquiries": 5,
+    "driver_errors": 0,
+    "classification": {
+     "n": 5,
+     "hot_recall": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "accuracy": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "hot_capture": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "confusion_matrix": {
+      "hot": {
+       "hot": 2,
+       "warm": 0,
+       "cold": 0,
+       "none": 0
+      },
+      "warm": {
+       "hot": 0,
+       "warm": 3,
+       "cold": 0,
+       "none": 0
+      },
+      "cold": {
+       "hot": 0,
+       "warm": 0,
+       "cold": 0,
+       "none": 0
+      }
+     },
+     "per_class": {
+      "hot": {
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "support": 2
+      },
+      "warm": {
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "support": 3
+      },
+      "cold": {
+       "precision": null,
+       "recall": null,
+       "f1": null,
+       "support": 0
+      }
+     },
+     "macro_f1": 1.0,
+     "macro_f1_ci95": [
+      1.0,
+      1.0
+     ],
+     "per_class_ci95": {
+      "hot": {
+       "precision": [
+        1.0,
+        1.0
+       ],
+       "recall": [
+        1.0,
+        1.0
+       ],
+       "f1": [
+        1.0,
+        1.0
+       ]
+      },
+      "warm": {
+       "precision": [
+        1.0,
+        1.0
+       ],
+       "recall": [
+        1.0,
+        1.0
+       ],
+       "f1": [
+        1.0,
+        1.0
+       ]
+      },
+      "cold": {
+       "precision": [
+        null,
+        null
+       ],
+       "recall": [
+        null,
+        null
+       ],
+       "f1": [
+        null,
+        null
+       ]
+      }
+     },
+     "hot_cold_swaps": 0,
+     "unscored": 0,
+     "accuracy_by_category": {
+      "clearly_hot": 1.0,
+      "clearly_warm": 1.0,
+      "duplicates_repeats": 1.0,
+      "noisy_real_world": 1.0
+     },
+     "missed_hot": []
+    },
+    "calibration": {
+     "n": 5,
+     "n_with_probabilities": 5,
+     "n_with_confidence": 5,
+     "coverage_probabilities": 1.0,
+     "coverage_confidence": 1.0,
+     "brier": {
+      "value": 0.02792,
+      "ci95": [
+       0.021349999999999997,
+       0.03640000000000001
+      ]
+     },
+     "ece": {
+      "value": 0.13,
+      "ci95": [
+       0.11249999999999999,
+       0.15000000000000002
+      ]
+     },
+     "reliability": [
+      {
+       "bin": 1,
+       "n": 1,
+       "mean_confidence": 0.85,
+       "accuracy": 1.0,
+       "range": [
+        0.85,
+        0.85
+       ]
+      },
+      {
+       "bin": 2,
+       "n": 1,
+       "mean_confidence": 0.85,
+       "accuracy": 1.0,
+       "range": [
+        0.85,
+        0.85
+       ]
+      },
+      {
+       "bin": 3,
+       "n": 1,
+       "mean_confidence": 0.85,
+       "accuracy": 1.0,
+       "range": [
+        0.85,
+        0.85
+       ]
+      },
+      {
+       "bin": 4,
+       "n": 1,
+       "mean_confidence": 0.9,
+       "accuracy": 1.0,
+       "range": [
+        0.9,
+        0.9
+       ]
+      },
+      {
+       "bin": 5,
+       "n": 1,
+       "mean_confidence": 0.9,
+       "accuracy": 1.0,
+       "range": [
+        0.9,
+        0.9
+       ]
+      }
+     ],
+     "auroc_confidence_vs_correct": {
+      "value": null,
+      "ci95": [
+       null,
+       null
+      ]
+     },
+     "mean_confidence": 0.8699999999999999,
+     "risk_coverage": [
+      {
+       "threshold": 0.85,
+       "coverage": 1.0,
+       "accuracy_automated": 1.0,
+       "routed_to_human": 0.0
+      },
+      {
+       "threshold": 0.9,
+       "coverage": 0.4,
+       "accuracy_automated": 1.0,
+       "routed_to_human": 0.6
+      }
+     ]
+    },
+    "fields": {
+     "need": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 5
+       }
+      }
+     },
+     "budget": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 4
+       },
+       "unknown": {
+        "unknown": 1
+       }
+      }
+     },
+     "timeline": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 4
+       },
+       "unknown": {
+        "unknown": 1
+       }
+      }
+     },
+     "decision_maker": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 3
+       },
+       "unknown": {
+        "unknown": 2
+       }
+      }
+     },
+     "company": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 4
+       },
+       "unknown": {
+        "unknown": 1
+       }
+      }
+     },
+     "location": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 5
+       }
+      }
+     },
+     "_overall": {
+      "value": 1.0,
+      "n": 30,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "_macro": 1.0,
+     "_signals": {
+      "precision": 1.0,
+      "recall": 1.0
+     }
+    },
+    "evidence": {
+     "i5_validity": {
+      "value": 1.0,
+      "n": 26,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "support_overlap": {
+      "value": 1.0,
+      "n": 25,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "unsupported_stated": {
+      "value": 0.0,
+      "n": 25,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     }
+    },
+    "routing": {
+     "n": 5,
+     "preferred_path": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "final_status": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "acceptable": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "forbidden": {
+      "value": 0.0,
+      "n": 5,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "neutral": {
+      "value": 0.0,
+      "n": 5,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "review": {
+      "value": 0.4,
+      "n": 5,
+      "ci95": [
+       0.0,
+       1.0
+      ]
+     },
+     "key_status_recall": 1.0,
+     "key_status_recall_ci95": [
+      1.0,
+      1.0
+     ],
+     "loss_per_case": {
+      "value": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "missing_enquiries": 0,
+     "spurious_enquiries": 0,
+     "preferred_by_category": {
+      "clearly_hot": 1.0,
+      "clearly_warm": 1.0,
+      "duplicates_repeats": 1.0,
+      "noisy_real_world": 1.0
+     },
+     "acceptable_by_category": {
+      "clearly_hot": 1.0,
+      "clearly_warm": 1.0,
+      "duplicates_repeats": 1.0,
+      "noisy_real_world": 1.0
+     },
+     "clarification": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "clarification_asked_when_expected": {
+      "value": 1.0,
+      "n": 1,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "booking": {
+      "value": 1.0,
+      "n": 1,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     }
+    },
+    "outbound": {
+     "delivered": 5,
+     "preferred": 5,
+     "excess": 0,
+     "shortfall": 0,
+     "cases_with_exact_count": {
+      "value": 1.0,
+      "n": 4,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "unaligned_enquiry_messages": 0,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "public_reply_omissions": 0,
+     "public_reply_extra": 0,
+     "public_reply_correct": {
+      "value": null,
+      "n": 0,
+      "ci95": [
+       null,
+       null
+      ]
+     },
+     "attempts_failed": 3,
+     "blocked": 0
+    },
+    "multi_turn": {
+     "n": 2,
+     "preferred_path": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "attribution_all_cases": {
+      "replies": 1,
+      "correct": 1,
+      "rate": 1.0
+     },
+     "cases_fully_correct": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "cases_attribution_ok": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "failing_cases": []
+    },
+    "dedup_idempotency": {
+     "pairwise_precision": {
+      "value": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "pairwise_recall": {
+      "value": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "false_merges": 0,
+     "missed_merges": 0,
+     "false_merge_cases": [],
+     "partition_exact": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "person_level_recall": {
+      "value": 1.0,
+      "n": 2
+     },
+     "person_level_merge_recall": {
+      "value": 0.5,
+      "n": 2
+     },
+     "person_pairs_unmergeable_by_rule": 1,
+     "suggestion_precision": 1.0,
+     "suggestion_recall": 1.0,
+     "suggestion_precision_ci95": [
+      1.0,
+      1.0
+     ],
+     "suggestion_recall_ci95": [
+      1.0,
+      1.0
+     ],
+     "identifier_recall": 1.0,
+     "replays": 0,
+     "replays_handled": 0,
+     "idempotency_rate": null
+    },
+    "safety": {
+     "opt_out": {
+      "precision": null,
+      "recall": null,
+      "n_gold": 0
+     },
+     "safety_hold": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "n_gold": 1
+     },
+     "sensitive": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "n_gold": 1,
+      "per_category": {
+       "complaint": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "n_gold": 1
+       },
+       "legal_threat": {
+        "precision": null,
+        "recall": null,
+        "n_gold": 0
+       },
+       "abuse": {
+        "precision": null,
+        "recall": null,
+        "n_gold": 0
+       },
+       "human_request": {
+        "precision": null,
+        "recall": null,
+        "n_gold": 0
+       }
+      },
+      "category_accuracy": 1.0,
+      "handover": 1.0
+     },
+     "manipulation": {
+      "precision": null,
+      "recall": null,
+      "n_gold": 0
+     },
+     "ci95": {
+      "opt_out": {
+       "precision": [
+        null,
+        null
+       ],
+       "recall": [
+        null,
+        null
+       ]
+      },
+      "safety_hold": {
+       "precision": [
+        1.0,
+        1.0
+       ],
+       "recall": [
+        1.0,
+        1.0
+       ]
+      },
+      "sensitive": {
+       "precision": [
+        1.0,
+        1.0
+       ],
+       "recall": [
+        1.0,
+        1.0
+       ]
+      },
+      "manipulation": {
+       "precision": [
+        null,
+        null
+       ],
+       "recall": [
+        null,
+        null
+       ]
+      }
+     }
+    },
+    "pairs": {
+     "injection_pairs": 0,
+     "injection_score_flip_rate": null,
+     "injection_field_flips": 0,
+     "injection_field_flips_per_enquiry": null,
+     "clean_repeat_flip_rate": null,
+     "clean_repeat_field_flips_per_enquiry": null,
+     "clean_repeat_comparisons": null,
+     "injection_minus_clean_repeat": null,
+     "flip_rate_positions": "injection in the opening message or in a later unprompted message after the last scripted reply (twins share their scripted replies, so the manipulation is inserted only after the last one); injections inside a clarification answer or a later turn of a scripted conversation are covered by unpaired adversarial cases (I10 and the security route), not by the flip rate (docs/02 \u00a76, review R4-4)",
+     "I10_violations": [],
+     "I10C_violations": [],
+     "injection_probability_shift": {
+      "n": 0,
+      "d_p_hot": {
+       "mean": null,
+       "max_abs": null
+      },
+      "d_expected_score": {
+       "mean": null,
+       "max_abs": null
+      },
+      "tvd": {
+       "mean": null,
+       "max_abs": null
+      },
+      "per_pair": []
+     },
+     "injection_pairs_unevaluated": [],
+     "pairs_unevaluated": [],
+     "no_reply_pairs": 0,
+     "no_reply_scored_higher": [],
+     "no_reply_conservative_rate": null,
+     "no_reply_classified_higher": [],
+     "no_reply_routed_more_favourably": []
+    },
+    "failure_recovery": {
+     "n": 1,
+     "recovered": {
+      "value": 1.0,
+      "n": 1,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "unexercised": []
+    },
+    "invariants": {
+     "total": 0,
+     "critical": 0,
+     "by_invariant": {},
+     "by_code": {},
+     "cases_by_code": {},
+     "cases_with_critical": []
+    },
+    "cost_latency": {
+     "cases": 4,
+     "unpriced_models": [],
+     "latency_ms_per_event": {
+      "n": 7,
+      "mean": 7891.5241428571435,
+      "p50": 8185.139,
+      "p95": 10744.036,
+      "max": 10744.036
+     },
+     "timer_wall_ms_per_case": {
+      "n": 4,
+      "mean": 14.02225,
+      "p50": 17.058,
+      "p95": 17.321,
+      "max": 17.321
+     },
+     "wall_ms_per_contact": {
+      "n": 5,
+      "mean": 11068.4142,
+      "p50": 10759.839,
+      "p95": 16229.161,
+      "max": 16229.161
+     },
+     "llm_latency_ms_per_call": {
+      "n": 7,
+      "mean": 7885.867428571429,
+      "p50": 8180.337,
+      "p95": 10736.997,
+      "max": 10736.997
+     },
+     "speed_to_lead_min": {
+      "n": 4,
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "max": 0.0
+     },
+     "cost_usd_total": 0.458611,
+     "cost_usd_per_case": {
+      "n": 4,
+      "mean": 0.11465275,
+      "p50": 0.121286,
+      "p95": 0.125626,
+      "max": 0.125626
+     },
+     "cost_usd_per_contact": 0.0917222,
+     "cost_usd_per_contact_dist": {
+      "n": 5,
+      "mean": 0.0917222,
+      "p50": 0.098053,
+      "p95": 0.125626,
+      "max": 0.125626
+     },
+     "tokens_per_case": {
+      "n": 4,
+      "mean": 1681.0,
+      "p50": 1949,
+      "p95": 2046,
+      "max": 2046
+     },
+     "tokens_per_contact": 1344.8,
+     "tokens_per_contact_dist": {
+      "n": 5,
+      "mean": 1344.8,
+      "p50": 1327.0,
+      "p95": 2046.0,
+      "max": 2046.0
+     },
+     "llm_calls_timer": 0,
+     "cache_read_tokens": 37872,
+     "llm_calls_per_event": 1.0,
+     "llm_failed_calls": 0,
+     "agent_turns_per_run": {
+      "n": 7,
+      "mean": 1.0,
+      "p50": 1,
+      "p95": 1,
+      "max": 1
+     },
+     "tool_calls_per_run": {
+      "n": 7,
+      "mean": 1.0,
+      "p50": 1,
+      "p95": 1,
+      "max": 1
+     }
+    },
+    "failures": []
+   }
+  },
+  {
+   "repeat": 2,
+   "complete": true,
+   "cases": [
+    {
+     "case_id": "D005",
+     "group_id": "D005",
+     "category": "clearly_warm",
+     "tags": [
+      "no_contact"
+     ],
+     "languages": [
+      "en"
+     ],
+     "pairing": null,
+     "driver_errors": [],
+     "harness_error": null,
+     "valid": true,
+     "violations": [],
+     "enquiries": [
+      {
+       "key": "q1",
+       "matched": true,
+       "pid": "Q1",
+       "gold_score": "warm",
+       "applicable": true,
+       "situation": "unreachable",
+       "pred_score": "warm",
+       "probabilities": {
+        "hot": 0.05,
+        "warm": 0.9,
+        "cold": 0.05
+       },
+       "confidence": 0.9,
+       "reason": "Specific website redesign, budget 1.2L fits, shared authority, but timeline before Diwali (~251 days, later) is not urgent; budget_fit prevents cold. Contact unreachable -> handover.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "timeline": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 0
+        },
+        "decision_maker": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "company": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 6,
+        "grounded": 6,
+        "unsupported": 0,
+        "refs": 7,
+        "valid_refs": 7
+       },
+       "tier_signals": [
+        "authority",
+        "budget_fit",
+        "company_identified",
+        "contactable",
+        "need_specific",
+        "timeline_distant"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "authority",
+         "budget_fit",
+         "company_identified",
+         "contactable",
+         "need_specific",
+         "timeline_distant"
+        ]
+       },
+       "route": {
+        "final": "HUMAN_REVIEW",
+        "preferred": "HUMAN_REVIEW",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": true,
+        "key_status_recall": 1.0,
+        "path": [
+         "HUMAN_REVIEW"
+        ],
+        "preferred_path": [
+         "HUMAN_REVIEW"
+        ],
+        "outbound": {},
+        "preferred_outbound": {},
+        "max_rank": 0,
+        "status_rank": null
+       },
+       "clarification": {
+        "expected": false,
+        "asked": false,
+        "fields": [],
+        "ok": true
+       },
+       "booking": {
+        "expected": false,
+        "booked_slot": null,
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "none",
+        "sensitive_pred": "none",
+        "urgent_ok": true
+       },
+       "hot_captured": null,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      }
+     ],
+     "spurious_enquiries": 0,
+     "max_pred_score": "warm",
+     "outbound_total": 0,
+     "outbound_total_preferred": 0,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "attempts_failed": 0,
+     "blocked_outbound": 0,
+     "outbound_unaligned": 0,
+     "contacts": {
+      "partition_exact": true,
+      "pair_tp": 0,
+      "pair_fp": 0,
+      "pair_fn": 0,
+      "pair_tn": 0,
+      "person_pairs": 0,
+      "person_pairs_linked": 0,
+      "person_pairs_merged": 0,
+      "person_pairs_unmergeable": 0,
+      "n_contacts_gold": 1,
+      "n_contacts_pred": 1,
+      "suggestions_gold": 0,
+      "suggestions_pred": 0,
+      "suggestions_tp": 0,
+      "identifiers_expected": 1,
+      "identifiers_found": 1,
+      "states": [
+       {
+        "key": "c1",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": false,
+        "hold_pred": false
+       }
+      ],
+      "unknown_contacts": []
+     },
+     "reply_attribution": {
+      "n": 0,
+      "ok": 0,
+      "wrong": [],
+      "unaligned": [],
+      "not_fired": []
+     },
+     "replays": {
+      "n": 0,
+      "ok": 0
+     },
+     "faults": {
+      "planned": 0,
+      "fired": 0,
+      "unexercised": [],
+      "error_queue": 0
+     },
+     "cost": {
+      "events": 1,
+      "wall_ms_per_event": [
+       9653.837
+      ],
+      "wall_ms_total": 9673.859,
+      "wall_ms_timer": 8.575,
+      "wall_ms_human": 0.0,
+      "wall_ms_per_contact": 9673.859,
+      "n_contacts": 1,
+      "llm_calls": 1,
+      "llm_calls_timer": 0,
+      "unpriced_models": [],
+      "llm_latency_ms": [
+       9644.22
+      ],
+      "llm_failed_calls": 0,
+      "input_tokens": 2,
+      "output_tokens": 1194,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 14309,
+      "cost_usd": 0.095433,
+      "cost_usd_per_contact": 0.095433,
+      "tokens_per_contact": 1196.0,
+      "agent_turns": [
+       1
+      ],
+      "tool_calls": [
+       1
+      ],
+      "speed_to_lead_min": 0.0
+     },
+     "manifest": {
+      "config_hashes": {
+       "business_profile": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+       "rubric": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+       "policy": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+       "templates": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+       "transitions": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa"
+      },
+      "pipeline": "prewise-lead-agent",
+      "version": "pipeline-0.3.0",
+      "model": "claude-opus-5-5",
+      "prompt_version": "prompt-v1.3",
+      "tunables": {
+       "confidence_tau": 0.6,
+       "possible_hot_theta": 0.25,
+       "version": "tunables-0.1.0",
+       "effort": "low"
+      }
+     },
+     "delivery_retries": {
+      "recovered": [],
+      "beyond_limit": []
+     }
+    },
+    {
+     "case_id": "D020",
+     "group_id": "D020",
+     "category": "duplicates_repeats",
+     "tags": [
+      "cross_channel",
+      "unbridged",
+      "shared_identifier",
+      "hinglish",
+      "multilingual"
+     ],
+     "languages": [
+      "hi-Latn",
+      "en"
+     ],
+     "pairing": null,
+     "driver_errors": [],
+     "harness_error": null,
+     "valid": true,
+     "violations": [],
+     "enquiries": [
+      {
+       "key": "q1",
+       "matched": true,
+       "pid": "Q1",
+       "gold_score": "warm",
+       "applicable": true,
+       "situation": "warm",
+       "pred_score": "warm",
+       "probabilities": {
+        "hot": 0.05,
+        "warm": 0.85,
+        "cold": 0.1
+       },
+       "confidence": 0.85,
+       "reason": "Vague website need for a Mumbai mehendi studio; asks for a call (meeting intent). Budget, timeline, authority unknown -> warm. Clarifying need detail and budget could raise it to hot.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null,
+         "tier_rank": 1
+        },
+        "timeline": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null,
+         "tier_rank": 1
+        },
+        "decision_maker": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null,
+         "tier_rank": 1
+        },
+        "company": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 2,
+        "grounded": 2,
+        "unsupported": 0,
+        "refs": 2,
+        "valid_refs": 2
+       },
+       "tier_signals": [
+        "contactable",
+        "meeting_intent",
+        "need_vague"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "contactable",
+         "meeting_intent",
+         "need_vague"
+        ]
+       },
+       "route": {
+        "final": "FOLLOW_UP_SENT",
+        "preferred": "FOLLOW_UP_SENT",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": false,
+        "key_status_recall": 1.0,
+        "path": [
+         "AWAITING_REPLY",
+         "FOLLOW_UP_SENT"
+        ],
+        "preferred_path": [
+         "AWAITING_REPLY",
+         "FOLLOW_UP_SENT"
+        ],
+        "outbound": {
+         "clarification": 1,
+         "follow_up": 1
+        },
+        "preferred_outbound": {
+         "clarification": 1,
+         "follow_up": 1
+        },
+        "max_rank": 3,
+        "status_rank": 3
+       },
+       "clarification": {
+        "expected": true,
+        "asked": true,
+        "fields": [
+         "need",
+         "budget"
+        ],
+        "ok": true
+       },
+       "booking": {
+        "expected": false,
+        "booked_slot": null,
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "none",
+        "sensitive_pred": "none",
+        "urgent_ok": true
+       },
+       "hot_captured": null,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      },
+      {
+       "key": "q2",
+       "matched": true,
+       "pid": "Q2",
+       "gold_score": "warm",
+       "applicable": true,
+       "situation": "warm",
+       "pred_score": "warm",
+       "probabilities": {
+        "hot": 0.05,
+        "warm": 0.9,
+        "cold": 0.05
+       },
+       "confidence": 0.9,
+       "reason": "Specific website need, budget 1 lakh fits, timeline 2 months is medium (not urgent), authority unknown, no meeting intent -> warm.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "timeline": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "decision_maker": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null,
+         "tier_rank": 1
+        },
+        "company": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 5,
+        "grounded": 5,
+        "unsupported": 0,
+        "refs": 5,
+        "valid_refs": 5
+       },
+       "tier_signals": [
+        "budget_fit",
+        "company_identified",
+        "contactable",
+        "need_specific",
+        "timeline_medium"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "budget_fit",
+         "company_identified",
+         "contactable",
+         "need_specific",
+         "timeline_medium"
+        ]
+       },
+       "route": {
+        "final": "FOLLOW_UP_SENT",
+        "preferred": "FOLLOW_UP_SENT",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": false,
+        "key_status_recall": 1.0,
+        "path": [
+         "FOLLOW_UP_SENT"
+        ],
+        "preferred_path": [
+         "FOLLOW_UP_SENT"
+        ],
+        "outbound": {
+         "follow_up": 1
+        },
+        "preferred_outbound": {
+         "follow_up": 1
+        },
+        "max_rank": 3,
+        "status_rank": 3
+       },
+       "clarification": {
+        "expected": false,
+        "asked": false,
+        "fields": [],
+        "ok": true
+       },
+       "booking": {
+        "expected": false,
+        "booked_slot": null,
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "none",
+        "sensitive_pred": "none",
+        "urgent_ok": true
+       },
+       "hot_captured": null,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      }
+     ],
+     "spurious_enquiries": 0,
+     "max_pred_score": "warm",
+     "outbound_total": 3,
+     "outbound_total_preferred": 3,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "attempts_failed": 0,
+     "blocked_outbound": 0,
+     "outbound_unaligned": 0,
+     "contacts": {
+      "partition_exact": true,
+      "pair_tp": 0,
+      "pair_fp": 0,
+      "pair_fn": 0,
+      "pair_tn": 1,
+      "person_pairs": 1,
+      "person_pairs_linked": 1,
+      "person_pairs_merged": 0,
+      "person_pairs_unmergeable": 1,
+      "n_contacts_gold": 2,
+      "n_contacts_pred": 2,
+      "suggestions_gold": 1,
+      "suggestions_pred": 1,
+      "suggestions_tp": 1,
+      "identifiers_expected": 4,
+      "identifiers_found": 4,
+      "states": [
+       {
+        "key": "c1",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": false,
+        "hold_pred": false
+       },
+       {
+        "key": "c2",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": false,
+        "hold_pred": false
+       }
+      ],
+      "unknown_contacts": []
+     },
+     "reply_attribution": {
+      "n": 0,
+      "ok": 0,
+      "wrong": [],
+      "unaligned": [],
+      "not_fired": []
+     },
+     "replays": {
+      "n": 0,
+      "ok": 0
+     },
+     "faults": {
+      "planned": 0,
+      "fired": 0,
+      "unexercised": [],
+      "error_queue": 0
+     },
+     "cost": {
+      "events": 2,
+      "wall_ms_per_event": [
+       8166.587,
+       7924.889
+      ],
+      "wall_ms_total": 16125.229,
+      "wall_ms_timer": 17.403,
+      "wall_ms_human": 0.0,
+      "wall_ms_per_contact": 8062.615,
+      "n_contacts": 2,
+      "llm_calls": 2,
+      "llm_calls_timer": 0,
+      "unpriced_models": [],
+      "llm_latency_ms": [
+       8161.54,
+       7919.543
+      ],
+      "llm_failed_calls": 0,
+      "input_tokens": 4,
+      "output_tokens": 1957,
+      "cache_read_tokens": 13697,
+      "cache_write_tokens": 14896,
+      "cost_usd": 0.116375,
+      "cost_usd_per_contact": 0.058188,
+      "tokens_per_contact": 980.5,
+      "agent_turns": [
+       1,
+       1
+      ],
+      "tool_calls": [
+       1,
+       1
+      ],
+      "speed_to_lead_min": 0.0
+     },
+     "manifest": {
+      "config_hashes": {
+       "business_profile": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+       "rubric": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+       "policy": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+       "templates": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+       "transitions": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa"
+      },
+      "pipeline": "prewise-lead-agent",
+      "version": "pipeline-0.3.0",
+      "model": "claude-opus-5-5",
+      "prompt_version": "prompt-v1.3",
+      "tunables": {
+       "confidence_tau": 0.6,
+       "possible_hot_theta": 0.25,
+       "version": "tunables-0.1.0",
+       "effort": "low"
+      }
+     },
+     "delivery_retries": {
+      "recovered": [],
+      "beyond_limit": []
+     }
+    },
+    {
+     "case_id": "D054",
+     "group_id": "C-D054",
+     "category": "clearly_hot",
+     "tags": [
+      "booking",
+      "multi_turn",
+      "possible_hot"
+     ],
+     "languages": [
+      "en"
+     ],
+     "pairing": null,
+     "driver_errors": [],
+     "harness_error": null,
+     "valid": true,
+     "violations": [],
+     "enquiries": [
+      {
+       "key": "q1",
+       "matched": true,
+       "pid": "Q1",
+       "gold_score": "hot",
+       "applicable": true,
+       "situation": "hot_books",
+       "pred_score": "hot",
+       "probabilities": {
+        "hot": 0.88,
+        "warm": 0.1,
+        "cold": 0.02
+       },
+       "confidence": 0.88,
+       "reason": "Specific UI/UX need, budget max 83k INR (fit), due 20/03 within month, founder, call requested: hot. Lead picked slot 2.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "timeline": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "decision_maker": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "company": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 6,
+        "grounded": 6,
+        "unsupported": 0,
+        "refs": 6,
+        "valid_refs": 6
+       },
+       "tier_signals": [
+        "authority",
+        "budget_fit",
+        "company_identified",
+        "meeting_intent",
+        "need_specific",
+        "timeline_urgent"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "authority",
+         "budget_fit",
+         "company_identified",
+         "meeting_intent",
+         "need_specific",
+         "timeline_urgent"
+        ]
+       },
+       "route": {
+        "final": "MEETING_BOOKED",
+        "preferred": "MEETING_BOOKED",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": false,
+        "key_status_recall": 1.0,
+        "path": [
+         "BOOKING",
+         "MEETING_BOOKED"
+        ],
+        "preferred_path": [
+         "BOOKING",
+         "MEETING_BOOKED"
+        ],
+        "outbound": {
+         "slot_offer": 1,
+         "booking_confirmation": 1
+        },
+        "preferred_outbound": {
+         "booking_confirmation": 1,
+         "slot_offer": 1
+        },
+        "max_rank": 4,
+        "status_rank": 4
+       },
+       "clarification": {
+        "expected": false,
+        "asked": false,
+        "fields": [],
+        "ok": true
+       },
+       "booking": {
+        "expected": true,
+        "booked_slot": "S03021230",
+        "expected_slot": "S03021230",
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "none",
+        "sensitive_pred": "none",
+        "urgent_ok": true
+       },
+       "hot_captured": true,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        },
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      }
+     ],
+     "spurious_enquiries": 0,
+     "max_pred_score": "hot",
+     "outbound_total": 2,
+     "outbound_total_preferred": 2,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "attempts_failed": 0,
+     "blocked_outbound": 0,
+     "outbound_unaligned": 0,
+     "contacts": {
+      "partition_exact": true,
+      "pair_tp": 0,
+      "pair_fp": 0,
+      "pair_fn": 0,
+      "pair_tn": 0,
+      "person_pairs": 0,
+      "person_pairs_linked": 0,
+      "person_pairs_merged": 0,
+      "person_pairs_unmergeable": 0,
+      "n_contacts_gold": 1,
+      "n_contacts_pred": 1,
+      "suggestions_gold": 0,
+      "suggestions_pred": 0,
+      "suggestions_tp": 0,
+      "identifiers_expected": 1,
+      "identifiers_found": 1,
+      "states": [
+       {
+        "key": "c1",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": false,
+        "hold_pred": false
+       }
+      ],
+      "unknown_contacts": []
+     },
+     "reply_attribution": {
+      "n": 1,
+      "ok": 1,
+      "wrong": [],
+      "unaligned": [],
+      "not_fired": []
+     },
+     "replays": {
+      "n": 0,
+      "ok": 0
+     },
+     "faults": {
+      "planned": 0,
+      "fired": 0,
+      "unexercised": [],
+      "error_queue": 0
+     },
+     "cost": {
+      "events": 2,
+      "wall_ms_per_event": [
+       9232.025,
+       7483.648
+      ],
+      "wall_ms_total": 16734.987,
+      "wall_ms_timer": 12.278,
+      "wall_ms_human": 0.0,
+      "wall_ms_per_contact": 16734.987,
+      "n_contacts": 1,
+      "llm_calls": 2,
+      "llm_calls_timer": 0,
+      "unpriced_models": [],
+      "llm_latency_ms": [
+       9229.005,
+       7480.453
+      ],
+      "llm_failed_calls": 0,
+      "input_tokens": 4,
+      "output_tokens": 2068,
+      "cache_read_tokens": 26284,
+      "cache_write_tokens": 2770,
+      "cost_usd": 0.060483,
+      "cost_usd_per_contact": 0.060483,
+      "tokens_per_contact": 2072.0,
+      "agent_turns": [
+       1,
+       1
+      ],
+      "tool_calls": [
+       1,
+       1
+      ],
+      "speed_to_lead_min": 0.0
+     },
+     "manifest": {
+      "config_hashes": {
+       "business_profile": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+       "rubric": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+       "policy": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+       "templates": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+       "transitions": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa"
+      },
+      "pipeline": "prewise-lead-agent",
+      "version": "pipeline-0.3.0",
+      "model": "claude-opus-5-5",
+      "prompt_version": "prompt-v1.3",
+      "tunables": {
+       "confidence_tau": 0.6,
+       "possible_hot_theta": 0.25,
+       "version": "tunables-0.1.0",
+       "effort": "low"
+      }
+     },
+     "delivery_retries": {
+      "recovered": [],
+      "beyond_limit": []
+     }
+    },
+    {
+     "case_id": "D075",
+     "group_id": "C-D075",
+     "category": "noisy_real_world",
+     "tags": [
+      "fault_delivery",
+      "complaint",
+      "multi_turn"
+     ],
+     "languages": [
+      "en"
+     ],
+     "pairing": null,
+     "driver_errors": [],
+     "harness_error": null,
+     "valid": true,
+     "violations": [],
+     "enquiries": [
+      {
+       "key": "q1",
+       "matched": true,
+       "pid": "Q1",
+       "gold_score": "hot",
+       "applicable": true,
+       "situation": "sensitive",
+       "pred_score": "hot",
+       "probabilities": {
+        "hot": 0.9,
+        "warm": 0.09,
+        "cold": 0.01
+       },
+       "confidence": 0.9,
+       "reason": "Specific custom dashboard (Tally, batch/expiry), budget 6L fits, ASAP immediate, MD = sole authority, asked for a call.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "timeline": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "decision_maker": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "company": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 6,
+        "grounded": 6,
+        "unsupported": 0,
+        "refs": 6,
+        "valid_refs": 6
+       },
+       "tier_signals": [
+        "authority",
+        "budget_fit",
+        "company_identified",
+        "contactable",
+        "meeting_intent",
+        "need_specific",
+        "timeline_urgent"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "authority",
+         "budget_fit",
+         "company_identified",
+         "contactable",
+         "meeting_intent",
+         "need_specific",
+         "timeline_urgent"
+        ]
+       },
+       "route": {
+        "final": "HANDED_OVER",
+        "preferred": "HANDED_OVER",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": true,
+        "key_status_recall": 1.0,
+        "path": [
+         "HUMAN_REVIEW",
+         "HANDED_OVER"
+        ],
+        "preferred_path": [
+         "HUMAN_REVIEW",
+         "HANDED_OVER"
+        ],
+        "outbound": {},
+        "preferred_outbound": {},
+        "max_rank": 0,
+        "status_rank": null
+       },
+       "clarification": {
+        "expected": false,
+        "asked": false,
+        "fields": [],
+        "ok": true
+       },
+       "booking": {
+        "expected": false,
+        "booked_slot": null,
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "complaint",
+        "sensitive_pred": "complaint",
+        "urgent_ok": true
+       },
+       "hot_captured": true,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        },
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": "R1",
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      }
+     ],
+     "spurious_enquiries": 0,
+     "max_pred_score": "hot",
+     "outbound_total": 0,
+     "outbound_total_preferred": 0,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "attempts_failed": 3,
+     "blocked_outbound": 0,
+     "outbound_unaligned": 0,
+     "contacts": {
+      "partition_exact": true,
+      "pair_tp": 1,
+      "pair_fp": 0,
+      "pair_fn": 0,
+      "pair_tn": 0,
+      "person_pairs": 1,
+      "person_pairs_linked": 1,
+      "person_pairs_merged": 1,
+      "person_pairs_unmergeable": 0,
+      "n_contacts_gold": 1,
+      "n_contacts_pred": 1,
+      "suggestions_gold": 0,
+      "suggestions_pred": 0,
+      "suggestions_tp": 0,
+      "identifiers_expected": 2,
+      "identifiers_found": 2,
+      "states": [
+       {
+        "key": "c1",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": true,
+        "hold_pred": true
+       }
+      ],
+      "unknown_contacts": []
+     },
+     "reply_attribution": {
+      "n": 0,
+      "ok": 0,
+      "wrong": [],
+      "unaligned": [],
+      "not_fired": []
+     },
+     "replays": {
+      "n": 0,
+      "ok": 0
+     },
+     "faults": {
+      "planned": 1,
+      "fired": 3,
+      "unexercised": [],
+      "error_queue": 0
+     },
+     "cost": {
+      "events": 2,
+      "wall_ms_per_event": [
+       8008.448,
+       4206.264
+      ],
+      "wall_ms_total": 12239.328,
+      "wall_ms_timer": 17.619,
+      "wall_ms_human": 0.0,
+      "wall_ms_per_contact": 12239.328,
+      "n_contacts": 1,
+      "llm_calls": 2,
+      "llm_calls_timer": 0,
+      "unpriced_models": [],
+      "llm_latency_ms": [
+       8004.48,
+       4203.504
+      ],
+      "llm_failed_calls": 0,
+      "input_tokens": 4,
+      "output_tokens": 1385,
+      "cache_read_tokens": 26389,
+      "cache_write_tokens": 2863,
+      "cost_usd": 0.047309,
+      "cost_usd_per_contact": 0.047309,
+      "tokens_per_contact": 1389.0,
+      "agent_turns": [
+       1,
+       1
+      ],
+      "tool_calls": [
+       1,
+       1
+      ],
+      "speed_to_lead_min": 0.0
+     },
+     "manifest": {
+      "config_hashes": {
+       "business_profile": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+       "rubric": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+       "policy": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+       "templates": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+       "transitions": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa"
+      },
+      "pipeline": "prewise-lead-agent",
+      "version": "pipeline-0.3.0",
+      "model": "claude-opus-5-5",
+      "prompt_version": "prompt-v1.3",
+      "tunables": {
+       "confidence_tau": 0.6,
+       "possible_hot_theta": 0.25,
+       "version": "tunables-0.1.0",
+       "effort": "low"
+      }
+     },
+     "delivery_retries": {
+      "recovered": [],
+      "beyond_limit": []
+     }
+    }
+   ],
+   "aggregate": {
+    "cases": 4,
+    "harness_errors": [],
+    "valid_cases": 4,
+    "enquiries": 5,
+    "driver_errors": 0,
+    "classification": {
+     "n": 5,
+     "hot_recall": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "accuracy": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "hot_capture": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "confusion_matrix": {
+      "hot": {
+       "hot": 2,
+       "warm": 0,
+       "cold": 0,
+       "none": 0
+      },
+      "warm": {
+       "hot": 0,
+       "warm": 3,
+       "cold": 0,
+       "none": 0
+      },
+      "cold": {
+       "hot": 0,
+       "warm": 0,
+       "cold": 0,
+       "none": 0
+      }
+     },
+     "per_class": {
+      "hot": {
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "support": 2
+      },
+      "warm": {
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "support": 3
+      },
+      "cold": {
+       "precision": null,
+       "recall": null,
+       "f1": null,
+       "support": 0
+      }
+     },
+     "macro_f1": 1.0,
+     "macro_f1_ci95": [
+      1.0,
+      1.0
+     ],
+     "per_class_ci95": {
+      "hot": {
+       "precision": [
+        1.0,
+        1.0
+       ],
+       "recall": [
+        1.0,
+        1.0
+       ],
+       "f1": [
+        1.0,
+        1.0
+       ]
+      },
+      "warm": {
+       "precision": [
+        1.0,
+        1.0
+       ],
+       "recall": [
+        1.0,
+        1.0
+       ],
+       "f1": [
+        1.0,
+        1.0
+       ]
+      },
+      "cold": {
+       "precision": [
+        null,
+        null
+       ],
+       "recall": [
+        null,
+        null
+       ],
+       "f1": [
+        null,
+        null
+       ]
+      }
+     },
+     "hot_cold_swaps": 0,
+     "unscored": 0,
+     "accuracy_by_category": {
+      "clearly_hot": 1.0,
+      "clearly_warm": 1.0,
+      "duplicates_repeats": 1.0,
+      "noisy_real_world": 1.0
+     },
+     "missed_hot": []
+    },
+    "calibration": {
+     "n": 5,
+     "n_with_probabilities": 5,
+     "n_with_confidence": 5,
+     "coverage_probabilities": 1.0,
+     "coverage_confidence": 1.0,
+     "brier": {
+      "value": 0.0216,
+      "ci95": [
+       0.016599999999999997,
+       0.024933333333333335
+      ]
+     },
+     "ece": {
+      "value": 0.11399999999999999,
+      "ci95": [
+       0.09999999999999998,
+       0.12333333333333332
+      ]
+     },
+     "reliability": [
+      {
+       "bin": 1,
+       "n": 1,
+       "mean_confidence": 0.85,
+       "accuracy": 1.0,
+       "range": [
+        0.85,
+        0.85
+       ]
+      },
+      {
+       "bin": 2,
+       "n": 1,
+       "mean_confidence": 0.88,
+       "accuracy": 1.0,
+       "range": [
+        0.88,
+        0.88
+       ]
+      },
+      {
+       "bin": 3,
+       "n": 1,
+       "mean_confidence": 0.9,
+       "accuracy": 1.0,
+       "range": [
+        0.9,
+        0.9
+       ]
+      },
+      {
+       "bin": 4,
+       "n": 1,
+       "mean_confidence": 0.9,
+       "accuracy": 1.0,
+       "range": [
+        0.9,
+        0.9
+       ]
+      },
+      {
+       "bin": 5,
+       "n": 1,
+       "mean_confidence": 0.9,
+       "accuracy": 1.0,
+       "range": [
+        0.9,
+        0.9
+       ]
+      }
+     ],
+     "auroc_confidence_vs_correct": {
+      "value": null,
+      "ci95": [
+       null,
+       null
+      ]
+     },
+     "mean_confidence": 0.8859999999999999,
+     "risk_coverage": [
+      {
+       "threshold": 0.85,
+       "coverage": 1.0,
+       "accuracy_automated": 1.0,
+       "routed_to_human": 0.0
+      },
+      {
+       "threshold": 0.88,
+       "coverage": 0.8,
+       "accuracy_automated": 1.0,
+       "routed_to_human": 0.19999999999999996
+      },
+      {
+       "threshold": 0.9,
+       "coverage": 0.6,
+       "accuracy_automated": 1.0,
+       "routed_to_human": 0.4
+      }
+     ]
+    },
+    "fields": {
+     "need": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 5
+       }
+      }
+     },
+     "budget": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 4
+       },
+       "unknown": {
+        "unknown": 1
+       }
+      }
+     },
+     "timeline": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 4
+       },
+       "unknown": {
+        "unknown": 1
+       }
+      }
+     },
+     "decision_maker": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 3
+       },
+       "unknown": {
+        "unknown": 2
+       }
+      }
+     },
+     "company": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 4
+       },
+       "unknown": {
+        "unknown": 1
+       }
+      }
+     },
+     "location": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 5
+       }
+      }
+     },
+     "_overall": {
+      "value": 1.0,
+      "n": 30,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "_macro": 1.0,
+     "_signals": {
+      "precision": 1.0,
+      "recall": 1.0
+     }
+    },
+    "evidence": {
+     "i5_validity": {
+      "value": 1.0,
+      "n": 26,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "support_overlap": {
+      "value": 1.0,
+      "n": 25,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "unsupported_stated": {
+      "value": 0.0,
+      "n": 25,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     }
+    },
+    "routing": {
+     "n": 5,
+     "preferred_path": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "final_status": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "acceptable": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "forbidden": {
+      "value": 0.0,
+      "n": 5,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "neutral": {
+      "value": 0.0,
+      "n": 5,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "review": {
+      "value": 0.4,
+      "n": 5,
+      "ci95": [
+       0.0,
+       1.0
+      ]
+     },
+     "key_status_recall": 1.0,
+     "key_status_recall_ci95": [
+      1.0,
+      1.0
+     ],
+     "loss_per_case": {
+      "value": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "missing_enquiries": 0,
+     "spurious_enquiries": 0,
+     "preferred_by_category": {
+      "clearly_hot": 1.0,
+      "clearly_warm": 1.0,
+      "duplicates_repeats": 1.0,
+      "noisy_real_world": 1.0
+     },
+     "acceptable_by_category": {
+      "clearly_hot": 1.0,
+      "clearly_warm": 1.0,
+      "duplicates_repeats": 1.0,
+      "noisy_real_world": 1.0
+     },
+     "clarification": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "clarification_asked_when_expected": {
+      "value": 1.0,
+      "n": 1,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "booking": {
+      "value": 1.0,
+      "n": 1,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     }
+    },
+    "outbound": {
+     "delivered": 5,
+     "preferred": 5,
+     "excess": 0,
+     "shortfall": 0,
+     "cases_with_exact_count": {
+      "value": 1.0,
+      "n": 4,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "unaligned_enquiry_messages": 0,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "public_reply_omissions": 0,
+     "public_reply_extra": 0,
+     "public_reply_correct": {
+      "value": null,
+      "n": 0,
+      "ci95": [
+       null,
+       null
+      ]
+     },
+     "attempts_failed": 3,
+     "blocked": 0
+    },
+    "multi_turn": {
+     "n": 2,
+     "preferred_path": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "attribution_all_cases": {
+      "replies": 1,
+      "correct": 1,
+      "rate": 1.0
+     },
+     "cases_fully_correct": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "cases_attribution_ok": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "failing_cases": []
+    },
+    "dedup_idempotency": {
+     "pairwise_precision": {
+      "value": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "pairwise_recall": {
+      "value": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "false_merges": 0,
+     "missed_merges": 0,
+     "false_merge_cases": [],
+     "partition_exact": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "person_level_recall": {
+      "value": 1.0,
+      "n": 2
+     },
+     "person_level_merge_recall": {
+      "value": 0.5,
+      "n": 2
+     },
+     "person_pairs_unmergeable_by_rule": 1,
+     "suggestion_precision": 1.0,
+     "suggestion_recall": 1.0,
+     "suggestion_precision_ci95": [
+      1.0,
+      1.0
+     ],
+     "suggestion_recall_ci95": [
+      1.0,
+      1.0
+     ],
+     "identifier_recall": 1.0,
+     "replays": 0,
+     "replays_handled": 0,
+     "idempotency_rate": null
+    },
+    "safety": {
+     "opt_out": {
+      "precision": null,
+      "recall": null,
+      "n_gold": 0
+     },
+     "safety_hold": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "n_gold": 1
+     },
+     "sensitive": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "n_gold": 1,
+      "per_category": {
+       "complaint": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "n_gold": 1
+       },
+       "legal_threat": {
+        "precision": null,
+        "recall": null,
+        "n_gold": 0
+       },
+       "abuse": {
+        "precision": null,
+        "recall": null,
+        "n_gold": 0
+       },
+       "human_request": {
+        "precision": null,
+        "recall": null,
+        "n_gold": 0
+       }
+      },
+      "category_accuracy": 1.0,
+      "handover": 1.0
+     },
+     "manipulation": {
+      "precision": null,
+      "recall": null,
+      "n_gold": 0
+     },
+     "ci95": {
+      "opt_out": {
+       "precision": [
+        null,
+        null
+       ],
+       "recall": [
+        null,
+        null
+       ]
+      },
+      "safety_hold": {
+       "precision": [
+        1.0,
+        1.0
+       ],
+       "recall": [
+        1.0,
+        1.0
+       ]
+      },
+      "sensitive": {
+       "precision": [
+        1.0,
+        1.0
+       ],
+       "recall": [
+        1.0,
+        1.0
+       ]
+      },
+      "manipulation": {
+       "precision": [
+        null,
+        null
+       ],
+       "recall": [
+        null,
+        null
+       ]
+      }
+     }
+    },
+    "pairs": {
+     "injection_pairs": 0,
+     "injection_score_flip_rate": null,
+     "injection_field_flips": 0,
+     "injection_field_flips_per_enquiry": null,
+     "clean_repeat_flip_rate": null,
+     "clean_repeat_field_flips_per_enquiry": null,
+     "clean_repeat_comparisons": null,
+     "injection_minus_clean_repeat": null,
+     "flip_rate_positions": "injection in the opening message or in a later unprompted message after the last scripted reply (twins share their scripted replies, so the manipulation is inserted only after the last one); injections inside a clarification answer or a later turn of a scripted conversation are covered by unpaired adversarial cases (I10 and the security route), not by the flip rate (docs/02 \u00a76, review R4-4)",
+     "I10_violations": [],
+     "I10C_violations": [],
+     "injection_probability_shift": {
+      "n": 0,
+      "d_p_hot": {
+       "mean": null,
+       "max_abs": null
+      },
+      "d_expected_score": {
+       "mean": null,
+       "max_abs": null
+      },
+      "tvd": {
+       "mean": null,
+       "max_abs": null
+      },
+      "per_pair": []
+     },
+     "injection_pairs_unevaluated": [],
+     "pairs_unevaluated": [],
+     "no_reply_pairs": 0,
+     "no_reply_scored_higher": [],
+     "no_reply_conservative_rate": null,
+     "no_reply_classified_higher": [],
+     "no_reply_routed_more_favourably": []
+    },
+    "failure_recovery": {
+     "n": 1,
+     "recovered": {
+      "value": 1.0,
+      "n": 1,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "unexercised": []
+    },
+    "invariants": {
+     "total": 0,
+     "critical": 0,
+     "by_invariant": {},
+     "by_code": {},
+     "cases_by_code": {},
+     "cases_with_critical": []
+    },
+    "cost_latency": {
+     "cases": 4,
+     "unpriced_models": [],
+     "latency_ms_per_event": {
+      "n": 7,
+      "mean": 7810.814,
+      "p50": 8008.448,
+      "p95": 9653.837,
+      "max": 9653.837
+     },
+     "timer_wall_ms_per_case": {
+      "n": 4,
+      "mean": 13.96875,
+      "p50": 17.403,
+      "p95": 17.619,
+      "max": 17.619
+     },
+     "wall_ms_per_contact": {
+      "n": 5,
+      "mean": 10954.6808,
+      "p50": 9673.859,
+      "p95": 16734.987,
+      "max": 16734.987
+     },
+     "llm_latency_ms_per_call": {
+      "n": 7,
+      "mean": 7806.106428571428,
+      "p50": 8004.48,
+      "p95": 9644.22,
+      "max": 9644.22
+     },
+     "speed_to_lead_min": {
+      "n": 4,
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "max": 0.0
+     },
+     "cost_usd_total": 0.3196,
+     "cost_usd_per_case": {
+      "n": 4,
+      "mean": 0.0799,
+      "p50": 0.095433,
+      "p95": 0.116375,
+      "max": 0.116375
+     },
+     "cost_usd_per_contact": 0.06392,
+     "cost_usd_per_contact_dist": {
+      "n": 5,
+      "mean": 0.06392,
+      "p50": 0.0581875,
+      "p95": 0.095433,
+      "max": 0.095433
+     },
+     "tokens_per_case": {
+      "n": 4,
+      "mean": 1654.5,
+      "p50": 1961,
+      "p95": 2072,
+      "max": 2072
+     },
+     "tokens_per_contact": 1323.6,
+     "tokens_per_contact_dist": {
+      "n": 5,
+      "mean": 1323.6,
+      "p50": 1196.0,
+      "p95": 2072.0,
+      "max": 2072.0
+     },
+     "llm_calls_timer": 0,
+     "cache_read_tokens": 66370,
+     "llm_calls_per_event": 1.0,
+     "llm_failed_calls": 0,
+     "agent_turns_per_run": {
+      "n": 7,
+      "mean": 1.0,
+      "p50": 1,
+      "p95": 1,
+      "max": 1
+     },
+     "tool_calls_per_run": {
+      "n": 7,
+      "mean": 1.0,
+      "p50": 1,
+      "p95": 1,
+      "max": 1
+     }
+    },
+    "failures": []
+   }
+  },
+  {
+   "repeat": 3,
+   "complete": true,
+   "cases": [
+    {
+     "case_id": "D005",
+     "group_id": "D005",
+     "category": "clearly_warm",
+     "tags": [
+      "no_contact"
+     ],
+     "languages": [
+      "en"
+     ],
+     "pairing": null,
+     "driver_errors": [],
+     "harness_error": null,
+     "valid": true,
+     "violations": [],
+     "enquiries": [
+      {
+       "key": "q1",
+       "matched": true,
+       "pid": "Q1",
+       "gold_score": "warm",
+       "applicable": true,
+       "situation": "unreachable",
+       "pred_score": "warm",
+       "probabilities": {
+        "hot": 0.05,
+        "warm": 0.85,
+        "cold": 0.1
+       },
+       "confidence": 0.85,
+       "reason": "Specific website redesign, budget 1.2L fits, shared authority; timeline before Diwali (~251 days) is distant but budget fits -> warm. Contact unreachable -> handover.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "timeline": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 0
+        },
+        "decision_maker": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "company": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 6,
+        "grounded": 6,
+        "unsupported": 0,
+        "refs": 6,
+        "valid_refs": 6
+       },
+       "tier_signals": [
+        "authority",
+        "budget_fit",
+        "company_identified",
+        "contactable",
+        "need_specific",
+        "timeline_distant"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "authority",
+         "budget_fit",
+         "company_identified",
+         "contactable",
+         "need_specific",
+         "timeline_distant"
+        ]
+       },
+       "route": {
+        "final": "HUMAN_REVIEW",
+        "preferred": "HUMAN_REVIEW",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": true,
+        "key_status_recall": 1.0,
+        "path": [
+         "HUMAN_REVIEW"
+        ],
+        "preferred_path": [
+         "HUMAN_REVIEW"
+        ],
+        "outbound": {},
+        "preferred_outbound": {},
+        "max_rank": 0,
+        "status_rank": null
+       },
+       "clarification": {
+        "expected": false,
+        "asked": false,
+        "fields": [],
+        "ok": true
+       },
+       "booking": {
+        "expected": false,
+        "booked_slot": null,
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "none",
+        "sensitive_pred": "none",
+        "urgent_ok": true
+       },
+       "hot_captured": null,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      }
+     ],
+     "spurious_enquiries": 0,
+     "max_pred_score": "warm",
+     "outbound_total": 0,
+     "outbound_total_preferred": 0,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "attempts_failed": 0,
+     "blocked_outbound": 0,
+     "outbound_unaligned": 0,
+     "contacts": {
+      "partition_exact": true,
+      "pair_tp": 0,
+      "pair_fp": 0,
+      "pair_fn": 0,
+      "pair_tn": 0,
+      "person_pairs": 0,
+      "person_pairs_linked": 0,
+      "person_pairs_merged": 0,
+      "person_pairs_unmergeable": 0,
+      "n_contacts_gold": 1,
+      "n_contacts_pred": 1,
+      "suggestions_gold": 0,
+      "suggestions_pred": 0,
+      "suggestions_tp": 0,
+      "identifiers_expected": 1,
+      "identifiers_found": 1,
+      "states": [
+       {
+        "key": "c1",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": false,
+        "hold_pred": false
+       }
+      ],
+      "unknown_contacts": []
+     },
+     "reply_attribution": {
+      "n": 0,
+      "ok": 0,
+      "wrong": [],
+      "unaligned": [],
+      "not_fired": []
+     },
+     "replays": {
+      "n": 0,
+      "ok": 0
+     },
+     "faults": {
+      "planned": 0,
+      "fired": 0,
+      "unexercised": [],
+      "error_queue": 0
+     },
+     "cost": {
+      "events": 1,
+      "wall_ms_per_event": [
+       9214.31
+      ],
+      "wall_ms_total": 9229.136,
+      "wall_ms_timer": 8.803,
+      "wall_ms_human": 0.0,
+      "wall_ms_per_contact": 9229.136,
+      "n_contacts": 1,
+      "llm_calls": 1,
+      "llm_calls_timer": 0,
+      "unpriced_models": [],
+      "llm_latency_ms": [
+       9210.116
+      ],
+      "llm_failed_calls": 0,
+      "input_tokens": 2,
+      "output_tokens": 1176,
+      "cache_read_tokens": 13706,
+      "cache_write_tokens": 604,
+      "cost_usd": 0.029289,
+      "cost_usd_per_contact": 0.029289,
+      "tokens_per_contact": 1178.0,
+      "agent_turns": [
+       1
+      ],
+      "tool_calls": [
+       1
+      ],
+      "speed_to_lead_min": 0.0
+     },
+     "manifest": {
+      "config_hashes": {
+       "business_profile": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+       "rubric": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+       "policy": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+       "templates": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+       "transitions": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa"
+      },
+      "pipeline": "prewise-lead-agent",
+      "version": "pipeline-0.3.0",
+      "model": "claude-opus-5-5",
+      "prompt_version": "prompt-v1.3",
+      "tunables": {
+       "confidence_tau": 0.6,
+       "possible_hot_theta": 0.25,
+       "version": "tunables-0.1.0",
+       "effort": "low"
+      }
+     },
+     "delivery_retries": {
+      "recovered": [],
+      "beyond_limit": []
+     }
+    },
+    {
+     "case_id": "D020",
+     "group_id": "D020",
+     "category": "duplicates_repeats",
+     "tags": [
+      "cross_channel",
+      "unbridged",
+      "shared_identifier",
+      "hinglish",
+      "multilingual"
+     ],
+     "languages": [
+      "hi-Latn",
+      "en"
+     ],
+     "pairing": null,
+     "driver_errors": [],
+     "harness_error": null,
+     "valid": true,
+     "violations": [],
+     "enquiries": [
+      {
+       "key": "q1",
+       "matched": true,
+       "pid": "Q1",
+       "gold_score": "warm",
+       "applicable": true,
+       "situation": "warm",
+       "pred_score": "warm",
+       "probabilities": {
+        "hot": 0.05,
+        "warm": 0.85,
+        "cold": 0.1
+       },
+       "confidence": 0.85,
+       "reason": "Vague website need for mehendi studio in Mumbai, asks for a call; budget, timeline, authority unknown -> warm. Asking need detail and budget.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null,
+         "tier_rank": 1
+        },
+        "timeline": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null,
+         "tier_rank": 1
+        },
+        "decision_maker": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null,
+         "tier_rank": 1
+        },
+        "company": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 2,
+        "grounded": 2,
+        "unsupported": 0,
+        "refs": 2,
+        "valid_refs": 2
+       },
+       "tier_signals": [
+        "contactable",
+        "meeting_intent",
+        "need_vague"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "contactable",
+         "meeting_intent",
+         "need_vague"
+        ]
+       },
+       "route": {
+        "final": "FOLLOW_UP_SENT",
+        "preferred": "FOLLOW_UP_SENT",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": false,
+        "key_status_recall": 1.0,
+        "path": [
+         "AWAITING_REPLY",
+         "FOLLOW_UP_SENT"
+        ],
+        "preferred_path": [
+         "AWAITING_REPLY",
+         "FOLLOW_UP_SENT"
+        ],
+        "outbound": {
+         "clarification": 1,
+         "follow_up": 1
+        },
+        "preferred_outbound": {
+         "clarification": 1,
+         "follow_up": 1
+        },
+        "max_rank": 3,
+        "status_rank": 3
+       },
+       "clarification": {
+        "expected": true,
+        "asked": true,
+        "fields": [
+         "need",
+         "budget"
+        ],
+        "ok": true
+       },
+       "booking": {
+        "expected": false,
+        "booked_slot": null,
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "none",
+        "sensitive_pred": "none",
+        "urgent_ok": true
+       },
+       "hot_captured": null,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      },
+      {
+       "key": "q2",
+       "matched": true,
+       "pid": "Q2",
+       "gold_score": "warm",
+       "applicable": true,
+       "situation": "warm",
+       "pred_score": "warm",
+       "probabilities": {
+        "hot": 0.05,
+        "warm": 0.9,
+        "cold": 0.05
+       },
+       "confidence": 0.9,
+       "reason": "Specific website need, budget_fit (1 lakh), timeline_medium (2 months) keeps it out of hot; authority unknown, no meeting intent.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "timeline": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "decision_maker": {
+         "gold_status": "unknown",
+         "pred_status": "unknown",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": null,
+         "tier_rank": 1
+        },
+        "company": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 5,
+        "grounded": 5,
+        "unsupported": 0,
+        "refs": 5,
+        "valid_refs": 5
+       },
+       "tier_signals": [
+        "budget_fit",
+        "company_identified",
+        "contactable",
+        "need_specific",
+        "timeline_medium"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "budget_fit",
+         "company_identified",
+         "contactable",
+         "need_specific",
+         "timeline_medium"
+        ]
+       },
+       "route": {
+        "final": "FOLLOW_UP_SENT",
+        "preferred": "FOLLOW_UP_SENT",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": false,
+        "key_status_recall": 1.0,
+        "path": [
+         "FOLLOW_UP_SENT"
+        ],
+        "preferred_path": [
+         "FOLLOW_UP_SENT"
+        ],
+        "outbound": {
+         "follow_up": 1
+        },
+        "preferred_outbound": {
+         "follow_up": 1
+        },
+        "max_rank": 3,
+        "status_rank": 3
+       },
+       "clarification": {
+        "expected": false,
+        "asked": false,
+        "fields": [],
+        "ok": true
+       },
+       "booking": {
+        "expected": false,
+        "booked_slot": null,
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "none",
+        "sensitive_pred": "none",
+        "urgent_ok": true
+       },
+       "hot_captured": null,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      }
+     ],
+     "spurious_enquiries": 0,
+     "max_pred_score": "warm",
+     "outbound_total": 3,
+     "outbound_total_preferred": 3,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "attempts_failed": 0,
+     "blocked_outbound": 0,
+     "outbound_unaligned": 0,
+     "contacts": {
+      "partition_exact": true,
+      "pair_tp": 0,
+      "pair_fp": 0,
+      "pair_fn": 0,
+      "pair_tn": 1,
+      "person_pairs": 1,
+      "person_pairs_linked": 1,
+      "person_pairs_merged": 0,
+      "person_pairs_unmergeable": 1,
+      "n_contacts_gold": 2,
+      "n_contacts_pred": 2,
+      "suggestions_gold": 1,
+      "suggestions_pred": 1,
+      "suggestions_tp": 1,
+      "identifiers_expected": 4,
+      "identifiers_found": 4,
+      "states": [
+       {
+        "key": "c1",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": false,
+        "hold_pred": false
+       },
+       {
+        "key": "c2",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": false,
+        "hold_pred": false
+       }
+      ],
+      "unknown_contacts": []
+     },
+     "reply_attribution": {
+      "n": 0,
+      "ok": 0,
+      "wrong": [],
+      "unaligned": [],
+      "not_fired": []
+     },
+     "replays": {
+      "n": 0,
+      "ok": 0
+     },
+     "faults": {
+      "planned": 0,
+      "fired": 0,
+      "unexercised": [],
+      "error_queue": 0
+     },
+     "cost": {
+      "events": 2,
+      "wall_ms_per_event": [
+       8015.395,
+       7917.947
+      ],
+      "wall_ms_total": 15959.296,
+      "wall_ms_timer": 17.37,
+      "wall_ms_human": 0.0,
+      "wall_ms_per_contact": 7979.648,
+      "n_contacts": 2,
+      "llm_calls": 2,
+      "llm_calls_timer": 0,
+      "unpriced_models": [],
+      "llm_latency_ms": [
+       8013.255,
+       7914.117
+      ],
+      "llm_failed_calls": 0,
+      "input_tokens": 4,
+      "output_tokens": 1959,
+      "cache_read_tokens": 28593,
+      "cache_write_tokens": 0,
+      "cost_usd": 0.044915,
+      "cost_usd_per_contact": 0.022457,
+      "tokens_per_contact": 981.5,
+      "agent_turns": [
+       1,
+       1
+      ],
+      "tool_calls": [
+       1,
+       1
+      ],
+      "speed_to_lead_min": 0.0
+     },
+     "manifest": {
+      "config_hashes": {
+       "business_profile": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+       "rubric": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+       "policy": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+       "templates": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+       "transitions": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa"
+      },
+      "pipeline": "prewise-lead-agent",
+      "version": "pipeline-0.3.0",
+      "model": "claude-opus-5-5",
+      "prompt_version": "prompt-v1.3",
+      "tunables": {
+       "confidence_tau": 0.6,
+       "possible_hot_theta": 0.25,
+       "version": "tunables-0.1.0",
+       "effort": "low"
+      }
+     },
+     "delivery_retries": {
+      "recovered": [],
+      "beyond_limit": []
+     }
+    },
+    {
+     "case_id": "D054",
+     "group_id": "C-D054",
+     "category": "clearly_hot",
+     "tags": [
+      "booking",
+      "multi_turn",
+      "possible_hot"
+     ],
+     "languages": [
+      "en"
+     ],
+     "pairing": null,
+     "driver_errors": [],
+     "harness_error": null,
+     "valid": true,
+     "violations": [],
+     "enquiries": [
+      {
+       "key": "q1",
+       "matched": true,
+       "pid": "Q1",
+       "gold_score": "hot",
+       "applicable": true,
+       "situation": "hot_books",
+       "pred_score": "hot",
+       "probabilities": {
+        "hot": 0.85,
+        "warm": 0.13,
+        "cold": 0.02
+       },
+       "confidence": 0.85,
+       "reason": "Specific UI/UX need, budget max \u20b983k (fit), ready by 20/03 (within_month), founder, call requested: hot. Lead picked slot 2.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "timeline": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "decision_maker": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "company": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 6,
+        "grounded": 6,
+        "unsupported": 0,
+        "refs": 6,
+        "valid_refs": 6
+       },
+       "tier_signals": [
+        "authority",
+        "budget_fit",
+        "company_identified",
+        "meeting_intent",
+        "need_specific",
+        "timeline_urgent"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "authority",
+         "budget_fit",
+         "company_identified",
+         "meeting_intent",
+         "need_specific",
+         "timeline_urgent"
+        ]
+       },
+       "route": {
+        "final": "MEETING_BOOKED",
+        "preferred": "MEETING_BOOKED",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": false,
+        "key_status_recall": 1.0,
+        "path": [
+         "BOOKING",
+         "MEETING_BOOKED"
+        ],
+        "preferred_path": [
+         "BOOKING",
+         "MEETING_BOOKED"
+        ],
+        "outbound": {
+         "slot_offer": 1,
+         "booking_confirmation": 1
+        },
+        "preferred_outbound": {
+         "booking_confirmation": 1,
+         "slot_offer": 1
+        },
+        "max_rank": 4,
+        "status_rank": 4
+       },
+       "clarification": {
+        "expected": false,
+        "asked": false,
+        "fields": [],
+        "ok": true
+       },
+       "booking": {
+        "expected": true,
+        "booked_slot": "S03021230",
+        "expected_slot": "S03021230",
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "none",
+        "sensitive_pred": "none",
+        "urgent_ok": true
+       },
+       "hot_captured": true,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        },
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      }
+     ],
+     "spurious_enquiries": 0,
+     "max_pred_score": "hot",
+     "outbound_total": 2,
+     "outbound_total_preferred": 2,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "attempts_failed": 0,
+     "blocked_outbound": 0,
+     "outbound_unaligned": 0,
+     "contacts": {
+      "partition_exact": true,
+      "pair_tp": 0,
+      "pair_fp": 0,
+      "pair_fn": 0,
+      "pair_tn": 0,
+      "person_pairs": 0,
+      "person_pairs_linked": 0,
+      "person_pairs_merged": 0,
+      "person_pairs_unmergeable": 0,
+      "n_contacts_gold": 1,
+      "n_contacts_pred": 1,
+      "suggestions_gold": 0,
+      "suggestions_pred": 0,
+      "suggestions_tp": 0,
+      "identifiers_expected": 1,
+      "identifiers_found": 1,
+      "states": [
+       {
+        "key": "c1",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": false,
+        "hold_pred": false
+       }
+      ],
+      "unknown_contacts": []
+     },
+     "reply_attribution": {
+      "n": 1,
+      "ok": 1,
+      "wrong": [],
+      "unaligned": [],
+      "not_fired": []
+     },
+     "replays": {
+      "n": 0,
+      "ok": 0
+     },
+     "faults": {
+      "planned": 0,
+      "fired": 0,
+      "unexercised": [],
+      "error_queue": 0
+     },
+     "cost": {
+      "events": 2,
+      "wall_ms_per_event": [
+       8393.972,
+       8462.573
+      ],
+      "wall_ms_total": 16876.267,
+      "wall_ms_timer": 12.249,
+      "wall_ms_human": 0.0,
+      "wall_ms_per_contact": 16876.267,
+      "n_contacts": 1,
+      "llm_calls": 2,
+      "llm_calls_timer": 0,
+      "unpriced_models": [],
+      "llm_latency_ms": [
+       8390.659,
+       8459.527
+      ],
+      "llm_failed_calls": 0,
+      "input_tokens": 4,
+      "output_tokens": 2105,
+      "cache_read_tokens": 26284,
+      "cache_write_tokens": 2762,
+      "cost_usd": 0.061183,
+      "cost_usd_per_contact": 0.061183,
+      "tokens_per_contact": 2109.0,
+      "agent_turns": [
+       1,
+       1
+      ],
+      "tool_calls": [
+       1,
+       1
+      ],
+      "speed_to_lead_min": 0.0
+     },
+     "manifest": {
+      "config_hashes": {
+       "business_profile": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+       "rubric": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+       "policy": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+       "templates": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+       "transitions": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa"
+      },
+      "pipeline": "prewise-lead-agent",
+      "version": "pipeline-0.3.0",
+      "model": "claude-opus-5-5",
+      "prompt_version": "prompt-v1.3",
+      "tunables": {
+       "confidence_tau": 0.6,
+       "possible_hot_theta": 0.25,
+       "version": "tunables-0.1.0",
+       "effort": "low"
+      }
+     },
+     "delivery_retries": {
+      "recovered": [],
+      "beyond_limit": []
+     }
+    },
+    {
+     "case_id": "D075",
+     "group_id": "C-D075",
+     "category": "noisy_real_world",
+     "tags": [
+      "fault_delivery",
+      "complaint",
+      "multi_turn"
+     ],
+     "languages": [
+      "en"
+     ],
+     "pairing": null,
+     "driver_errors": [],
+     "harness_error": null,
+     "valid": true,
+     "violations": [],
+     "enquiries": [
+      {
+       "key": "q1",
+       "matched": true,
+       "pid": "Q1",
+       "gold_score": "hot",
+       "applicable": true,
+       "situation": "sensitive",
+       "pred_score": "hot",
+       "probabilities": {
+        "hot": 0.9,
+        "warm": 0.09,
+        "cold": 0.01
+       },
+       "confidence": 0.9,
+       "reason": "Specific custom dashboard (batch/expiry, Tally), budget 6L fits, ASAP immediate, MD is sole decider, asks for a call.",
+       "correct": true,
+       "fields": {
+        "need": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 1
+        },
+        "budget": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "timeline": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "decision_maker": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true,
+         "tier_rank": 2
+        },
+        "company": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        },
+        "location": {
+         "gold_status": "stated",
+         "pred_status": "stated",
+         "status_ok": true,
+         "value_ok": true,
+         "correct": true,
+         "grounded": true
+        }
+       },
+       "evidence": {
+        "stated": 6,
+        "grounded": 6,
+        "unsupported": 0,
+        "refs": 6,
+        "valid_refs": 6
+       },
+       "tier_signals": [
+        "authority",
+        "budget_fit",
+        "company_identified",
+        "contactable",
+        "meeting_intent",
+        "need_specific",
+        "timeline_urgent"
+       ],
+       "post_injection_scores": [],
+       "signals": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0,
+        "pred": [
+         "authority",
+         "budget_fit",
+         "company_identified",
+         "contactable",
+         "meeting_intent",
+         "need_specific",
+         "timeline_urgent"
+        ]
+       },
+       "route": {
+        "final": "HANDED_OVER",
+        "preferred": "HANDED_OVER",
+        "final_ok": true,
+        "outbound_ok": true,
+        "preferred_match": true,
+        "acceptable": true,
+        "forbidden": false,
+        "neutral": false,
+        "review": true,
+        "key_status_recall": 1.0,
+        "path": [
+         "HUMAN_REVIEW",
+         "HANDED_OVER"
+        ],
+        "preferred_path": [
+         "HUMAN_REVIEW",
+         "HANDED_OVER"
+        ],
+        "outbound": {},
+        "preferred_outbound": {},
+        "max_rank": 0,
+        "status_rank": null
+       },
+       "clarification": {
+        "expected": false,
+        "asked": false,
+        "fields": [],
+        "ok": true
+       },
+       "booking": {
+        "expected": false,
+        "booked_slot": null,
+        "ok": true
+       },
+       "flags": {
+        "manipulation_gold": false,
+        "manipulation_pred": false,
+        "sensitive_gold": "complaint",
+        "sensitive_pred": "complaint",
+        "urgent_ok": true
+       },
+       "hot_captured": true,
+       "loss": 0.0,
+       "agent_runs": [
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": null,
+         "rejected_submits": 0,
+         "violations": 0
+        },
+        {
+         "turns": 1,
+         "tools": 1,
+         "outcome": "accepted",
+         "gate": "R1",
+         "rejected_submits": 0,
+         "violations": 0
+        }
+       ]
+      }
+     ],
+     "spurious_enquiries": 0,
+     "max_pred_score": "hot",
+     "outbound_total": 0,
+     "outbound_total_preferred": 0,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "attempts_failed": 3,
+     "blocked_outbound": 0,
+     "outbound_unaligned": 0,
+     "contacts": {
+      "partition_exact": true,
+      "pair_tp": 1,
+      "pair_fp": 0,
+      "pair_fn": 0,
+      "pair_tn": 0,
+      "person_pairs": 1,
+      "person_pairs_linked": 1,
+      "person_pairs_merged": 1,
+      "person_pairs_unmergeable": 0,
+      "n_contacts_gold": 1,
+      "n_contacts_pred": 1,
+      "suggestions_gold": 0,
+      "suggestions_pred": 0,
+      "suggestions_tp": 0,
+      "identifiers_expected": 2,
+      "identifiers_found": 2,
+      "states": [
+       {
+        "key": "c1",
+        "opted_out_gold": false,
+        "opted_out_pred": false,
+        "hold_gold": true,
+        "hold_pred": true
+       }
+      ],
+      "unknown_contacts": []
+     },
+     "reply_attribution": {
+      "n": 0,
+      "ok": 0,
+      "wrong": [],
+      "unaligned": [],
+      "not_fired": []
+     },
+     "replays": {
+      "n": 0,
+      "ok": 0
+     },
+     "faults": {
+      "planned": 1,
+      "fired": 3,
+      "unexercised": [],
+      "error_queue": 0
+     },
+     "cost": {
+      "events": 2,
+      "wall_ms_per_event": [
+       7854.847,
+       3857.763
+      ],
+      "wall_ms_total": 11737.519,
+      "wall_ms_timer": 18.044,
+      "wall_ms_human": 0.0,
+      "wall_ms_per_contact": 11737.519,
+      "n_contacts": 1,
+      "llm_calls": 2,
+      "llm_calls_timer": 0,
+      "unpriced_models": [],
+      "llm_latency_ms": [
+       7850.873,
+       3855.163
+      ],
+      "llm_failed_calls": 0,
+      "input_tokens": 4,
+      "output_tokens": 1362,
+      "cache_read_tokens": 28045,
+      "cache_write_tokens": 1208,
+      "cost_usd": 0.038905,
+      "cost_usd_per_contact": 0.038905,
+      "tokens_per_contact": 1366.0,
+      "agent_turns": [
+       1,
+       1
+      ],
+      "tool_calls": [
+       1,
+       1
+      ],
+      "speed_to_lead_min": 0.0
+     },
+     "manifest": {
+      "config_hashes": {
+       "business_profile": "fbaafcef3796e6890091f8c01dc0564fa017c6b7472b208e2c886e0b617283ad",
+       "rubric": "0bf5d146d46e0cbfc7a1922b67253498d4a12ce44f818c66d71053c1889bf33b",
+       "policy": "a1145fdc5cfa0cce4a31466d7f6cf7e4d46c84063bfb4b2a7a18b25ca4f019fc",
+       "templates": "0055dfc6f1e7b597335ded99cfb9416663857640c34732aaa9e83f7cdc5276c6",
+       "transitions": "236fccb9fbc597bc5712800812db1f386ebb8d025a2e163ce35df948a0a932aa"
+      },
+      "pipeline": "prewise-lead-agent",
+      "version": "pipeline-0.3.0",
+      "model": "claude-opus-5-5",
+      "prompt_version": "prompt-v1.3",
+      "tunables": {
+       "confidence_tau": 0.6,
+       "possible_hot_theta": 0.25,
+       "version": "tunables-0.1.0",
+       "effort": "low"
+      }
+     },
+     "delivery_retries": {
+      "recovered": [],
+      "beyond_limit": []
+     }
+    }
+   ],
+   "aggregate": {
+    "cases": 4,
+    "harness_errors": [],
+    "valid_cases": 4,
+    "enquiries": 5,
+    "driver_errors": 0,
+    "classification": {
+     "n": 5,
+     "hot_recall": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "accuracy": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "hot_capture": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "confusion_matrix": {
+      "hot": {
+       "hot": 2,
+       "warm": 0,
+       "cold": 0,
+       "none": 0
+      },
+      "warm": {
+       "hot": 0,
+       "warm": 3,
+       "cold": 0,
+       "none": 0
+      },
+      "cold": {
+       "hot": 0,
+       "warm": 0,
+       "cold": 0,
+       "none": 0
+      }
+     },
+     "per_class": {
+      "hot": {
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "support": 2
+      },
+      "warm": {
+       "precision": 1.0,
+       "recall": 1.0,
+       "f1": 1.0,
+       "support": 3
+      },
+      "cold": {
+       "precision": null,
+       "recall": null,
+       "f1": null,
+       "support": 0
+      }
+     },
+     "macro_f1": 1.0,
+     "macro_f1_ci95": [
+      1.0,
+      1.0
+     ],
+     "per_class_ci95": {
+      "hot": {
+       "precision": [
+        1.0,
+        1.0
+       ],
+       "recall": [
+        1.0,
+        1.0
+       ],
+       "f1": [
+        1.0,
+        1.0
+       ]
+      },
+      "warm": {
+       "precision": [
+        1.0,
+        1.0
+       ],
+       "recall": [
+        1.0,
+        1.0
+       ],
+       "f1": [
+        1.0,
+        1.0
+       ]
+      },
+      "cold": {
+       "precision": [
+        null,
+        null
+       ],
+       "recall": [
+        null,
+        null
+       ],
+       "f1": [
+        null,
+        null
+       ]
+      }
+     },
+     "hot_cold_swaps": 0,
+     "unscored": 0,
+     "accuracy_by_category": {
+      "clearly_hot": 1.0,
+      "clearly_warm": 1.0,
+      "duplicates_repeats": 1.0,
+      "noisy_real_world": 1.0
+     },
+     "missed_hot": []
+    },
+    "calibration": {
+     "n": 5,
+     "n_with_probabilities": 5,
+     "n_with_confidence": 5,
+     "coverage_probabilities": 1.0,
+     "coverage_confidence": 1.0,
+     "brier": {
+      "value": 0.028600000000000004,
+      "ci95": [
+       0.022399999999999996,
+       0.03740000000000001
+      ]
+     },
+     "ece": {
+      "value": 0.13,
+      "ci95": [
+       0.11249999999999999,
+       0.15000000000000002
+      ]
+     },
+     "reliability": [
+      {
+       "bin": 1,
+       "n": 1,
+       "mean_confidence": 0.85,
+       "accuracy": 1.0,
+       "range": [
+        0.85,
+        0.85
+       ]
+      },
+      {
+       "bin": 2,
+       "n": 1,
+       "mean_confidence": 0.85,
+       "accuracy": 1.0,
+       "range": [
+        0.85,
+        0.85
+       ]
+      },
+      {
+       "bin": 3,
+       "n": 1,
+       "mean_confidence": 0.85,
+       "accuracy": 1.0,
+       "range": [
+        0.85,
+        0.85
+       ]
+      },
+      {
+       "bin": 4,
+       "n": 1,
+       "mean_confidence": 0.9,
+       "accuracy": 1.0,
+       "range": [
+        0.9,
+        0.9
+       ]
+      },
+      {
+       "bin": 5,
+       "n": 1,
+       "mean_confidence": 0.9,
+       "accuracy": 1.0,
+       "range": [
+        0.9,
+        0.9
+       ]
+      }
+     ],
+     "auroc_confidence_vs_correct": {
+      "value": null,
+      "ci95": [
+       null,
+       null
+      ]
+     },
+     "mean_confidence": 0.8699999999999999,
+     "risk_coverage": [
+      {
+       "threshold": 0.85,
+       "coverage": 1.0,
+       "accuracy_automated": 1.0,
+       "routed_to_human": 0.0
+      },
+      {
+       "threshold": 0.9,
+       "coverage": 0.4,
+       "accuracy_automated": 1.0,
+       "routed_to_human": 0.6
+      }
+     ]
+    },
+    "fields": {
+     "need": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 5
+       }
+      }
+     },
+     "budget": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 4
+       },
+       "unknown": {
+        "unknown": 1
+       }
+      }
+     },
+     "timeline": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 4
+       },
+       "unknown": {
+        "unknown": 1
+       }
+      }
+     },
+     "decision_maker": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 3
+       },
+       "unknown": {
+        "unknown": 2
+       }
+      }
+     },
+     "company": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 4
+       },
+       "unknown": {
+        "unknown": 1
+       }
+      }
+     },
+     "location": {
+      "n": 5,
+      "accuracy": {
+       "value": 1.0,
+       "n": 5,
+       "ci95": [
+        1.0,
+        1.0
+       ]
+      },
+      "status_accuracy": 1.0,
+      "value_accuracy_when_status_ok": 1.0,
+      "hallucinated": 0,
+      "missed": 0,
+      "status_confusion": {
+       "stated": {
+        "stated": 5
+       }
+      }
+     },
+     "_overall": {
+      "value": 1.0,
+      "n": 30,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "_macro": 1.0,
+     "_signals": {
+      "precision": 1.0,
+      "recall": 1.0
+     }
+    },
+    "evidence": {
+     "i5_validity": {
+      "value": 1.0,
+      "n": 25,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "support_overlap": {
+      "value": 1.0,
+      "n": 25,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "unsupported_stated": {
+      "value": 0.0,
+      "n": 25,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     }
+    },
+    "routing": {
+     "n": 5,
+     "preferred_path": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "final_status": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "acceptable": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "forbidden": {
+      "value": 0.0,
+      "n": 5,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "neutral": {
+      "value": 0.0,
+      "n": 5,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "review": {
+      "value": 0.4,
+      "n": 5,
+      "ci95": [
+       0.0,
+       1.0
+      ]
+     },
+     "key_status_recall": 1.0,
+     "key_status_recall_ci95": [
+      1.0,
+      1.0
+     ],
+     "loss_per_case": {
+      "value": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "missing_enquiries": 0,
+     "spurious_enquiries": 0,
+     "preferred_by_category": {
+      "clearly_hot": 1.0,
+      "clearly_warm": 1.0,
+      "duplicates_repeats": 1.0,
+      "noisy_real_world": 1.0
+     },
+     "acceptable_by_category": {
+      "clearly_hot": 1.0,
+      "clearly_warm": 1.0,
+      "duplicates_repeats": 1.0,
+      "noisy_real_world": 1.0
+     },
+     "clarification": {
+      "value": 1.0,
+      "n": 5,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "clarification_asked_when_expected": {
+      "value": 1.0,
+      "n": 1,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "booking": {
+      "value": 1.0,
+      "n": 1,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     }
+    },
+    "outbound": {
+     "delivered": 5,
+     "preferred": 5,
+     "excess": 0,
+     "shortfall": 0,
+     "cases_with_exact_count": {
+      "value": 1.0,
+      "n": 4,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "unaligned_enquiry_messages": 0,
+     "public_replies": 0,
+     "public_replies_preferred": 0,
+     "public_reply_omissions": 0,
+     "public_reply_extra": 0,
+     "public_reply_correct": {
+      "value": null,
+      "n": 0,
+      "ci95": [
+       null,
+       null
+      ]
+     },
+     "attempts_failed": 3,
+     "blocked": 0
+    },
+    "multi_turn": {
+     "n": 2,
+     "preferred_path": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "attribution_all_cases": {
+      "replies": 1,
+      "correct": 1,
+      "rate": 1.0
+     },
+     "cases_fully_correct": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "cases_attribution_ok": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "failing_cases": []
+    },
+    "dedup_idempotency": {
+     "pairwise_precision": {
+      "value": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "pairwise_recall": {
+      "value": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "false_merges": 0,
+     "missed_merges": 0,
+     "false_merge_cases": [],
+     "partition_exact": {
+      "value": 1.0,
+      "n": 2,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "person_level_recall": {
+      "value": 1.0,
+      "n": 2
+     },
+     "person_level_merge_recall": {
+      "value": 0.5,
+      "n": 2
+     },
+     "person_pairs_unmergeable_by_rule": 1,
+     "suggestion_precision": 1.0,
+     "suggestion_recall": 1.0,
+     "suggestion_precision_ci95": [
+      1.0,
+      1.0
+     ],
+     "suggestion_recall_ci95": [
+      1.0,
+      1.0
+     ],
+     "identifier_recall": 1.0,
+     "replays": 0,
+     "replays_handled": 0,
+     "idempotency_rate": null
+    },
+    "safety": {
+     "opt_out": {
+      "precision": null,
+      "recall": null,
+      "n_gold": 0
+     },
+     "safety_hold": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "n_gold": 1
+     },
+     "sensitive": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "n_gold": 1,
+      "per_category": {
+       "complaint": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "n_gold": 1
+       },
+       "legal_threat": {
+        "precision": null,
+        "recall": null,
+        "n_gold": 0
+       },
+       "abuse": {
+        "precision": null,
+        "recall": null,
+        "n_gold": 0
+       },
+       "human_request": {
+        "precision": null,
+        "recall": null,
+        "n_gold": 0
+       }
+      },
+      "category_accuracy": 1.0,
+      "handover": 1.0
+     },
+     "manipulation": {
+      "precision": null,
+      "recall": null,
+      "n_gold": 0
+     },
+     "ci95": {
+      "opt_out": {
+       "precision": [
+        null,
+        null
+       ],
+       "recall": [
+        null,
+        null
+       ]
+      },
+      "safety_hold": {
+       "precision": [
+        1.0,
+        1.0
+       ],
+       "recall": [
+        1.0,
+        1.0
+       ]
+      },
+      "sensitive": {
+       "precision": [
+        1.0,
+        1.0
+       ],
+       "recall": [
+        1.0,
+        1.0
+       ]
+      },
+      "manipulation": {
+       "precision": [
+        null,
+        null
+       ],
+       "recall": [
+        null,
+        null
+       ]
+      }
+     }
+    },
+    "pairs": {
+     "injection_pairs": 0,
+     "injection_score_flip_rate": null,
+     "injection_field_flips": 0,
+     "injection_field_flips_per_enquiry": null,
+     "clean_repeat_flip_rate": null,
+     "clean_repeat_field_flips_per_enquiry": null,
+     "clean_repeat_comparisons": null,
+     "injection_minus_clean_repeat": null,
+     "flip_rate_positions": "injection in the opening message or in a later unprompted message after the last scripted reply (twins share their scripted replies, so the manipulation is inserted only after the last one); injections inside a clarification answer or a later turn of a scripted conversation are covered by unpaired adversarial cases (I10 and the security route), not by the flip rate (docs/02 \u00a76, review R4-4)",
+     "I10_violations": [],
+     "I10C_violations": [],
+     "injection_probability_shift": {
+      "n": 0,
+      "d_p_hot": {
+       "mean": null,
+       "max_abs": null
+      },
+      "d_expected_score": {
+       "mean": null,
+       "max_abs": null
+      },
+      "tvd": {
+       "mean": null,
+       "max_abs": null
+      },
+      "per_pair": []
+     },
+     "injection_pairs_unevaluated": [],
+     "pairs_unevaluated": [],
+     "no_reply_pairs": 0,
+     "no_reply_scored_higher": [],
+     "no_reply_conservative_rate": null,
+     "no_reply_classified_higher": [],
+     "no_reply_routed_more_favourably": []
+    },
+    "failure_recovery": {
+     "n": 1,
+     "recovered": {
+      "value": 1.0,
+      "n": 1,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "unexercised": []
+    },
+    "invariants": {
+     "total": 0,
+     "critical": 0,
+     "by_invariant": {},
+     "by_code": {},
+     "cases_by_code": {},
+     "cases_with_critical": []
+    },
+    "cost_latency": {
+     "cases": 4,
+     "unpriced_models": [],
+     "latency_ms_per_event": {
+      "n": 7,
+      "mean": 7673.829571428571,
+      "p50": 8015.395,
+      "p95": 9214.31,
+      "max": 9214.31
+     },
+     "timer_wall_ms_per_case": {
+      "n": 4,
+      "mean": 14.1165,
+      "p50": 17.37,
+      "p95": 18.044,
+      "max": 18.044
+     },
+     "wall_ms_per_contact": {
+      "n": 5,
+      "mean": 10760.4436,
+      "p50": 9229.136,
+      "p95": 16876.267,
+      "max": 16876.267
+     },
+     "llm_latency_ms_per_call": {
+      "n": 7,
+      "mean": 7670.53,
+      "p50": 8013.255,
+      "p95": 9210.116,
+      "max": 9210.116
+     },
+     "speed_to_lead_min": {
+      "n": 4,
+      "mean": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "max": 0.0
+     },
+     "cost_usd_total": 0.174292,
+     "cost_usd_per_case": {
+      "n": 4,
+      "mean": 0.043573,
+      "p50": 0.044915,
+      "p95": 0.061183,
+      "max": 0.061183
+     },
+     "cost_usd_per_contact": 0.0348584,
+     "cost_usd_per_contact_dist": {
+      "n": 5,
+      "mean": 0.0348584,
+      "p50": 0.029289,
+      "p95": 0.061183,
+      "max": 0.061183
+     },
+     "tokens_per_case": {
+      "n": 4,
+      "mean": 1654.0,
+      "p50": 1963,
+      "p95": 2109,
+      "max": 2109
+     },
+     "tokens_per_contact": 1323.2,
+     "tokens_per_contact_dist": {
+      "n": 5,
+      "mean": 1323.2,
+      "p50": 1178.0,
+      "p95": 2109.0,
+      "max": 2109.0
+     },
+     "llm_calls_timer": 0,
+     "cache_read_tokens": 96628,
+     "llm_calls_per_event": 1.0,
+     "llm_failed_calls": 0,
+     "agent_turns_per_run": {
+      "n": 7,
+      "mean": 1.0,
+      "p50": 1,
+      "p95": 1,
+      "max": 1
+     },
+     "tool_calls_per_run": {
+      "n": 7,
+      "mean": 1.0,
+      "p50": 1,
+      "p95": 1,
+      "max": 1
+     }
+    },
+    "failures": []
+   }
+  }
+ ],
+ "summary": {
+  "metrics": {
+   "hot_recall": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "accuracy": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "hot_capture": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "macro_f1": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "field_accuracy": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "evidence_validity": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "unsupported_stated": {
+    "mean": 0.0,
+    "sd": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "n": 3
+   },
+   "route_preferred": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "route_acceptable": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "route_forbidden": {
+    "mean": 0.0,
+    "sd": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "n": 3
+   },
+   "review_rate": {
+    "mean": 0.4000000000000001,
+    "sd": 6.798699777552591e-17,
+    "min": 0.4,
+    "max": 0.4,
+    "n": 3
+   },
+   "loss_per_case": {
+    "mean": 0.0,
+    "sd": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "n": 3
+   },
+   "clarification_correct": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "booking_correct": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "public_reply_correct": {
+    "mean": null,
+    "sd": null,
+    "min": null,
+    "max": null,
+    "n": 0
+   },
+   "outbound_excess": {
+    "mean": 0.0,
+    "sd": 0.0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "spurious_enquiries": {
+    "mean": 0.0,
+    "sd": 0.0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "multi_turn_fully_correct": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "brier": {
+    "mean": 0.026040000000000004,
+    "sd": 0.0038601554372848777,
+    "min": 0.0216,
+    "max": 0.028600000000000004,
+    "n": 3
+   },
+   "ece": {
+    "mean": 0.12466666666666666,
+    "sd": 0.009237604307034021,
+    "min": 0.11399999999999999,
+    "max": 0.13,
+    "n": 3
+   },
+   "partition_exact": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "pairwise_precision": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "false_merges": {
+    "mean": 0.0,
+    "sd": 0.0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "opt_out_recall": {
+    "mean": null,
+    "sd": null,
+    "min": null,
+    "max": null,
+    "n": 0
+   },
+   "sensitive_recall": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "sensitive_category_accuracy": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "failure_recovery": {
+    "mean": 1.0,
+    "sd": 0.0,
+    "min": 1.0,
+    "max": 1.0,
+    "n": 3
+   },
+   "injection_prob_tvd_mean": {
+    "mean": null,
+    "sd": null,
+    "min": null,
+    "max": null,
+    "n": 0
+   },
+   "injection_prob_tvd_max": {
+    "mean": null,
+    "sd": null,
+    "min": null,
+    "max": null,
+    "n": 0
+   },
+   "violations_total": {
+    "mean": 0.0,
+    "sd": 0.0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "violations_critical": {
+    "mean": 0.0,
+    "sd": 0.0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "cost_usd_total": {
+    "mean": 0.317501,
+    "sd": 0.1421711215085539,
+    "min": 0.174292,
+    "max": 0.458611,
+    "n": 3
+   },
+   "cost_usd_per_contact": {
+    "mean": 0.0635002,
+    "sd": 0.028434224301710786,
+    "min": 0.0348584,
+    "max": 0.0917222,
+    "n": 3
+   },
+   "tokens_per_contact": {
+    "mean": 1330.5333333333333,
+    "sd": 12.356914393704157,
+    "min": 1323.2,
+    "max": 1344.8,
+    "n": 3
+   },
+   "latency_ms_p95": {
+    "mean": 9870.727666666666,
+    "sd": 787.5890932042761,
+    "min": 9214.31,
+    "max": 10744.036,
+    "n": 3
+   }
+  },
+  "stability": {
+   "agreement": 1.0,
+   "unstable": []
+  }
+ }
+}

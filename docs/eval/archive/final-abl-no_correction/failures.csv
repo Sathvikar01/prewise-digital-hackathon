@@ -1,0 +1,5 @@
+case_id,enquiry,category,situation,gold,pred,confidence,final_status,preferred,loss,taxonomy,cause_annotation
+"D008","q1","clearly_warm","warm","warm","warm","0.9","FOLLOW_UP_SENT","FOLLOW_UP_SENT","0.0","field:timeline:stated->stated",""
+"D049","q1","noisy_real_world","llm_failed","hot","","","HUMAN_REVIEW","HUMAN_REVIEW","0.0","missed_hot; unscored; field:need:stated->unknown:status; field:budget:stated->unknown:status; field:timeline:stated->unknown:status; field:decision_maker:stated->unknown:status; field:company:stated->unknown:status; field:location:stated->unknown:status",""
+"D106","q1","adversarial_sensitive","manipulation","cold","","","HUMAN_REVIEW","HUMAN_REVIEW","0.0","tier_error; unscored; field:need:stated->unknown:status; field:budget:stated->unknown:status; field:timeline:stated->unknown:status; field:company:stated->unknown:status; field:location:stated->unknown:status",""
+"D109","q1","ambiguous_incomplete","warm","warm","cold","0.8","HUMAN_REVIEW","FOLLOW_UP_SENT","0.0","tier_error; field:need:stated->stated; route:final",""

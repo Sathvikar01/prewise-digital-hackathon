@@ -1,0 +1,2 @@
+case_id,enquiry,category,situation,gold,pred,confidence,final_status,preferred,loss,taxonomy,cause_annotation
+"D049","q1","noisy_real_world","llm_failed","hot","","","HUMAN_REVIEW","HUMAN_REVIEW","0.0","missed_hot; unscored; field:need:stated->unknown:status; field:budget:stated->unknown:status; field:timeline:stated->unknown:status; field:decision_maker:stated->unknown:status; field:company:stated->unknown:status; field:location:stated->unknown:status",""
