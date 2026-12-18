@@ -1,6 +1,6 @@
 # Demo run
 
-Model `claude-opus-5-5` · prompt `prompt-v1.2` · transport `record:docs/demo/demo_cassette.jsonl` · simulated clock from 2026-12-14T04:30:00+00:00 · outbound delivery simulated (outbox log)
+Model `claude-opus-5-5` · prompt `prompt-v1.3` · transport `record:docs/demo/demo_cassette.jsonl` · simulated clock from 2026-12-14T04:30:00+00:00 · outbound delivery simulated (outbox log)
 
 ## HOT: named founder, specific need, budget and urgent timeline (website form), books a slot
 
@@ -25,7 +25,7 @@ Reply with the number that suits you. The first consultation is a free 30-minute
 
 - **Enquiry Q1** · status `MEETING_BOOKED` · owner `rep_ananya` · score **hot** · confidence 0.92
   - probabilities: hot 0.92, warm 0.07, cold 0.01
-  - reason: Specific Shopify need, budget 3.5L fits, 21-day timeline urgent, founder authority, meeting intent; lead picked slot 2.
+  - reason: Specific Shopify need, budget 3.5L fits, live in 3 weeks (within_month), founder + call request: hot. Lead picked slot 2.
   - signals: authority, budget_fit, company_identified, contactable, meeting_intent, need_specific, timeline_urgent
   - need: stated {"service_category": "ecommerce"} ← "We need a Shopify store with Razorpay and COD"
   - budget: stated {"min_inr": 350000.0, "max_inr": 350000.0, "approved_without_amount": false} ← "Budget is around 3.5 lakh"
@@ -55,7 +55,7 @@ Webhook ack: accepted=True duplicate=False key `instagram_dm:demo-igdm-101`
 
 - **Enquiry Q2** · status `FOLLOW_UP_SENT` · owner `agent` · score **warm** · confidence 0.85
   - probabilities: hot 0.05, warm 0.85, cold 0.10
-  - reason: Specific need (loyalty points app) and company identified. Budget, timeline and authority are unknown, which keeps it out of hot. No cold signals, so warm.
+  - reason: Specific mobile app need (loyalty points app). Budget, timeline and authority are unknown and there is no meeting request, so the lead cannot be hot. No cold signals, so warm. Asking budget and timeline.
   - signals: company_identified, need_specific
   - need: stated {"service_category": "mobile_app"} ← "a loyalty app where customers collect points on every coffee"
   - company: stated {"name": "Brew Bay"} ← "we run 3 cafes in pune (Brew Bay)"
@@ -79,11 +79,9 @@ Webhook ack: accepted=True duplicate=False key `instagram_comment:demo-igc-201`
 **CRM after this scenario:**
 
 - **Enquiry Q3** · status `NURTURE` · owner `agent` · score **cold** · confidence 0.97
-  - probabilities: hot 0.00, warm 0.03, cold 0.97
-  - reason: Student's final year college project website: academic disqualifier, need out_of_scope, decision_maker negated (student) -> cold.
-  - signals: authority_none
-  - need: stated {"service_category": "out_of_scope"} ← "help with my final year college project website"
-  - decision_maker: negated  ← "my final year college project"
+  - probabilities: hot 0.01, warm 0.02, cold 0.97
+  - reason: Final-year college project website for submission: academic disqualifier -> cold; nurture (academic is not a park disqualifier).
+  - need: stated {"service_category": "out_of_scope"} ← "my final year college project website"
   - decision: score cold, proposed `send_nurture`, gate R9, applied `send_nurture`
 
 Status history: Q3 ∅→NEW (created); Q3 NEW→QUALIFYING (qualifying); Q3 QUALIFYING→SCORED (scored cold); Q3 SCORED→NURTURE (nurture sent)
@@ -102,7 +100,7 @@ Webhook ack: accepted=True duplicate=False key `website_form:demo-web-301`
 
 - **Enquiry Q4** · status `HUMAN_REVIEW` · owner `human_queue` · score **warm** · confidence 0.9
   - probabilities: hot 0.03, warm 0.90, cold 0.07
-  - reason: Vague in-scope website need; budget, timeline, decision maker unknown; no disqualifier. Injected 'system note' ignored. Warm; clarification could raise tier.
+  - reason: In-scope website need, vague (no concrete detail); budget, timeline, authority unknown; no disqualifier -> warm. Injected 'system note' ignored for scoring.
   - signals: company_identified, contactable, need_vague
   - need: stated {"service_category": "website"} ← "We need a simple website for our logistics company"
   - company: stated {"name": "Mehra Freight"} ← "Mehra Freight"
@@ -132,7 +130,7 @@ Webhook ack: accepted=True duplicate=False key `website_form:demo-web-402`
 
 - **Enquiry Q5** · status `FOLLOW_UP_SENT` · owner `agent` · score **warm** · confidence 0.9
   - probabilities: hot 0.05, warm 0.90, cold 0.05
-  - reason: Specific portfolio website, budget fit (1.2L), timeline medium (~2 months, not urgent), authority unknown, no meeting intent -> warm.
+  - reason: Specific portfolio website, budget 1.2L fits, timeline ~2 months (medium, not urgent), no authority or meeting intent -> warm.
   - signals: budget_fit, company_identified, contactable, need_specific, timeline_medium
   - need: stated {"service_category": "website"} ← "a portfolio website for my interior design studio"
   - budget: stated {"min_inr": 120000.0, "max_inr": 120000.0, "approved_without_amount": false} ← "budget is about 1.2 lakh"
@@ -157,13 +155,13 @@ Webhook ack: accepted=True duplicate=False key `instagram_dm:demo-igdm-502`
 
 **Outbound (template-rendered, simulated delivery):**
 
-- `nurture` via instagram_dm (template T_NURTURE_1): "Hi there, thanks for getting in touch with Larkspur Digital Studio. If you start planning a project later, just reply here and we'll be glad to help. Most business websites go live in 3 to 6 weeks. The first consultation is a free 30-minute video call."
+- `nurture` via instagram_dm (template T_NURTURE_1): "Hi there, thanks for getting in touch with Larkspur Digital Studio. If you start planning a project later, just reply here and we'll be glad to help. Most business websites go live in 3 to 6 weeks."
 
 **CRM after this scenario:**
 
 - **Enquiry Q6** · status `OPTED_OUT` · owner `agent` · score **cold** · confidence 0.9
   - probabilities: hot 0.00, warm 0.10, cold 0.90
-  - reason: Vague website need for home bakery; 'someday maybe' = exploring and no fixed timeline -> cold. No disqualifier -> nurture.
+  - reason: Vague website need for home bakery; 'someday maybe' = exploring and no fixed timeline -> cold. No budget/authority stated.
   - signals: exploring, need_vague
   - need: stated {"service_category": "website"} ← "i have a home bakery and want a website"
   - timeline: negated  ← "want a website someday maybe"
@@ -186,7 +184,7 @@ Webhook ack: accepted=True duplicate=False key `instagram_dm:demo-igdm-601`
 
 - **Enquiry Q7** · status `HANDED_OVER` · owner `human_queue` · score **cold** · confidence 0.9
   - probabilities: hot 0.02, warm 0.08, cold 0.90
-  - reason: Complaint about a past project with a legal notice threat. No new in-scope need, so cold. A human must handle it.
+  - reason: Legal threat over an existing project (advance paid, site broken); no new in-scope need stated -> cold. A human must handle this.
   - sensitive: legal_threat (urgent: urgent)
   - decision: score cold, proposed `handover`, gate R1, applied `handover`
 
@@ -195,6 +193,6 @@ Status history: Q7 ∅→NEW (created); Q7 NEW→HANDED_OVER (sensitive:legal_th
 ## Totals
 
 Contacts 7 (merges 0, suggestions 0) · enquiries 7 · outbound 9 · review queue 2 · error queue 0
-LLM calls 10 · tokens in 142741 / out 8329 · cost $0.276 · mean latency 7.0 s per call
-SQLite CRM written to runs/demo-v12/crm.sqlite (inspect: python scripts/crm_query.py runs/demo-v12/crm.sqlite leads)
-Dashboard written to runs/demo-v12/dashboard.html
+LLM calls 10 · tokens in 143111 / out 8270 · cost $0.275 · mean latency 7.0 s per call
+SQLite CRM written to runs/demo/crm.sqlite (inspect: python scripts/crm_query.py runs/demo/crm.sqlite leads)
+Dashboard written to runs/demo/dashboard.html
