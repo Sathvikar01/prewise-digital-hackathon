@@ -505,7 +505,7 @@ Branch: `claude/ecstatic-mendel-u73531`, fast-forwarded from PR #6's head `f4d42
 - Prompt pack for every version, generated from code by `scripts/export_prompt_pack.py`.
 - Demo: script and recording instructions, plus a recorded live run with the production prompt; replay is byte-identical.
 - Webhook server, SQLite CRM, dashboard.
-- **No demo video was recorded.** The container has no screen or recorder; this is a human-only action.
+- **No demo video was recorded.** The container has no screen or recorder; this is a human-only action. *(Superseded later: an AI agent recorded the video on a virtual display, with replay and synthetic narration. See `docs/demo/video/README.md`.)*
 
 ### Decisions (Phase 4-5)
 
@@ -637,7 +637,7 @@ Branch: `claude/intelligent-maxwell-f02vot`, from `main` at `1dc1b69` (PR #7 mer
 | Mini PRD, reflection | `docs/prd.md`, `docs/reflection.md` |
 | Demo-ready workflow (Hot, Warm, Cold, adversarial) | `apps/demo.py`, recorded run `docs/demo/demo_run_report.md`, `docs/demo/RECORDING.md` |
 | AI assistance disclosure | `docs/ai_assistance.md` |
-| Demo video | **Not recorded:** human-only |
+| Demo video | Recorded later by an AI agent (replay, synthetic narration): `docs/demo/video/prewise_demo.mp4` |
 | Holdout result | **Not run** at closure. Run once on 2026-12-18: see *Holdout evaluation* below |
 
 ### Total measured expenditure
@@ -655,7 +655,7 @@ The development agents' own token usage (main sessions and subagents in every ph
 
 ### Remaining human-only actions
 1. ~~**Run the protected holdout once**~~ **Done on 2026-12-18** (see *Holdout evaluation* below; CLI transport, as no API key was available). The command is in `docs/evaluation_report.md` §8. Publish the result next to the dev and diagnostic numbers, and do not use it for tuning.
-2. **Record the 3–5 minute demo video** from `docs/demo/RECORDING.md`, and add its link to the README.
+2. ~~Record the 3–5 minute demo video~~ *Done later by an AI agent:* `docs/demo/video/prewise_demo.mp4`, linked from the README. The owner should watch it before submitting.
 3. **Submit the assignment:** repository URL, video link and any form fields, before the 18 December 2026 deadline.
 4. *Optional:* create the immutable tag `eval-harness-1.3.0` and a branch-protection ruleset. Both were refused to the agent by the proxy; the frozen reference is SHA `932ff6c` and manifest `07ec81cbed65`.
 

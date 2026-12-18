@@ -28,7 +28,7 @@ Results come from three separate evaluation tiers. They must not be pooled or su
 | Evaluation report | [`docs/evaluation_report.md`](docs/evaluation_report.md) (metrics, comparison table, failure analysis); raw results in `docs/eval/archive/` |
 | Mini PRD | [`docs/prd.md`](docs/prd.md) |
 | Reflection | [`docs/reflection.md`](docs/reflection.md) |
-| Demo | [`docs/demo/RECORDING.md`](docs/demo/RECORDING.md) (script + recording instructions), recorded run [`docs/demo/demo_run_report.md`](docs/demo/demo_run_report.md). **No video has been recorded yet** (human-only action) |
+| Demo video | [`docs/demo/video/prewise_demo.mp4`](docs/demo/video/prewise_demo.mp4) (4:23; AI-generated narration; model answers replayed from the recorded live run; see [`docs/demo/video/README.md`](docs/demo/video/README.md) for disclosures and chapters). Script: [`docs/demo/RECORDING.md`](docs/demo/RECORDING.md); recorded run: [`docs/demo/demo_run_report.md`](docs/demo/demo_run_report.md) |
 | AI assistance disclosure | [`docs/ai_assistance.md`](docs/ai_assistance.md) |
 | Development record | [`docs/logs/DEVELOPMENT_SUMMARY.md`](docs/logs/DEVELOPMENT_SUMMARY.md) |
 | Generalisation and overfitting analysis (Phase 6) | [`docs/generalisation_and_overfitting.md`](docs/generalisation_and_overfitting.md): 54 new diagnostic cases + 12 identity-swapped dev cases on the frozen agent |
