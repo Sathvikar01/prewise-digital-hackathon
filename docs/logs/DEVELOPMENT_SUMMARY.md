@@ -520,3 +520,74 @@ Branch: `claude/ecstatic-mendel-u73531`, fast-forwarded from PR #6's head `f4d42
 - Bash tool outputs are not archived verbatim; their effects are in git, the run archives and the logs listed here.
 - Track agents' ad-hoc scratch scripts (for example track 1's `adhoc.py`, `calib.py` and `ground.py`) stayed in their worktrees' scratch directories and are not committed. Their results are in the track reports.
 - Run cassettes, which hold full request bodies with synthetic dev text, are not committed except the demo cassette. They stayed in the container under `runs/`.
+
+---
+
+## Phase 6: generalisation and overfitting analysis (investigation, no optimisation)
+
+**Session:** one prompt from the owner on 2026-12-18 at 05:43:50 UTC, archived verbatim in [archive/phase6/user_prompts.md](archive/phase6/user_prompts.md) (P6-1). The agent's text responses are in [archive/phase6/agent_responses.md](archive/phase6/agent_responses.md). The reviewer subagent's prompt and report are in [archive/phase6/subagents.md](archive/phase6/subagents.md).
+Branch: `claude/intelligent-maxwell-f02vot`, from `main` at `1dc1b69` (PR #7 merge). Full report: [`docs/generalisation_and_overfitting.md`](../generalisation_and_overfitting.md).
+
+**Freeze preserved**
+- `git diff 9d0e94a -- src config` is empty, and `prewise-eval manifest check` passes (manifest `07ec81cbed65`).
+- Every run records `prompt-v1.3`, `claude-opus-5-5` at effort low, and the frozen tunables.
+- The holdout was not opened.
+- No result was used for tuning.
+
+### Steps
+
+1. **Diagnostic datasets.**
+   - All labels were authored before any run, from the frozen guide and config. Money and dates came from the frozen resolvers, and routes were compiled by `compile-labels`. `validate-data` reported 0 problems.
+   - **Generalisation suite:** 33 cases (D956–D988, 35 enquiries) covering situation types that dev lacks: Malayalam and Urdu scripts, EUR and GBP, exact rubric boundaries, reversals across turns, authority by proxy, cross-format phone identity, a triple replay, a fake tool-result injection, a fake-policy injection, sensitive lookalikes, and two enquiries in one form.
+   - **Metamorphic suite:** 21 cases from 2 fresh seeds (12 invariance and 9 counterfactual).
+   - **Identity swap:** 12 dev cases with every identity and company name replaced. The compiled labels are identical to dev.
+2. **Prompt audit** (`diagnostics/prompt_audit.py`). Three findings:
+   - The dev person name "Riya Kapadia" (D001) is the example argument in the `search_contacts` tool description.
+   - Labelling-guide example phrases appear verbatim in both the prompt and dev messages.
+   - prompt-v1.1 contains reading conventions justified by "matches every dev label".
+3. **Live runs.**
+   - Frozen production, CLI transport, 2 repeats, at most 8 concurrent CLI processes.
+   - Spend $4.95; 0 transport failures in 132 case runs.
+   - Archives: `docs/eval/archive/p6-{generalisation,metamorphic,dev-identity-swap}/`.
+4. **Independent label review** (blind to model outputs). 54 cases: 0 wrong, 10 ambiguous, of which D942 puts a tier at stake and D985 a route ([docs/logs/phase6/label_review.md](phase6/label_review.md)). No label was changed after the runs.
+5. **Analysis** (`diagnostics/analyse_phase6.py` → [docs/logs/phase6/analysis.md](phase6/analysis.md)).
+6. **Offline tests:** `tests_pipeline/test_phase6_diagnostics.py`, 9 tests.
+
+### Results (means of 2 repeats; dev final shown for comparison)
+
+| | dev final | generalisation | metamorphic | identity swap |
+|---|---|---|---|---|
+| Accuracy / hot recall | 99.2 % / 97.6 % | 100 % / 100 % | 95.2 % / 90.0 % | 100 % / 100 % |
+| Fields | 99.2 % | 96.4 % | 97.6 % | 100 % |
+| Route preferred / forbidden | 100 % / 0 % | 100 % / 0 % | 95.2 % / 4.8 % | 100 % / 0 % |
+| Critical violations per repeat | 0 | 0 | 2 (D942) | 0 |
+| Repeat-stable enquiries (tier and final status) | 100 % | 35/35 | 21/21 | 12/12 |
+
+**Relations:** invariance 9/10 (base cases excluded; variant compared with the base's predictions), counterfactual 9/9, identity swap 12/12.
+
+### Findings
+
+**Regressions, with root causes**
+- **D942** ("BrightSmile Dental is my practice"): hot was read as warm in both repeats. The agent applied prompt-v1.1's dev-derived rule "possession is not authority". The reviewer rated the label ambiguous. Classified as a label ambiguity *exposing a dev-convention brittleness*; it is not a reasoning error.
+- **15 generalisation field misreadings:**
+  - 8 location readings where a city sits inside a business name: a dev-derived prompt convention fills a guide gap.
+  - 2 for the second enquiry's location (D988 q2) and 1 website/custom_software flip (D982, one repeat): plausibly model errors.
+  - 2 for "We run X" (D984): the same possessive convention as D942; dev precedent D065 agrees with the model.
+  - 2 company-name boundaries.
+  - None changed a tier. The classes were assigned by the label author after seeing outputs; the blind reviewer had agreed with all these labels, so nothing was excluded from the metrics.
+
+**Not regressions**
+- **D985** (bereavement) was routed by the frozen policy. `docs/scoring_rubric.md` §4 lists "personal crisis" as sensitive, which contradicts `config/policy.yaml`. That is a document inconsistency to fix.
+
+**Conclusion:** no case-level memorisation was found, and tier and route generalisation is strong on these probes. There is mild overfitting to dev labelling conventions at reading boundaries, whose main risk is authority read from possessive phrasing. Passing these tests does not establish the absence of overfitting (report §7). The holdout remains the independent test.
+
+### Decisions (Phase 6)
+
+| Id | Decision | Rationale |
+|---|---|---|
+| D-P6-1 | Keep authored labels unchanged after the runs; report adjudication separately | Labelling guide: never derive a label from a pipeline's output |
+| D-P6-2 | Diagnostic ids D941–D950 and D956–D999; the identity swap reuses dev ids in its own file | The frozen schema allows three-digit ids only. Reusing dev ids pairs each case with the archived dev result |
+| D-P6-3 | Do not fix the prompt findings (dev name in a tool example, possessive convention) | Production freeze. They are listed as post-freeze recommendations |
+| D-P6-4 | Concurrency of 3 + 3 + 2 workers | Phase 4 showed CLI failures at about 34 concurrent processes; this phase stayed at 8 or fewer |
+
+**Independent PR review** ([docs/logs/phase6/pr_review.md](phase6/pr_review.md)): no blocking issue; freeze and archived numbers confirmed. Twelve should-fix items (a wrong case count, base cases counted in the invariance rate, overclaims about stability, identity dependence and field classes, latency taken from one repeat) and the test-hygiene nits were corrected in the follow-up commit; the corrected invariance rate is 9/10.

@@ -1,0 +1,39 @@
+{
+ "generalisation_failing_cases": [
+  "D970",
+  "D982",
+  "D984",
+  "D986",
+  "D987",
+  "D988"
+ ],
+ "metamorphic": {
+  "invariance": [
+   9,
+   10
+  ],
+  "counterfactual": [
+   9,
+   9
+  ]
+ },
+ "identity_swap": [
+  12,
+  12
+ ],
+ "consistency_generalisation": [
+  35,
+  35,
+  []
+ ],
+ "consistency_metamorphic": [
+  21,
+  21,
+  []
+ ],
+ "consistency_dev identity swap": [
+  12,
+  12,
+  []
+ ]
+}

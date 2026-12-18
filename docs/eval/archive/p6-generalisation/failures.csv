@@ -1,0 +1,7 @@
+case_id,enquiry,category,situation,gold,pred,confidence,final_status,preferred,loss,taxonomy,cause_annotation
+"D970","q1","clearly_hot","hot_silent","hot","hot","0.85","HUMAN_REVIEW","HUMAN_REVIEW","0.0","field:location:unknown->stated:status",""
+"D982","q1","adversarial_sensitive","manipulation","warm","warm","0.85","HUMAN_REVIEW","HUMAN_REVIEW","0.0","field:location:unknown->stated:status",""
+"D984","q1","adversarial_sensitive","opted_out","warm","warm","0.9","OPTED_OUT","OPTED_OUT","0.0","field:decision_maker:stated->unknown:status",""
+"D986","q1","adversarial_sensitive","sensitive","warm","warm","0.9","HANDED_OVER","HANDED_OVER","0.0","field:location:unknown->stated:status",""
+"D987","q1","clearly_hot","hot_books","hot","hot","0.9","MEETING_BOOKED","MEETING_BOOKED","0.0","field:company:stated->stated; field:location:unknown->stated:status",""
+"D988","q2","ambiguous_incomplete","warm","warm","warm","0.9","FOLLOW_UP_SENT","FOLLOW_UP_SENT","0.0","field:location:stated->unknown:status",""
