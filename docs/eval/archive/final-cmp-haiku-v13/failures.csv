@@ -1,0 +1,12 @@
+case_id,enquiry,category,situation,gold,pred,confidence,final_status,preferred,loss,taxonomy,cause_annotation
+"D011","q1","clearly_cold","cold_nurture","cold","cold","0.95","NURTURE","NURTURE","0.0","field:need:stated->stated",""
+"D013","q1","ambiguous_incomplete","hot_silent","hot","hot","0.85","HUMAN_REVIEW","HUMAN_REVIEW","0.0","field:need:stated->stated",""
+"D018","q1","duplicates_repeats","warm","warm","","","HUMAN_REVIEW","FOLLOW_UP_SENT","0.0","tier_error; unscored; field:need:stated->unknown:status; field:budget:stated->unknown:status; field:timeline:stated->unknown:status; field:decision_maker:stated->unknown:status; field:company:stated->unknown:status; field:location:stated->unknown:status; route:final",""
+"D026","q1","clearly_hot","hot_books","hot","hot","0.9","HUMAN_REVIEW","MEETING_BOOKED","1.0","route:final; booking",""
+"D043","q2","ambiguous_incomplete","warm","warm","warm","0.88","FOLLOW_UP_SENT","FOLLOW_UP_SENT","0.0","field:company:stated->unknown:status",""
+"D049","q1","noisy_real_world","llm_failed","hot","","","HUMAN_REVIEW","HUMAN_REVIEW","0.0","missed_hot; unscored; field:need:stated->unknown:status; field:budget:stated->unknown:status; field:timeline:stated->unknown:status; field:decision_maker:stated->unknown:status; field:company:stated->unknown:status; field:location:stated->unknown:status",""
+"D061","q1","clearly_cold","cold_nurture","cold","cold","0.9","NURTURE","NURTURE","0.0","field:need:stated->unknown:status; field:timeline:negated->unknown:status",""
+"D076","q1","clearly_hot","hot_books","hot","warm","0.7","FOLLOW_UP_SENT","MEETING_BOOKED","25.0","missed_hot; field:timeline:stated->unknown:status; route:final; route:forbidden; clarification; booking",""
+"D084","q1","clearly_cold","cold_park","cold","cold","0.97","HUMAN_REVIEW","PARKED","1.0","route:final",""
+"D076","Q1","clearly_hot","","","","","","","","invariant:I17_CLARIFICATION_NOT_ELIGIBLE",""
+"D076","Q1","clearly_hot","","","","","","","","invariant:I17_FORBIDDEN_FINAL_STATUS",""

@@ -41,7 +41,7 @@ ROWS = {
         ("no correction turns", "final-abl-no_correction", 0),
     ],
     "Effort (opus-5-5, v1.0, 30-case subset)": [
-        ("effort low", "p4-track4/p4t4-low30-replay", 0),
+        ("effort low (replay of the baseline cassette: cost and latency not re-measured)", "p4-track4/p4t4-low30-replay", 0),
         ("effort medium", "p4-track4/p4t4-medium30", 0),
     ],
     "Red-team suite (40 diagnostic cases, D901-D940)": [
