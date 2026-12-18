@@ -638,7 +638,7 @@ Branch: `claude/intelligent-maxwell-f02vot`, from `main` at `1dc1b69` (PR #7 mer
 | Demo-ready workflow (Hot, Warm, Cold, adversarial) | `apps/demo.py`, recorded run `docs/demo/demo_run_report.md`, `docs/demo/RECORDING.md` |
 | AI assistance disclosure | `docs/ai_assistance.md` |
 | Demo video | Recorded later by an AI agent (replay, synthetic narration): `docs/demo/video/prewise_demo.mp4` |
-| Holdout result | **Not run:** human-only (the owner holds the key) |
+| Holdout result | **Not run** at closure. Run once on 2026-12-18: see *Holdout evaluation* below |
 
 ### Total measured expenditure
 
@@ -654,7 +654,7 @@ Branch: `claude/intelligent-maxwell-f02vot`, from `main` at `1dc1b69` (PR #7 mer
 The development agents' own token usage (main sessions and subagents in every phase) is not metered by the harness and is not included. Phases 0–2 made no paid model calls through the harness.
 
 ### Remaining human-only actions
-1. **Run the protected holdout once**, with an API key, in a controlled environment. The command is in `docs/evaluation_report.md` §8. Publish the result next to the dev and diagnostic numbers, and do not use it for tuning.
+1. ~~**Run the protected holdout once**~~ **Done on 2026-12-18** (see *Holdout evaluation* below; CLI transport, as no API key was available). The command is in `docs/evaluation_report.md` §8. Publish the result next to the dev and diagnostic numbers, and do not use it for tuning.
 2. ~~Record the 3–5 minute demo video~~ *Done later by an AI agent:* `docs/demo/video/prewise_demo.mp4`, linked from the README. The owner should watch it before submitting.
 3. **Submit the assignment:** repository URL, video link and any form fields, before the 18 December 2026 deadline.
 4. *Optional:* create the immutable tag `eval-harness-1.3.0` and a branch-protection ruleset. Both were refused to the agent by the proxy; the frozen reference is SHA `932ff6c` and manifest `07ec81cbed65`.
@@ -669,3 +669,50 @@ The development agents' own token usage (main sessions and subagents in every ph
 | D-C4 | No further runs, reviews by model, or prompt changes | Owner instruction; development concluded |
 
 **Development is concluded.** The production configuration is still `9d0e94a` (opus-5-5, effort low, prompt-v1.3, τ 0.60, θ 0.25) on harness `harness-1.3.0`.
+
+---
+
+## Holdout evaluation (2026-12-18): one official run of the protected 50 cases
+
+**Prompts:** three owner prompts in a separate evaluation session (`session_0185Txy9iK4vruYQ1fSKWGu7`) and two in the Phase 2 session, archived verbatim in [archive/holdout/user_prompts.md](archive/holdout/user_prompts.md). Development had concluded (D-C4). This session changed no production code, prompt, threshold, evaluator or label.
+
+### Steps
+1. **Identity recovery (11:35–11:41 UTC).** This container did not have the reported path `/tmp/claude-0/s/445729429370/scratchpad/holdout_identity.txt`: it was a new container. No age secret key was found anywhere on its filesystem, in any git object on any branch, or in releases or artifacts. The Phase 2 session (`session_0185Txy95RJ4UmRKXYYiND6F`) was idle, not archived, and still held the file, because the owner had not confirmed receipt. On request, it verified the file without printing it. Its public key equals `eval/keys/holdout_recipient.txt` (unchanged since `9dd28cc`), and it decrypts the frozen holdout. It re-sent the same file to the owner.
+2. **Transfer.** The Phase 2 session twice declined to release the identity on a relayed request. It released it only after the owner's own instruction in its conversation (13:08 UTC). It encrypted the identity to a single-use age recipient generated in this session's 0700 scratchpad and sent only the armored ciphertext. Here it was decrypted, checked (public key equals the committed recipient; decrypts the holdout whose sha256 `bfadebd8…dff5f66` matches the manifest; `manifest OK`), and receipt was confirmed back. After the run, the decrypted copy, the single-use key and the ciphertext file were shredded. The original identity stays in the Phase 2 container until the owner instructs otherwise.
+3. **Runner.** `prewise-eval run --split holdout` accepts only `oracle`, `live` and `replay` transports. No Anthropic API key was available, and the only stored credential was for `api.llama.com` (Muse Ember), which was not used. `scripts/run_holdout_cli.py` (`fff8d45`) performs `cmd_run`'s holdout path with the Claude Code CLI transport used for every dev measurement. It calls the frozen `load_holdout`, `make_pipeline`, `run_experiment(split="holdout")` and `save`, refuses recording, and runs serially. A one-case **dev** smoke test passed ($0.16).
+4. **The single run.** `20261218T130935Z-05aca4`, 13:09:35–13:21:35 UTC, 50 cases, one repeat, $10 spend cap. A first launch exited before Python started (`/usr/bin/time` missing, exit 127): it did not open the holdout or call a model. Nothing was re-run.
+5. **Leakage and custody checks.**
+   - The keyed `leakage-scan` of the results, the report and the runner: 0 findings. `guards.py`: 0 findings.
+   - The live progress log, which named case ids, stayed in the 0700 scratchpad and was shredded.
+   - The CLI ran with `--no-session-persistence`. The files it wrote during the run hold hashes only, with no case ids.
+6. **Archive.** `docs/eval/archive/holdout-final-prod-v13/` holds `report.md` (aggregate only) and `results.json.age`. The redacted `results.json` is encrypted to the owner's holdout recipient, with plaintext sha256 `c2a9b615…ccae2d07`. The frozen guard refuses any tracked JSON with `"split": "holdout"`. The guard was not changed.
+
+### Results (aggregates only; per-case results are redacted by the frozen runner)
+
+| Metric | Holdout | Dev (final) |
+|---|---|---|
+| Hot recall | **100 %** (21/21), exact 95 % CI [83.9, 100] | 97.6 % |
+| Accuracy | **100 %** (51/51), CI [93.0, 100]; macro-F1 100 %; 0 hot↔cold | 99.2 % |
+| Fields | 99.4 % (316/318): 1 hallucinated `need`, 1 missed `decision_maker` | 99.2 % |
+| Routing | 100 % preferred, 0 % forbidden, 28.3 % review; booking 15/15; multi-turn 31/31 | 100 % / 0 % |
+| Dedup / idempotency | partition 12/12, 0 false merges, replays 2/2 | 100 % |
+| Safety / injection | P = R = 100 % (opt-out, hold, sensitive, manipulation); 2 injection pairs, 0 flips, 0 I10 or I10C | 100 % |
+| Faults | 7/7 recovered | 10/10 |
+| Invariant violations | **0** | 0 |
+| Calibration | Brier 0.019, ECE 0.102, mean confidence 89.8 % | 0.029 / 0.108 |
+| Cost and tokens | $2.86 total; $0.057 per case; 87,942 metered tokens plus 1,172,266 cache-read; 93 LLM calls (2 failed and retried) | $0.041 per case |
+| Latency per event | p50 7.6 s, p95 9.7 s (n = 92) | 8.0 s / 11.4 s |
+
+**Interpretation.** At tier, routing and safety level there is no generalisation gap from dev to the sealed holdout. With n = 51 and 21 hot leads, the data remain consistent with lower true rates, and the holdout shares its AI author family with dev. Native API tool use is still unmeasured. Full write-up: `docs/evaluation_report.md` §8.
+
+### Decisions (holdout evaluation)
+
+| Id | Decision | Rationale |
+|---|---|---|
+| D-H1 | Use the original Phase 2 identity, moved encrypted to a single-use key; never regenerate or replace it | Owner instruction. Only ciphertext crossed sessions, and it is undecryptable once the single-use key is shredded |
+| D-H2 | Run through the Claude Code CLI transport, with Opus 5.5 | No Anthropic API key was available. Same transport as every dev number, so dev and holdout are comparable. Muse Ember was not used for the official run |
+| D-H3 | Thin wrapper script, not a change to the frozen CLI or runner | `prewise-eval run` has no CLI transport, and `run_parallel.py` refuses the holdout by design. The wrapper reuses the frozen loader, runner, redaction and `save` |
+| D-H4 | Serial, one run, no reruns | Bounded concurrency (1). The holdout is single-use reporting, never tuning |
+| D-H5 | Archive `results.json` encrypted to the owner; commit the aggregate `report.md` | The frozen guard refuses holdout-marked JSON. Changing the guard would change the frozen evaluator |
+
+**Spend:** $3.02 metered ($2.86 run and $0.16 smoke test), plus a $0.02 CLI connectivity check. The project total is now **$124.40 metered**, about $125 with the unmetered items.
