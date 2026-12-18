@@ -12,6 +12,7 @@ This archive holds the primary records behind [`docs/logs/DEVELOPMENT_SUMMARY.md
 | 3 | [phase3/user_prompts.md](phase3/user_prompts.md), [phase3/subagents.md](phase3/subagents.md) | Phase 3 (baseline): the relayed owner instructions verbatim and the one subagent (code review). |
 | 4–5 | [phase4/user_prompts.md](phase4/user_prompts.md), [phase4/agent_responses.md](phase4/agent_responses.md), [phase4/subagents.md](phase4/subagents.md) | Phases 4–5 (optimisation and submission): the owner prompt, the agent's text responses, and the four research-track subagents, all verbatim and redacted. |
 | 6 | [phase6/user_prompts.md](phase6/user_prompts.md), [phase6/agent_responses.md](phase6/agent_responses.md), [phase6/subagents.md](phase6/subagents.md) | Phase 6 (generalisation and overfitting) and the closure: both owner prompts (P6-1, P6-2) verbatim, the main agent's text responses up to the archive time, and both subagents' prompts and reports (blind label reviewer, PR reviewer). Produced by `scripts/archive_session.py --out docs/logs/archive/phase6` with the e-mail redaction; tool outputs are not archived (their effects are in git and `docs/eval/archive/p6-*`). |
+| Holdout | [holdout/user_prompts.md](holdout/user_prompts.md) | The holdout evaluation (2026-12-18): the owner's three prompts in the evaluation session and two in the Phase 2 session, verbatim. Written by hand; no secrets, holdout cases or labels. The run's redacted output is in `docs/eval/archive/holdout-final-prod-v13/`. |
 
 ## Sources and method
 
