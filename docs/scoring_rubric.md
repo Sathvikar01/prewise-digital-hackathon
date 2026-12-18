@@ -38,7 +38,7 @@ The agent submits the tier, class probabilities (P(hot), P(warm), P(cold), summi
 | Cold with spam/vendor/job/competitor/out-of-scope | Park silently |
 | Confidence < **τ = 0.60**, or non-hot with P(hot) ≥ **θ = 0.25** | Clarify if eligible, else human review |
 
-Safety overrides the tier (L1, before routing). Opt-out blocks every send, permanently. A sensitive message (legal threat, complaint, request for a human, personal crisis) is handed to a human urgently. Detected manipulation goes to human review (security) with the score kept unchanged.
+Safety overrides the tier (L1, before routing). Opt-out blocks every send, permanently. A sensitive message (legal threat, complaint, abuse, request for a human: the four `sensitive_categories` in `config/policy.yaml`) is handed to a human urgently. Detected manipulation goes to human review (security) with the score kept unchanged.
 
 ## 5. Worked examples
 
