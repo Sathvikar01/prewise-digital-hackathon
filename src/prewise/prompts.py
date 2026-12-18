@@ -170,13 +170,22 @@ V1_2 = V1.replace('"X-Y" -> both. "Only X" -> X-X.', '"X-Y" -> both. A bare or a
                   'or "only X" -> min_inr = max_inr = X.')
 
 
+# prompt-v1.3 (integration): v1.2's bare-amount rule overrode the ceiling-after rule in v1.2 runs (a ceiling written after
+# the amount was read as a point value). v1.3 states the rule's scope: it applies only when no ceiling or floor wording
+# stands before or after the amount.
+V1_3 = V1.replace('"X-Y" -> both. "Only X" -> X-X.', '"X-Y" -> both. A bare or approximate amount ("budget 6.2 lakh", '
+                  '"roughly 2L", "about $3k") or "only X" -> min_inr = max_inr = X, but only when no ceiling or floor '
+                  'wording stands before or after it (then the ceiling and floor rules above apply).')
+
+
 def _templates() -> dict[str, str]:
     from .prompts_compact import V2_COMPACT
     from .prompts_v1_0 import V1_0
-    return {"prompt-v1.0": V1_0, "prompt-v1.1": V1, "prompt-v1.2": V1_2, "prompt-v2-compact": V2_COMPACT}
+    return {"prompt-v1.0": V1_0, "prompt-v1.1": V1, "prompt-v1.2": V1_2, "prompt-v1.3": V1_3,
+            "prompt-v2-compact": V2_COMPACT}
 
 
-PROMPT_VERSIONS = ("prompt-v1.0", "prompt-v1.1", "prompt-v1.2", "prompt-v2-compact")
+PROMPT_VERSIONS = ("prompt-v1.0", "prompt-v1.1", "prompt-v1.2", "prompt-v1.3", "prompt-v2-compact")
 
 
 def system_prompt_for(cfg: FrozenConfig, version: str) -> str:
