@@ -1,4 +1,4 @@
-"""Phase 6 diagnostic datasets: they rebuild byte-identically, their labels compile unchanged under the frozen
+"""Phase 6 diagnostic datasets: their builders reproduce the authored content, their labels compile unchanged under the frozen
 compiler, the metamorphic plan agrees with the compiled tiers, and the identity swap leaves every dev label unchanged.
 No model is called."""
 from __future__ import annotations
@@ -31,20 +31,23 @@ def test_labels_compile_unchanged_and_validate(name):
 @pytest.mark.parametrize("builder,name", [("build_generalisation.py", "generalisation.jsonl"),
                                           ("build_metamorphic.py", "metamorphic.jsonl"),
                                           ("build_dev_identity_swap.py", "dev_identity_swap.jsonl")])
-def test_builders_reproduce_authored_labels(builder, name, tmp_path):
-    """Rebuilding gives the same authored content (derived labels are filled by compile-labels)."""
-    before = {c["case_id"]: {k: v for k, v in c.items() if k != "derived"} for c in _cases(name)}
+def test_builders_reproduce_authored_content(builder, name, tmp_path):
+    """Rebuilding gives the same authored content (everything but `derived`, which compile-labels fills) and, for the
+    metamorphic suite, the same plan. The builders write next to themselves, so they run on a copy of diagnostics/."""
+    import shutil
+    work = tmp_path / "diagnostics"
+    shutil.copytree(DIAG, work, ignore=shutil.ignore_patterns("__pycache__"))
+    (tmp_path / "eval" / "data").mkdir(parents=True)                # the identity swap reads dev from <root>/eval/data
+    shutil.copy(ROOT / "eval/data/dev.jsonl", tmp_path / "eval/data/dev.jsonl")
     env = {**__import__("os").environ, "PYTHONPATH": f"{ROOT / 'src'}:{ROOT / 'scripts'}"}
-    backup = (DIAG / name).read_bytes()
-    plan_backup = (DIAG / "metamorphic_plan.json").read_bytes()
-    try:
-        r = subprocess.run([sys.executable, str(DIAG / builder)], cwd=ROOT, capture_output=True, text=True, env=env)
-        assert r.returncode == 0, r.stderr[-2000:]
-        after = {c["case_id"]: {k: v for k, v in c.items() if k != "derived"} for c in _cases(name)}
-    finally:
-        (DIAG / name).write_bytes(backup)
-        (DIAG / "metamorphic_plan.json").write_bytes(plan_backup)
-    assert after == before
+    r = subprocess.run([sys.executable, str(work / builder)], cwd=ROOT, capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stderr[-2000:]
+    strip = lambda f: {c["case_id"]: {k: v for k, v in c.items() if k != "derived"}  # noqa: E731
+                       for c in (json.loads(l) for l in f.open(encoding="utf-8"))}
+    assert strip(work / name) == strip(DIAG / name)
+    if name == "metamorphic.jsonl":
+        assert json.loads((work / "metamorphic_plan.json").read_text(encoding="utf-8")) == \
+            json.loads((DIAG / "metamorphic_plan.json").read_text(encoding="utf-8"))
 
 
 def test_metamorphic_plan_matches_compiled_tiers():
@@ -66,7 +69,14 @@ def test_identity_swap_keeps_every_dev_label():
         strip = lambda e: {k: e[k] for k in ("key", "score", "situation", "signals_present", "clarify_fields",  # noqa: E731
                                              "preferred", "safe")}
         assert [strip(e) for e in c["derived"]["enquiries"]] == [strip(e) for e in d["derived"]["enquiries"]], c["case_id"]
-        assert json.dumps(c["events"]) != json.dumps(d["events"]), c["case_id"]     # identities really changed
+        text = json.dumps(c["events"], ensure_ascii=False) + json.dumps(c["replies"], ensure_ascii=False)
+        for ct in d["derived"]["contacts"]:                      # every original handle and e-mail is gone
+            for ident in ct["identifiers"]:
+                if ident["type"] in ("ig_handle", "email"):
+                    assert ident["value"] not in text, (c["case_id"], ident["value"])
+        for q in d["labels"]["enquiries"]:                       # and every original company name
+            if q["fields"]["company"]["status"] == "stated":
+                assert q["fields"]["company"]["value"]["name"] not in text, c["case_id"]
 
 
 def test_diagnostic_ids_disjoint_from_other_diagnostics():

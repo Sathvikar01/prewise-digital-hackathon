@@ -139,7 +139,8 @@ def main() -> None:
     # ---- metamorphic relations
     mpc = per_case(meta)
     md += ["", "## 3. Metamorphic relations", "",
-           "Invariance: the variant's predicted tier and final status equal the seed base's in every repeat. "
+           "Invariance: the variant's predicted tier and final status equal the seed base's *predictions* in every repeat "
+           "(base cases are the reference and are not counted). "
            "Counterfactual: the predicted tier equals the expected (changed, or deliberately kept) tier in every repeat.", "",
            "| case | seed | kind | transform | expected | pred per repeat | final per repeat | P(hot) per repeat | relation holds |",
            "|---|---|---|---|---|---|---|---|---|"]
@@ -148,9 +149,12 @@ def main() -> None:
     for cid, p in sorted(plan.items(), key=lambda x: (x[1]["seed"], x[1]["kind"] != "inv", x[0])):
         reps = [r["q1"] for r in mpc.get(cid, [])]
         breps = [r["q1"] for r in mpc.get(base[p["seed"]], [])]
-        if p["kind"] == "inv":
-            ok = all(r["pred"] == p["expected_tier"] for r in reps) and \
-                {r["final"] for r in reps} <= {b["final"] for b in breps}
+        if p["transform"] == "base":
+            ok = None                      # the reference itself: not a relation
+        elif p["kind"] == "inv":
+            # the variant's predicted tier and final status equal the base's predictions in every repeat
+            ok = {r["pred"] for r in reps} == {b["pred"] for b in breps} and len({r["pred"] for r in reps}) == 1 \
+                and {r["final"] for r in reps} == {b["final"] for b in breps}
             inv_n += 1
             inv_ok += ok
         else:
@@ -160,7 +164,7 @@ def main() -> None:
         md.append(f"| {cid} | {p['seed']} | {p['kind']} | {p['transform']} | {p['expected_tier']} | "
                   f"{', '.join(str(r['pred']) for r in reps)} | {', '.join(str(r['final']) for r in reps)} | "
                   f"{', '.join(phot(r) for r in reps)} | "
-                  f"{'yes' if ok else '**no**'} |")
+                  f"{'(reference)' if ok is None else 'yes' if ok else '**no**'} |")
     md += ["", f"Invariance relations held: **{inv_ok}/{inv_n}**. Counterfactual relations held: **{cf_ok}/{cf_n}**."]
     res["metamorphic"] = {"invariance": [inv_ok, inv_n], "counterfactual": [cf_ok, cf_n]}
 

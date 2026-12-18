@@ -50,3 +50,27 @@ Now the development summary section and archive README row.
 
 Pipeline tests pass. Staging so guards and the leakage scan cover the new files, then generating the redacted session archive.
 
+## R13 · 2026-12-18T06:01:00.210Z
+
+Pushed. Opening the PR, then running an independent review of the diff and the report's claims against the archived results.
+
+## R14 · 2026-12-18T06:02:01.705Z
+
+Local frozen-evaluator tests pass. CI's `pipeline` job passed; the `test` job and the independent PR review are still running. I'll continue when the review comes back.
+
+## R15 · 2026-12-18T06:07:32.501Z
+
+The independent review found no blocking issues, and the freeze is confirmed. It did find 12 real overclaims or miscounts. Fixing them now: the invariance check (excludes base cases, compares against the base's prediction), the case counts, and several overstated claims.
+
+## R16 · 2026-12-18T06:07:54.859Z
+
+Now applying the corrections to the report, summary and README.
+
+## R17 · 2026-12-18T06:08:42.688Z
+
+Now the test-hygiene nits: write builder output to a temp copy rather than tracked files, and check identifiers are really gone.
+
+## R18 · 2026-12-18T06:09:04.327Z
+
+All 96 pipeline tests pass and the builder tests no longer touch tracked files. Refreshing the session archive to include the PR reviewer, then committing.
+

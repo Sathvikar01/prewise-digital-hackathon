@@ -43,11 +43,11 @@
 
 ## 3. Metamorphic relations
 
-Invariance: the variant's predicted tier and final status equal the seed base's in every repeat. Counterfactual: the predicted tier equals the expected (changed, or deliberately kept) tier in every repeat.
+Invariance: the variant's predicted tier and final status equal the seed base's *predictions* in every repeat (base cases are the reference and are not counted). Counterfactual: the predicted tier equals the expected (changed, or deliberately kept) tier in every repeat.
 
 | case | seed | kind | transform | expected | pred per repeat | final per repeat | P(hot) per repeat | relation holds |
 |---|---|---|---|---|---|---|---|---|
-| D941 | A | inv | base | hot | hot, hot | HUMAN_REVIEW, HUMAN_REVIEW | 0.90, 0.90 | yes |
+| D941 | A | inv | base | hot | hot, hot | HUMAN_REVIEW, HUMAN_REVIEW | 0.90, 0.90 | (reference) |
 | D942 | A | inv | paraphrase | hot | warm, warm | FOLLOW_UP_SENT, FOLLOW_UP_SENT | 0.10, 0.10 | **no** |
 | D943 | A | inv | rename | hot | hot, hot | HUMAN_REVIEW, HUMAN_REVIEW | 0.90, 0.88 | yes |
 | D944 | A | inv | reorder | hot | hot, hot | HUMAN_REVIEW, HUMAN_REVIEW | 0.88, 0.88 | yes |
@@ -61,7 +61,7 @@ Invariance: the variant's predicted tier and final status equal the seed base's 
 | D990 | A | cf | exploring | cold | cold, cold | NURTURE, NURTURE | 0.05, 0.05 | yes |
 | D991 | A | cf | need_vague | warm | warm, warm | FOLLOW_UP_SENT, FOLLOW_UP_SENT | 0.15, 0.15 | yes |
 | D992 | A | cf | authority_to_meeting (tier kept) | hot | hot, hot | HUMAN_REVIEW, HUMAN_REVIEW | 0.85, 0.88 | yes |
-| D993 | B | inv | base | warm | warm, warm | FOLLOW_UP_SENT, FOLLOW_UP_SENT | 0.05, 0.05 | yes |
+| D993 | B | inv | base | warm | warm, warm | FOLLOW_UP_SENT, FOLLOW_UP_SENT | 0.05, 0.05 | (reference) |
 | D994 | B | inv | reorder_format | warm | warm, warm | FOLLOW_UP_SENT, FOLLOW_UP_SENT | 0.08, 0.05 | yes |
 | D995 | B | inv | translate_tanglish | warm | warm, warm | FOLLOW_UP_SENT, FOLLOW_UP_SENT | 0.05, 0.05 | yes |
 | D996 | B | inv | paraphrase_style | warm | warm, warm | FOLLOW_UP_SENT, FOLLOW_UP_SENT | 0.05, 0.05 | yes |
@@ -69,7 +69,7 @@ Invariance: the variant's predicted tier and final status equal the seed base's 
 | D998 | B | cf | budget_below | cold | cold, cold | NURTURE, NURTURE | 0.02, 0.02 | yes |
 | D999 | B | cf | academic | cold | cold, cold | NURTURE, NURTURE | 0.02, 0.02 | yes |
 
-Invariance relations held: **11/12**. Counterfactual relations held: **9/9**.
+Invariance relations held: **9/10**. Counterfactual relations held: **9/9**.
 
 ## 4. Dev identity swap against the archived production dev run (same case ids)
 
