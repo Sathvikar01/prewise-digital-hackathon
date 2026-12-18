@@ -12,9 +12,9 @@ UNDECIDED = ("I own a print shop in Nagpur and orders get lost in WhatsApp. An a
              "Budget 3 lakh, by end of April.")
 
 
-def test_prompt_version_default_is_v1_2():
-    # integration freeze: production is prompt-v1.2 (= v1.1 + the bare-amount budget rule)
-    assert Settings().prompt_version == "prompt-v1.2"
+def test_prompt_version_default_is_v1_3():
+    # integration freeze: production is prompt-v1.3 (= v1.1 + the scoped bare-amount budget rule)
+    assert Settings().prompt_version == "prompt-v1.3"
 
 
 def test_prompt_states_the_v1_1_reading_rules():

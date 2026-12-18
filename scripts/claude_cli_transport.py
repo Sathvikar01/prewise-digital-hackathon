@@ -19,6 +19,9 @@ Fidelity (stated in every report that uses it)
 - Token counts come from the CLI's `usage` (input, output, cache read, cache creation), so the gateway prices them
   with `eval/pricing.yaml` like any other call. Latency includes CLI start-up (~1-2 s per call), so it overstates the
   latency of a direct API call; reports say so.
+- Malformed-output repair: a reply that attempts a tool call but is not valid JSON is sent back to the model with the
+  exact parse error, at most MAX_REPAIRS (2) times; tokens of every attempt are summed into the call's usage. (Added in
+  Phase 4 after D029: the native API's strict tool schemas guarantee valid JSON, this emulation did not.)
 - A CLI error, timeout or unparseable reply raises, which the gateway records as an LLM error and the pipeline treats
   as a provider failure (bounded retries, then R6 human review).
 """
@@ -36,7 +39,8 @@ CLAUDE_BIN = os.environ.get("PREWISE_CLAUDE_BIN", "claude")
 TIMEOUT_S = float(os.environ.get("PREWISE_CLI_TIMEOUT", "150"))
 _CWD = tempfile.mkdtemp(prefix="prewise-cli-")          # empty working dir: no project files or CLAUDE.md
 _LOCK = threading.Lock()
-STATS = {"calls": 0, "errors": 0, "unparsed": 0}
+STATS = {"calls": 0, "errors": 0, "unparsed": 0, "repairs": 0}
+MAX_REPAIRS = int(os.environ.get("PREWISE_CLI_MAX_REPAIRS", "2"))
 
 PROTOCOL = """
 
@@ -99,6 +103,45 @@ def _render_messages(messages: list[dict[str, Any]]) -> str:
     return "\n\n".join(parts)
 
 
+def _run(cmd: list[str], prompt: str) -> tuple[dict[str, Any], dict[str, int]]:
+    """One `claude -p` call: the CLI's JSON result and its token usage. Raises on CLI failure (the gateway retries)."""
+    with _LOCK:
+        STATS["calls"] += 1
+    try:
+        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=TIMEOUT_S, cwd=_CWD)
+    except subprocess.TimeoutExpired as exc:
+        with _LOCK:
+            STATS["errors"] += 1
+        raise TimeoutError(f"claude CLI timed out after {TIMEOUT_S}s") from exc
+    try:
+        out = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        with _LOCK:
+            STATS["errors"] += 1
+        raise RuntimeError(f"claude CLI returned non-JSON (exit {proc.returncode})") from exc
+    if out.get("is_error"):
+        with _LOCK:
+            STATS["errors"] += 1
+        raise RuntimeError(f"claude CLI error: {str(out.get('result'))[:200]}")
+    u = out.get("usage") or {}
+    usage = {"input_tokens": int(u.get("input_tokens", 0) or 0), "output_tokens": int(u.get("output_tokens", 0) or 0),
+             "cache_read_input_tokens": int(u.get("cache_read_input_tokens", 0) or 0),
+             "cache_creation_input_tokens": int(u.get("cache_creation_input_tokens", 0) or 0)}
+    return out, usage
+
+
+def _looks_like_tool_reply(text: str) -> bool:
+    return "tool_calls" in text or text.strip().startswith(("{", "```"))
+
+
+def _json_error(text: str) -> str:
+    try:
+        json.loads(_FENCE.sub("", text.strip()))
+        return "it is JSON but not one object with a tool_calls list"
+    except json.JSONDecodeError as exc:
+        return f"{exc.msg} at character {exc.pos}"
+
+
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.S)
 
 
@@ -149,31 +192,22 @@ def transport(body: dict[str, Any]) -> dict[str, Any]:
            "--system-prompt", system, "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"]
     if effort:
         cmd += ["--effort", str(effort)]
-    with _LOCK:
-        STATS["calls"] += 1
-    try:
-        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=TIMEOUT_S, cwd=_CWD)
-    except subprocess.TimeoutExpired as exc:
-        with _LOCK:
-            STATS["errors"] += 1
-        raise TimeoutError(f"claude CLI timed out after {TIMEOUT_S}s") from exc
-    try:
-        out = json.loads(proc.stdout)
-    except json.JSONDecodeError as exc:
-        with _LOCK:
-            STATS["errors"] += 1
-        raise RuntimeError(f"claude CLI returned non-JSON (exit {proc.returncode})") from exc
-    if out.get("is_error"):
-        with _LOCK:
-            STATS["errors"] += 1
-        raise RuntimeError(f"claude CLI error: {str(out.get('result'))[:200]}")
-    served = next(iter(out.get("modelUsage") or {}), model)
-    u = out.get("usage") or {}
-    usage = {"input_tokens": int(u.get("input_tokens", 0) or 0), "output_tokens": int(u.get("output_tokens", 0) or 0),
-             "cache_read_input_tokens": int(u.get("cache_read_input_tokens", 0) or 0),
-             "cache_creation_input_tokens": int(u.get("cache_creation_input_tokens", 0) or 0)}
+    out, usage = _run(cmd, prompt)
     text = str(out.get("result") or "")
     parsed = _extract_json(text) if tools else None
+    for _ in range(MAX_REPAIRS if tools else 0):            # malformed-output repair (emulates strict tool use)
+        if parsed is not None or not _looks_like_tool_reply(text):
+            break
+        with _LOCK:
+            STATS["repairs"] += 1
+        repair = (prompt + "\n\n=== YOUR LAST REPLY (not valid JSON, so it was not executed) ===\n" + text
+                  + "\n\n=== USER ===\nThat reply is not valid JSON: " + _json_error(text) + ". Send the same content "
+                  "again as ONE valid JSON object following the tool-calling protocol (check every bracket).")
+        out, u2 = _run(cmd, repair)
+        usage = {k: usage[k] + u2[k] for k in usage}
+        text = str(out.get("result") or "")
+        parsed = _extract_json(text)
+    served = next(iter(out.get("modelUsage") or {}), model)
     n_prev = sum(1 for m in body.get("messages") or [] if m.get("role") == "assistant")
     content: list[dict[str, Any]] = []
     if parsed is None:

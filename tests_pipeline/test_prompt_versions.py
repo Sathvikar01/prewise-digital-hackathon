@@ -75,3 +75,12 @@ def test_v1_2_is_v1_1_plus_the_bare_amount_rule_only() -> None:
     b = prompts.system_prompt_for(cfg, "prompt-v1.2").splitlines()
     diff = [(x, y) for x, y in zip(a, b) if x != y]
     assert len(a) == len(b) and len(diff) == 1 and "bare or approximate amount" in diff[0][1]
+
+
+def test_v1_3_is_v1_1_plus_the_scoped_bare_amount_rule_only() -> None:
+    from prewise import prompts
+    cfg = load_config()
+    a = prompts.system_prompt_for(cfg, "prompt-v1.1").splitlines()
+    b = prompts.system_prompt_for(cfg, "prompt-v1.3").splitlines()
+    diff = [(x, y) for x, y in zip(a, b) if x != y]
+    assert len(a) == len(b) and len(diff) == 1 and "no ceiling or floor" in diff[0][1]
