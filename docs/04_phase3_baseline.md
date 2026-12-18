@@ -1,6 +1,6 @@
 # Phase 3: Baseline Implementation
 
-**Status:** the implementation is complete and tested offline. The live development baseline is **blocked**: this session has no Anthropic API key (see §6). The pipeline package is `src/prewise/` and its tests are in `tests_pipeline/`.
+**Status:** the implementation is complete and tested offline. *Update (Phase 4):* the live development baseline was later run through the authenticated Claude Code CLI adapter (`docs/eval/archive/p3-baseline-opus`). §6 describes the original blocker; final results are in `docs/evaluation_report.md`. The pipeline package is `src/prewise/` and its tests are in `tests_pipeline/`.
 
 ## 1. What was built (DAG T3.1–T3.9)
 

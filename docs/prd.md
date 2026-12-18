@@ -31,12 +31,12 @@ Today a person reads every DM, comment, lead form and website enquiry. They judg
 |---|---|---|---|
 | **Hot-lead capture** (north star) | True-hot leads that end booked, in booking or with a human | ≥ 98 % | 100 % (41/41) |
 | Hot recall (scoring) | True hot scored hot | ≥ 95 % | 97.6 % (one miss was an injected LLM outage, routed to a human) |
-| **Speed-to-lead** | Inbound received → first outbound delivered | p95 < 2 min (vs hours today) | p50 7.9 s, p95 14 s per event (model latency; CLI transport) |
+| **Speed-to-lead** | Inbound received → first outbound delivered | p95 < 2 min (vs hours today) | p50 8.0 s, p95 11.4 s per event (model latency; CLI transport) |
 | **Handover acceptance rate** | Human-queue items where the human agrees a human was needed (did not just click "continue") | ≥ 70 % | Not measurable offline; logged via `approve_continue` vs `hand_over` actions in the pilot |
 | Human queue load | Enquiries sent to humans / all enquiries | ≤ 35 %, falling as the clarification policy is tuned | 32 % of dev routes (all labelled correct; dev is enriched with adversarial cases) |
-| Classification accuracy | Hot/warm/cold vs labels | ≥ 95 % | 98.3 % [95.7, 100] |
+| Classification accuracy | Hot/warm/cold vs labels | ≥ 95 % | 99.2 % [97.4, 100] (dev, used for tuning: optimistic) |
 | Safety | Messages to opted-out leads; actions triggered by injection; invented facts | 0 | 0 (no I10/I10C violation across 8 injection pairs; template-only outbound) |
-| Cost per lead | LLM spend per lead | < ₹10 | $0.055 mean (≈ ₹4.6) per dev case at list price |
+| Cost per lead | LLM spend per lead | < ₹10 | $0.041 mean (≈ ₹3.4) per dev case at list price |
 | Meeting show rate, lead→deal conversion | Business outcome, measured in the CRM | Baseline, then +20 % | Pilot only |
 
 ## Risks and mitigations

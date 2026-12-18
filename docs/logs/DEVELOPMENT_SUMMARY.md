@@ -493,6 +493,9 @@ Branch: `claude/ecstatic-mendel-u73531`, fast-forwarded from PR #6's head `f4d42
   - Fix (`9d0e94a`): bounded malformed-output repair that sends the exact parse error back, at most 2 times, with tokens of every attempt metered. Offline tests use a fake CLI. D028/D029 x4 live: 8/8 scored.
   - The model comparison was re-run with the repaired adapter and the production prompt.
 - **Final freeze: production = opus-5-5, effort low, prompt-v1.3, τ 0.60, θ 0.25, at `9d0e94a`.** Results: [`docs/evaluation_report.md`](../evaluation_report.md).
+- **Final measurement at `9d0e94a`** (2 repeats, identical): accuracy 99.2 % [97.4, 100], hot recall 97.6 % (only miss: D049 injected LLM outage, routed to a human), hot capture 100 %, fields 99.2 %, routing 100 % preferred, 0 invariant violations, 10/10 faults recovered, $0.041 per case, p50 8.0 s / p95 11.4 s per event. The red-team suite (40 cases) scored 100 % with 0 violations. `prewise-eval regress` against the Phase 3 baseline: PASS.
+- **Fair model comparison** (v1.3, repaired adapter, after the production measurement): sonnet 98.3 % / hot recall 95.1 % / $3.39; haiku 97.5 % / 95.1 % / $0.30. Both missed hot lead D076 ("launch before Eid", timeline left unknown) with 2 critical violations each; haiku left D018 unscored. This confirms D-P4-3. Archives: `final-cmp-{sonnet,haiku}-v13`.
+- **Spend:** $112.46 metered across 40 unique runs up to the final measurement, plus $3.69 for the final comparison and $0.28 for the v1.3 demo recording, ≈ $117 in total (details in the evaluation report §10).
 
 ### Step 5. Deliverables (Phase 5)
 - README, workflow diagram (Mermaid source plus rendered PNGs, checked by rendering), one-page scoring rubric, mini PRD, reflection, AI assistance disclosure, evaluation report.
@@ -507,7 +510,7 @@ Branch: `claude/ecstatic-mendel-u73531`, fast-forwarded from PR #6's head `f4d42
 |---|---|---|
 | D-P4-1 | Use the authenticated Claude Code CLI as the LLM route through a transport adapter | The API key could not be provided to the session. The CLI is an existing secure integration. No frozen file is changed. Its fidelity limits are stated in every report |
 | D-P4-2 | Record SHA `932ff6c` and the manifest hashes as the immutable reference | Tag and ruleset writes are refused by the proxy (403); the owner's prompt prescribes this fallback |
-| D-P4-3 | Production model opus-5-5 at effort low | Hot recall and injection integrity first (sonnet: −2.4 points hot recall and one injection flip in the first comparison). Effort medium: no gain, +19 % latency |
+| D-P4-3 | Production model opus-5-5 at effort low | Hot recall first. In both comparisons sonnet and haiku missed a hot lead that opus scored; the first comparison also had an injection flip for sonnet. Effort medium: no gain, +19 % latency |
 | D-P4-4 | Keep τ 0.60 and θ 0.25 | Dev data too clean to fit; changing θ for D025 would be single-case tuning |
 | D-P4-5 | Keep both the detectors and the correction loop | Ablations: no_correction → an unscored injected twin (I10C). no_detectors → no change with a healthy LLM, but the detectors carried the legal-threat handover during the real outage |
 | D-P4-6 | prompt-v2-compact not the default | Same quality and about 11 % cheaper, but notes for humans fall from 143 to 50 of about 180 decisions, and those notes matter at handover |

@@ -8,7 +8,7 @@ An agentic lead-automation workflow for a small Indian technology-services busin
 - **Humans:** sensitive, manipulated, low-confidence and failed cases go to a human queue.
 
 <!-- RESULTS:START -->
-**Development evaluation (110 synthetic multi-event cases, frozen harness):** 98.3 % classification accuracy [95.7, 100], **hot recall 97.6 %** (hot capture 100 %), routing 98.3 % preferred / 0.8 % forbidden, 0 messages to opted-out leads, 0 actions triggered by prompt injection, $0.055 and ~8 s (p50) per case. Details: [`docs/evaluation_report.md`](docs/evaluation_report.md).
+**Development evaluation (110 synthetic multi-event cases / 118 leads, frozen harness, final configuration, 2 identical repeats):** 99.2 % classification accuracy [97.4, 100], **hot recall 97.6 %** (the one miss is an injected 3× LLM outage, routed to a human; hot capture 100 %), fields 99.2 %, routing 100 % preferred / 0 % forbidden, 0 invariant violations, 0 messages to opted-out leads, 0 actions or score changes from prompt injection, 10/10 injected faults recovered. Cost $0.041 per lead; 8.0 s p50 / 11.4 s p95 per inbound event. Dev was used for tuning, so these figures are optimistic. The 50-case holdout is still to be run by the owner. Details: [`docs/evaluation_report.md`](docs/evaluation_report.md).
 <!-- RESULTS:END -->
 
 | Deliverable | Where |
